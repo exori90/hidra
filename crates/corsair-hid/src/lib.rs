@@ -123,6 +123,15 @@ impl Handle {
         Ok(buf)
     }
 
+    /// Read one input report (report ID first if the device numbers them).
+    /// Returns an empty vector on timeout.
+    pub fn read_timeout(&self, buf_len: usize, timeout_ms: i32) -> Result<Vec<u8>, Error> {
+        let mut buf = vec![0u8; buf_len];
+        let n = self.dev.read_timeout(&mut buf, timeout_ms)?;
+        buf.truncate(n);
+        Ok(buf)
+    }
+
     pub fn collections(&self) -> Result<Vec<Collection>, Error> {
         descriptor::parse(&self.raw_descriptor()?).map_err(Error::Descriptor)
     }

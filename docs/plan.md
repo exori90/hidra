@@ -119,9 +119,12 @@ iCUE did that we noticed missing.
 2. **Does the key enable map need software mode, and does it survive a switch
    back to hardware mode** (and a replug)? Decides whether software binds can
    run without holding the mouse in software mode.
-3. **Heartbeat timeout.** `olh` sends `0x12` every 20 s in software mode. Does
-   the device fall back to hardware mode by itself when that stops? If yes,
-   a crashed app can't leave the mouse stuck.
+3. ~~**Heartbeat timeout.**~~ Answered 2026-12-14: the Scimitar stays in
+   software mode without heartbeats (90 s observed). No free crash safety;
+   we rely on `SoftwareModeGuard`, the panic/console/session-end handlers and a
+   mode check at start-up. A hard kill or power loss while in software mode
+   leaves the mouse there until our app starts again or it's replugged
+   (replug behaviour still to check).
 4. ~~**Bragi reply byte 0** on unnumbered devices~~: answered, it's `0x00`,
    and the Scimitar is 128-byte unnumbered (observed 2026-12-14). Still open
    for `report-02/01` devices behind receivers.

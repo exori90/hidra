@@ -9,6 +9,7 @@
 pub mod driver;
 pub mod fake;
 pub mod icue;
+pub mod safety;
 
 pub use corsair_proto::battery::ChargeState;
 pub use driver::{BragiDriver, Driver, HeadsetLegacyDriver, NxpDriver};

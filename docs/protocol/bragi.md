@@ -166,9 +166,14 @@ On the event interface (MI_02 for mice), payload byte 1 says what it is (`ckb`
   leaves it without its hardware lighting/DPI behaviour, so the app must set
   hardware mode (`0x03` = 1) on exit.
 - `olh` sends a heartbeat (`0x12`) every 20 s while it holds a device in
-  software mode. **Open question:** does the device return to hardware mode by
-  itself when heartbeats stop? If so, that is our crash safety net. Test once,
-  with iCUE closed, after milestone 1.
+  software mode.
+- *Observed* (Scimitar `0x1BE3`, 2026-12-14, `corsair-lab heartbeat` and
+  `silent`): SET mode `08 01 03 00 02` is accepted (reply command echo `0x01`,
+  status `0x00`). With **no** heartbeat the mouse stayed in software mode for
+  90 s of complete silence, and for 60 s with only mode GETs. So the device
+  does **not** fall back to hardware mode by itself (at least not within
+  90 s): crash safety has to come from our own handlers plus a start-up
+  check that restores hardware mode.
 - Never send: firmware writes, bootloader or reset commands, anything on
   resources `0x05`/`0x06`, or unknown commands.
 

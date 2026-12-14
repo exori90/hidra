@@ -76,5 +76,37 @@ fn main() {
         out.push_str(&r);
     }
     out.push_str("];\n");
+    out.push_str(&models(&manifest.join("../../data/models")));
     fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("table.rs"), out).unwrap();
+}
+
+/// data/models/*.toml -> `pub static MODELS: &[ModelInfo]`.
+fn models(dir: &std::path::Path) -> String {
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut files: Vec<_> = fs::read_dir(dir)
+        .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect())
+        .unwrap_or_default();
+    files.sort();
+    let mut out = String::from("pub static MODELS: &[ModelInfo] = &[\n");
+    for f in files {
+        println!("cargo:rerun-if-changed={}", f.display());
+        let v: toml::Table = fs::read_to_string(&f).unwrap().parse().unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+        let ints = |k: &str| -> Vec<i64> {
+            v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().map(|i| i.as_integer().unwrap_or_else(|| panic!("{}: {k} must be integers", f.display()))).collect()).unwrap_or_default()
+        };
+        let strs = |k: &str| -> Vec<String> {
+            v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().map(|i| i.as_str().unwrap().to_string()).collect()).unwrap_or_default()
+        };
+        let name = v.get("name").and_then(|x| x.as_str()).unwrap_or_else(|| panic!("{}: name", f.display()));
+        let pids = ints("pids");
+        assert!(!pids.is_empty(), "{}: pids", f.display());
+        let buttons = strs("buttons");
+        let protected = ints("protected");
+        assert!(protected.iter().all(|&p| (p as usize) < buttons.len()), "{}: protected out of range", f.display());
+        out.push_str(&format!(
+            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?} }},\n"
+        ));
+    }
+    out.push_str("];\n");
+    out
 }

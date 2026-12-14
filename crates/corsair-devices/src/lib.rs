@@ -34,7 +34,23 @@ pub struct DeviceInfo {
     pub notes: &'static str,
 }
 
+/// Hand-maintained per-model facts from `data/models/*.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelInfo {
+    pub name: &'static str,
+    pub pids: &'static [u16],
+    /// Button names; index = key-map byte = event bit.
+    pub buttons: &'static [&'static str],
+    /// Button indices that must never be disabled.
+    pub protected: &'static [u8],
+}
+
 include!(concat!(env!("OUT_DIR"), "/table.rs"));
+
+/// Per-model overlay for a product ID, if one exists.
+pub fn model(pid: u16) -> Option<&'static ModelInfo> {
+    MODELS.iter().find(|m| m.pids.contains(&pid))
+}
 
 /// Look up a Corsair product ID.
 pub fn lookup(pid: u16) -> Option<&'static DeviceInfo> {
@@ -57,6 +73,13 @@ mod tests {
     #[test]
     fn scimitar_elite_nxp_is_a_different_device() {
         assert_eq!(lookup(0x1B8B).unwrap().protocol, Protocol::Nxp);
+    }
+
+    #[test]
+    fn scimitar_overlay() {
+        let m = model(0x1BE3).unwrap();
+        assert_eq!(m.buttons.len(), 17);
+        assert_eq!(m.protected, &[0]);
     }
 
     #[test]

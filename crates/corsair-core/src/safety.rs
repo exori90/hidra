@@ -1,0 +1,224 @@
+//! Software mode, entered only through [`SoftwareModeGuard`].
+//!
+//! The guard switches a Bragi device to software mode, keeps it alive with
+//! heartbeats (see `heartbeat`), and on drop restores an all-enabled key map
+//! (if it wrote one) and hardware mode. Every live guard is also listed in a
+//! process-wide registry so [`restore_all`] can undo everything from a panic
+//! hook or a console/session-end handler.
+
+use std::sync::{Arc, Mutex};
+
+use corsair_proto::bragi::{self, Mode, Resource, Status};
+
+use crate::{SharedTransport, TransportError};
+
+/// Handle number used for short key-map writes (closed right after use).
+const KEY_MAP_HANDLE: u8 = 0x01;
+
+struct Entry {
+    id: u64,
+    transport: SharedTransport,
+    target: u8,
+    /// Buttons in the key map we changed, if any.
+    key_map_len: Option<usize>,
+    packet_size: usize,
+}
+
+static REGISTRY: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+static NEXT_ID: Mutex<u64> = Mutex::new(1);
+
+fn send(t: &SharedTransport, payload: &[u8], cmd: u8) -> Result<Status, TransportError> {
+    let reply = t
+        .lock()
+        .map_err(|_| TransportError("transport lock poisoned".into()))?
+        .request(payload, &|p| p.get(1) == Some(&cmd))?;
+    let r = reply.ok_or_else(|| TransportError(format!("no reply to command {cmd:#04x}")))?;
+    Ok(bragi::parse_reply(&r).map_or(Status::Other(0xFF), |r| r.status))
+}
+
+fn expect_ok(t: &SharedTransport, payload: &[u8], cmd: u8, what: &str) -> Result<(), TransportError> {
+    match send(t, payload, cmd)? {
+        Status::Ok => Ok(()),
+        s => Err(TransportError(format!("{what}: device answered {s:?}"))),
+    }
+}
+
+fn write_key_map(t: &SharedTransport, target: u8, map: &[u8], packet_size: usize) -> Result<(), TransportError> {
+    let write = bragi::write_key_map_request(target, KEY_MAP_HANDLE, map, packet_size)
+        .ok_or_else(|| TransportError("key map does not fit one packet".into()))?;
+    expect_ok(t, &bragi::open_handle_request(target, KEY_MAP_HANDLE, Resource::KeyEnableMap), bragi::CMD_OPEN_HANDLE, "open key map")?;
+    let result = expect_ok(t, &write, bragi::CMD_WRITE_DATA, "write key map");
+    // Always close the handle, even if the write failed.
+    let closed = expect_ok(t, &bragi::close_handle_request(target, KEY_MAP_HANDLE), bragi::CMD_CLOSE_HANDLE, "close key map");
+    result.and(closed)
+}
+
+fn restore(e: &Entry) -> Result<(), TransportError> {
+    let mut first_err = None;
+    if let Some(n) = e.key_map_len {
+        // Key-map writes may be refused outside software mode, so make sure
+        // we're in it first (harmless if we already are).
+        let _ = send(&e.transport, &bragi::set_mode_request(e.target, Mode::Software), bragi::CMD_SET);
+        if let Err(err) = write_key_map(&e.transport, e.target, &vec![1u8; n], e.packet_size) {
+            first_err = Some(err);
+        }
+    }
+    if let Err(err) = expect_ok(&e.transport, &bragi::set_mode_request(e.target, Mode::Hardware), bragi::CMD_SET, "hardware mode") {
+        first_err.get_or_insert(err);
+    }
+    first_err.map_or(Ok(()), Err)
+}
+
+/// Restore every device still held in software mode. Safe to call more than
+/// once; meant for panic hooks and shutdown handlers.
+pub fn restore_all() {
+    let entries: Vec<Entry> = REGISTRY.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default();
+    for e in &entries {
+        let _ = restore(e);
+    }
+}
+
+pub struct SoftwareModeGuard {
+    id: u64,
+    transport: SharedTransport,
+    target: u8,
+    packet_size: usize,
+    restored: bool,
+}
+
+impl SoftwareModeGuard {
+    /// Switch `target` to software mode. Fails without leaving anything
+    /// behind if the device refuses.
+    pub fn enter(transport: SharedTransport, target: u8, packet_size: usize) -> Result<Self, TransportError> {
+        let id = {
+            let mut n = NEXT_ID.lock().map_err(|_| TransportError("poisoned".into()))?;
+            *n += 1;
+            *n
+        };
+        // Register first, so a crash between the SET and the push can't leak.
+        REGISTRY.lock().map_err(|_| TransportError("poisoned".into()))?.push(Entry {
+            id,
+            transport: Arc::clone(&transport),
+            target,
+            key_map_len: None,
+            packet_size,
+        });
+        let guard = Self { id, transport, target, packet_size, restored: false };
+        expect_ok(&guard.transport, &bragi::set_mode_request(target, Mode::Software), bragi::CMD_SET, "software mode")?;
+        Ok(guard)
+    }
+
+    /// Send one heartbeat. Call at least every 20 s while holding the guard.
+    pub fn heartbeat(&self) -> Result<(), TransportError> {
+        send(&self.transport, &bragi::heartbeat_request(self.target), bragi::CMD_HEARTBEAT).map(|_| ())
+    }
+
+    /// Write the key enable map (1 = normal, 0 = report as event). Protected
+    /// buttons are forced to 1.
+    pub fn set_key_map(&self, map: &[u8], protected: &[u8]) -> Result<(), TransportError> {
+        let mut m: Vec<u8> = map.iter().map(|&b| u8::from(b != 0)).collect();
+        for &p in protected {
+            if let Some(b) = m.get_mut(usize::from(p)) {
+                *b = 1;
+            }
+        }
+        if let Ok(mut r) = REGISTRY.lock() {
+            if let Some(e) = r.iter_mut().find(|e| e.id == self.id) {
+                e.key_map_len = Some(m.len());
+            }
+        }
+        write_key_map(&self.transport, self.target, &m, self.packet_size)
+    }
+
+    /// Switch to hardware mode while keeping the guard (and its restore
+    /// duty) alive. Used by experiments that check what survives the switch.
+    pub fn switch_to_hardware_mode(&self) -> Result<(), TransportError> {
+        expect_ok(&self.transport, &bragi::set_mode_request(self.target, Mode::Hardware), bragi::CMD_SET, "hardware mode")
+    }
+
+    /// Read the device's mode (GET 0x03).
+    pub fn mode(&self) -> Result<Option<u16>, TransportError> {
+        mode(&self.transport, self.target)
+    }
+
+    /// Restore now and report errors (drop does the same silently).
+    pub fn release(mut self) -> Result<(), TransportError> {
+        self.restored = true;
+        let entry = take_entry(self.id);
+        entry.map_or(Ok(()), |e| restore(&e))
+    }
+}
+
+/// GET the mode property.
+pub fn mode(t: &SharedTransport, target: u8) -> Result<Option<u16>, TransportError> {
+    let reply = t
+        .lock()
+        .map_err(|_| TransportError("transport lock poisoned".into()))?
+        .request(&bragi::get_request(target, bragi::Property::MODE), &|p| p.get(1) == Some(&bragi::CMD_GET))?;
+    Ok(reply.as_deref().and_then(bragi::parse_reply).filter(|r| r.status == Status::Ok).and_then(|r| r.u16()))
+}
+
+fn take_entry(id: u64) -> Option<Entry> {
+    let mut r = REGISTRY.lock().ok()?;
+    let i = r.iter().position(|e| e.id == id)?;
+    Some(r.swap_remove(i))
+}
+
+impl Drop for SoftwareModeGuard {
+    fn drop(&mut self) {
+        if !self.restored {
+            if let Some(e) = take_entry(self.id) {
+                let _ = restore(&e);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::FakeTransport;
+    use crate::share;
+    use std::sync::Arc;
+
+    const OK_SET: &[u8] = &[0x00, 0x01, 0x00];
+    const OK_OPEN: &[u8] = &[0x00, 0x0D, 0x00];
+    const OK_WRITE: &[u8] = &[0x00, 0x06, 0x00];
+    const OK_CLOSE: &[u8] = &[0x00, 0x05, 0x00];
+
+    fn device() -> FakeTransport {
+        FakeTransport::new()
+            .on(&[0x08, 0x01], Some(OK_SET))
+            .on(&[0x08, 0x0D], Some(OK_OPEN))
+            .on(&[0x08, 0x06], Some(OK_WRITE))
+            .on(&[0x08, 0x05], Some(OK_CLOSE))
+            .on(&[0x08, 0x12], Some(&[0x00, 0x12, 0x00]))
+    }
+
+    #[test]
+    fn drop_restores_key_map_then_hardware_mode() {
+        let dev = device();
+        let log = Arc::clone(&dev.sent);
+        let t = share(dev);
+        {
+            let g = SoftwareModeGuard::enter(Arc::clone(&t), 0x08, 128).unwrap();
+            g.set_key_map(&[0, 0, 0], &[0]).unwrap();
+        }
+        let s = log.lock().unwrap().clone();
+        assert_eq!(s[0], vec![0x08, 0x01, 0x03, 0x00, 0x02]); // software
+        assert_eq!(s[2], vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 0, 0]); // left protected
+        let n = s.len();
+        assert_eq!(s[n - 5], vec![0x08, 0x01, 0x03, 0x00, 0x02]); // software again before the map write
+        assert_eq!(s[n - 3], vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 1]); // all enabled
+        assert_eq!(s[n - 1], vec![0x08, 0x01, 0x03, 0x00, 0x01]); // hardware
+    }
+
+    #[test]
+    fn refused_software_mode_is_an_error_and_restores() {
+        let dev = device().on(&[0x08, 0x01, 0x03, 0x00, 0x02], Some(&[0x00, 0x01, 0x09]));
+        let log = Arc::clone(&dev.sent);
+        let t = share(dev);
+        assert!(SoftwareModeGuard::enter(Arc::clone(&t), 0x08, 128).is_err());
+        assert_eq!(log.lock().unwrap().last().unwrap(), &vec![0x08, 0x01, 0x03, 0x00, 0x01]);
+    }
+}

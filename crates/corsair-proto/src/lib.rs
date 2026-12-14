@@ -1,9 +1,10 @@
 //! Corsair peripheral protocol codecs. Pure functions over byte slices; no I/O.
 //!
 //! Protocol facts come from the notes in `docs/protocol/`, which cite their
-//! sources. This crate deliberately contains **no** builders for SET, write,
-//! firmware, reset or bootloader commands yet: the probe milestone is read-only,
-//! and a request that can't be built can't be sent by accident.
+//! sources. Write builders exist only for what a milestone needs (Bragi mode,
+//! heartbeat, key enable map). There are none for firmware, reset, bootloader,
+//! pairing or arbitrary properties: a request that can't be built can't be
+//! sent by accident.
 
 #![forbid(unsafe_code)]
 

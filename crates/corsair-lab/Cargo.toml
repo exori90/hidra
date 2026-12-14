@@ -1,0 +1,16 @@
+[package]
+name = "corsair-lab"
+description = "Supervised write experiments for software binds (milestone 3). Restores hardware mode on exit and Ctrl+C."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corsair-proto.workspace = true
+corsair-devices.workspace = true
+corsair-hid.workspace = true
+corsair-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }

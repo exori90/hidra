@@ -51,6 +51,9 @@ dependencies = [
 [[package]]
 name = "corsair-devices"
 version = "0.1.0"
+dependencies = [
+ "toml",
+]
 
 [[package]]
 name = "corsair-hid"
@@ -60,6 +63,17 @@ dependencies = [
  "corsair-devices",
  "corsair-proto",
  "hidapi",
+]
+
+[[package]]
+name = "corsair-lab"
+version = "0.1.0"
+dependencies = [
+ "corsair-core",
+ "corsair-devices",
+ "corsair-hid",
+ "corsair-proto",
+ "windows-sys",
 ]
 
 [[package]]

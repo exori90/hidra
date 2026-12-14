@@ -1,7 +1,9 @@
 //! Bragi protocol: GET requests and reply parsing (docs/protocol/bragi.md).
 //!
-//! Only GET is implemented. SET, handle and data commands are added in the
-//! milestone that needs them, behind the software-mode guard.
+//! Writes are limited to what software binds need, and only through typed
+//! builders: the mode property, the heartbeat, and the key enable map
+//! resource. There is no generic SET, and no way to build firmware, reset,
+//! pairing or lighting writes.
 
 use crate::battery::ChargeState;
 
@@ -14,7 +16,77 @@ pub const fn target_paired(slot: u8) -> u8 {
     TARGET_SELF + 1 + slot
 }
 
+pub const CMD_SET: u8 = 0x01;
 pub const CMD_GET: u8 = 0x02;
+pub const CMD_CLOSE_HANDLE: u8 = 0x05;
+pub const CMD_WRITE_DATA: u8 = 0x06;
+pub const CMD_OPEN_HANDLE: u8 = 0x0D;
+pub const CMD_HEARTBEAT: u8 = 0x12;
+
+/// Device modes we switch between. Newer keyboards use 6 for software mode;
+/// that value is added with the first keyboard (per-model overlay).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Hardware = 1,
+    Software = 2,
+}
+
+/// SET mode: `[target, 0x01, 0x03, 0x00, mode]`.
+pub fn set_mode_request(target: u8, mode: Mode) -> [u8; 5] {
+    [target, CMD_SET, 0x03, 0x00, mode as u8]
+}
+
+/// Keep-alive while in software mode: `[target, 0x12]`.
+pub fn heartbeat_request(target: u8) -> [u8; 2] {
+    [target, CMD_HEARTBEAT]
+}
+
+/// Resources we may open. Only the key enable map so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resource {
+    KeyEnableMap = 0x02,
+}
+
+/// Open `handle` on `resource`: `[target, 0x0D, handle, res_lo, res_hi]`.
+pub fn open_handle_request(target: u8, handle: u8, resource: Resource) -> [u8; 5] {
+    [target, CMD_OPEN_HANDLE, handle, resource as u8, 0x00]
+}
+
+/// Close `handle`: `[target, 0x05, 0x01, handle]`.
+pub fn close_handle_request(target: u8, handle: u8) -> [u8; 4] {
+    [target, CMD_CLOSE_HANDLE, 0x01, handle]
+}
+
+/// Write a key enable map in one packet:
+/// `[target, 0x06, handle, len_lo, len_hi, 0, 0, data...]`, one byte per
+/// button, 1 = normal HID behaviour, 0 = disabled (reported as an event).
+/// `None` if it doesn't fit in one packet or a byte isn't 0/1.
+pub fn write_key_map_request(target: u8, handle: u8, map: &[u8], packet_size: usize) -> Option<Vec<u8>> {
+    if map.iter().any(|&b| b > 1) || 7 + map.len() > packet_size {
+        return None;
+    }
+    let [lo, hi] = (map.len() as u16).to_le_bytes();
+    let mut v = vec![target, CMD_WRITE_DATA, handle, lo, hi, 0, 0];
+    v.extend_from_slice(map);
+    Some(v)
+}
+
+/// Unsolicited input on the event collection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    /// Bitfield of pressed buttons that are disabled in the key map.
+    Buttons(u32),
+    Notification { id: u8, value: u8 },
+    Other(u8),
+}
+
+pub fn parse_event(payload: &[u8]) -> Option<Event> {
+    match *payload.get(1)? {
+        0x02 => Some(Event::Buttons(u32::from_le_bytes(payload.get(2..6)?.try_into().ok()?))),
+        0x01 => Some(Event::Notification { id: *payload.get(2)?, value: *payload.get(3)? }),
+        k => Some(Event::Other(k)),
+    }
+}
 
 /// A Bragi property number (16-bit, little endian on the wire).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -163,6 +235,24 @@ mod tests {
     fn get_request_bytes() {
         assert_eq!(get_request(TARGET_SELF, Property::BATTERY_LEVEL), [0x08, 0x02, 0x0F, 0x00]);
         assert_eq!(get_request(target_paired(0), Property::VID), [0x09, 0x02, 0x11, 0x00]);
+    }
+
+    #[test]
+    fn write_builders() {
+        assert_eq!(set_mode_request(TARGET_SELF, Mode::Software), [0x08, 0x01, 0x03, 0x00, 0x02]);
+        assert_eq!(set_mode_request(TARGET_SELF, Mode::Hardware), [0x08, 0x01, 0x03, 0x00, 0x01]);
+        assert_eq!(open_handle_request(TARGET_SELF, 1, Resource::KeyEnableMap), [0x08, 0x0D, 0x01, 0x02, 0x00]);
+        assert_eq!(close_handle_request(TARGET_SELF, 1), [0x08, 0x05, 0x01, 0x01]);
+        let w = write_key_map_request(TARGET_SELF, 1, &[1, 1, 0], 128).unwrap();
+        assert_eq!(w, vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 0]);
+        assert!(write_key_map_request(TARGET_SELF, 1, &[2], 128).is_none());
+        assert!(write_key_map_request(TARGET_SELF, 1, &[1; 60], 64).is_none());
+    }
+
+    #[test]
+    fn events() {
+        assert_eq!(parse_event(&[0x00, 0x02, 0x20, 0x00, 0x00, 0x00]), Some(Event::Buttons(0x20)));
+        assert_eq!(parse_event(&[0x00, 0x01, 0x36, 0x01]), Some(Event::Notification { id: 0x36, value: 1 }));
     }
 
     #[test]

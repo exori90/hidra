@@ -1,13 +1,16 @@
 //! A scripted transport for tests: each expected request maps to a canned
 //! reply, taken from the protocol docs or from captures.
 
+use std::sync::{Arc, Mutex};
+
 use crate::{Transport, TransportError};
 
 #[derive(Default)]
 pub struct FakeTransport {
     script: Vec<(Vec<u8>, Option<Vec<u8>>)>,
-    /// Every payload the driver sent, in order.
-    pub sent: Vec<Vec<u8>>,
+    /// Every payload the driver sent, in order. Shared so a test can read it
+    /// after handing the transport over.
+    pub sent: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 impl FakeTransport {
@@ -30,7 +33,7 @@ impl Transport for FakeTransport {
         payload: &[u8],
         is_reply: &dyn Fn(&[u8]) -> bool,
     ) -> Result<Option<Vec<u8>>, TransportError> {
-        self.sent.push(payload.to_vec());
+        self.sent.lock().unwrap().push(payload.to_vec());
         let reply = self
             .script
             .iter()
