@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+corsair-proto = { path = "crates/corsair-proto" }
+corsair-devices = { path = "crates/corsair-devices" }
+corsair-hid = { path = "crates/corsair-hid" }
+hidapi = { version = "2.6", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true

@@ -1,0 +1,68 @@
+//! The Corsair peripheral table. Generated at build time from
+//! `data/devices.csv`; see `docs/devices.md` for the column meanings.
+
+#![forbid(unsafe_code)]
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    Bragi,
+    Nxp,
+    /// Pre-RGB devices; recognised, never talked to.
+    Legacy,
+    HeadsetLegacy,
+    /// SABRE v2/v3 PRO; recognised, not supported yet.
+    SabreUltralight,
+    /// Out of scope (cooling, PSU, displays, ...).
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceInfo {
+    pub pid: u16,
+    pub name: &'static str,
+    /// mouse, keyboard, headset, receiver, headset-receiver, mousepad, stand,
+    /// or out-of-scope:<kind>.
+    pub category: &'static str,
+    pub protocol: Protocol,
+    pub packet_size: Option<u16>,
+    /// unnumbered, report-02/01, report-id-cmd, or empty when unknown.
+    pub framing: &'static str,
+    pub wireless: bool,
+    pub interface: Option<u8>,
+    pub usage_page: Option<u16>,
+    pub in_scope: bool,
+    pub notes: &'static str,
+}
+
+include!(concat!(env!("OUT_DIR"), "/table.rs"));
+
+/// Look up a Corsair product ID.
+pub fn lookup(pid: u16) -> Option<&'static DeviceInfo> {
+    DEVICES.binary_search_by_key(&pid, |d| d.pid).ok().map(|i| &DEVICES[i])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scimitar_elite_bragi() {
+        let d = lookup(0x1BE3).unwrap();
+        assert_eq!(d.protocol, Protocol::Bragi);
+        assert_eq!(d.packet_size, Some(128));
+        assert_eq!(d.category, "mouse");
+        assert_eq!(d.interface, Some(1));
+    }
+
+    #[test]
+    fn scimitar_elite_nxp_is_a_different_device() {
+        assert_eq!(lookup(0x1B8B).unwrap().protocol, Protocol::Nxp);
+    }
+
+    #[test]
+    fn sorted_and_sized() {
+        assert!(DEVICES.windows(2).all(|w| w[0].pid < w[1].pid));
+        assert!(DEVICES.len() > 200);
+        assert!(lookup(0xFFFF).is_none());
+    }
+}
