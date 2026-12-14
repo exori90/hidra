@@ -8,7 +8,13 @@ whole peripheral range. Rust, Windows first, portable design.
 No kernel driver, no service, no CPU or sensor monitoring: one tray app
 started from the user's Run key.
 
-Status: design docs only. See the [plan](docs/plan.md).
+Status: read-only probe works (milestone 1). See the [plan](docs/plan.md).
+
+```powershell
+cargo run -p corsair-probe -- --raw
+```
+
+The probe sends only GET requests and refuses to run while iCUE is running.
 
 ## Docs
 

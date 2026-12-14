@@ -101,6 +101,8 @@ captures/            pcapng files + notes that back "observed" facts
 ### `corsair-hid`
 
 - Enumerate VID `0x1B1C` (and later SCUF's VID only to recognise and skip).
+  Skip devices whose bus type isn't USB or Bluetooth: iCUE's virtual input
+  driver enumerates as a Corsair PID (`0x1BF0`) with bus type "unknown".
 - Group the per-collection device paths by physical device (container ID /
   serial + interface number).
 - Open only vendor collections (usage page ≥ `0xFF00` with an output report).

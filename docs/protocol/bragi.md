@@ -63,8 +63,33 @@ reply:    [target/echo] [command echo] [status] [value LE ...]
 - Neither `olh` nor `ckb` tags requests; they write and read the next report.
   We match a reply by its command echo, drain stale input before a request,
   and keep one request in flight per handle (`hsc` does the same draining).
-- *Unverified:* the exact meaning of reply byte 0 on unnumbered devices (target
-  echo vs. always `0x00`). The probe prints the raw bytes so we can settle it.
+- *Observed* (Scimitar RGB Elite `0x1BE3`, 2026-12-14): on unnumbered devices
+  reply byte 0 is `0x00`, not a target echo. Replies are the full input report
+  length (128 bytes), with the report ID already stripped by hidapi on Windows.
+
+## Observed: Scimitar RGB Elite `0x1BE3` (wired)
+
+Probe output: [observations/2026-12-14-scimitar-rgb-elite-1be3.txt](../observations/2026-12-14-scimitar-rgb-elite-1be3.txt).
+
+| Collection | Usage page / usage | Reports | Role |
+|---|---|---|---|
+| MI_00 | `0x0001` / `0x0002` | – (OS) | HID mouse |
+| MI_01 | `0xFF42` / `0x0001` | in 128 B, out 128 B, no report IDs | **commands** |
+| MI_02 | `0xFF42` / `0x0002` | in 64 B only | **events** (no output report) |
+| MI_03 | `0x0001` / `0x0006`, `0x000C` / `0x0001` | – (OS) | keyboard + consumer control |
+
+| GET | Request (after report ID 0) | Reply | Meaning |
+|---|---|---|---|
+| `0x11` VID | `08 02 11 00` | `00 02 00 1c 1b` | `0x1B1C` |
+| `0x12` PID | `08 02 12 00` | `00 02 00 e3 1b` | `0x1BE3` |
+| `0x13` app fw | `08 02 13 00` | `00 02 00 01 02 15 00` | 1.2.21 |
+| `0x14` bootloader fw | `08 02 14 00` | `00 02 00 00 01 04 00` | 0.1.4 |
+| `0x03` mode | `08 02 03 00` | `00 02 00 01 00` | hardware (iCUE quit) |
+| `0x01` poll rate | `08 02 01 00` | `00 02 00 04 00` | 1 ms |
+| `0x0F` / `0x10` battery | `08 02 0f 00` | `00 02 05 …` | status `0x05` not supported (wired) |
+
+Note that the event collection's input report is 64 bytes even though the
+command collection uses 128.
 
 ### Commands
 

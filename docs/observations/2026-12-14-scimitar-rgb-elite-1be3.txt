@@ -1,0 +1,53 @@
+iCUE: not running
+
+== 1B1C:1BE3 CORSAIR SCIMITAR RGB ELITE Gaming Mouse (release 0102, serial <masked>)
+   table: SCIMITAR RGB ELITE | mouse | Bragi | packet 128 | framing unnumbered | MI 1 | wired
+   MI_00 usage page 0001 usage 0002
+   MI_01 usage page FF42 usage 0001 (vendor)
+      reports: in id 00 128 B, out id 00 128 B
+      framing: unnumbered | packet 128 bytes | matches table
+   MI_02 usage page FF42 usage 0002 (vendor)
+      reports: in id 00 64 B
+      no output report: event-only collection
+   MI_03 usage page 0001 usage 0006
+   MI_03 usage page 000C usage 0001
+   probing MI_01 usage page FF42
+      GET 0x11 VID (target 0x08)
+        sent     00 08 02 11 00 00 00 00 (+121 zero bytes)
+        received 00 02 00 1c 1b 00 00 00 (+120 zero bytes)
+      Bragi: reply byte0 = 0x00, status ok
+      VID                        1B1C
+      GET 0x12 PID (target 0x08)
+        sent     00 08 02 12 00 00 00 00 (+121 zero bytes)
+        received 00 02 00 e3 1b 00 00 00 (+120 zero bytes)
+      PID                        1BE3
+      GET 0x13 app firmware (target 0x08)
+        sent     00 08 02 13 00 00 00 00 (+121 zero bytes)
+        received 00 02 00 01 02 15 00 00 (+120 zero bytes)
+      app firmware               1.2.21.0
+      GET 0x14 bootloader firmware (target 0x08)
+        sent     00 08 02 14 00 00 00 00 (+121 zero bytes)
+        received 00 02 00 00 01 04 00 00 (+120 zero bytes)
+      bootloader firmware        0.1.4.0
+      GET 0x03 mode (target 0x08)
+        sent     00 08 02 03 00 00 00 00 (+121 zero bytes)
+        received 00 02 00 01 00 00 00 00 (+120 zero bytes)
+      mode                       1 (hardware)
+      GET 0x01 poll rate (target 0x08)
+        sent     00 08 02 01 00 00 00 00 (+121 zero bytes)
+        received 00 02 00 04 00 00 00 00 (+120 zero bytes)
+      poll rate                  4 (1 ms)
+      GET 0x0f battery level (target 0x08)
+        sent     00 08 02 0f 00 00 00 00 (+121 zero bytes)
+        received 00 02 05 00 00 00 00 00 (+120 zero bytes)
+      battery level              NotSupported
+      GET 0x10 battery status (target 0x08)
+        sent     00 08 02 10 00 00 00 00 (+121 zero bytes)
+        received 00 02 05 00 00 00 00 00 (+120 zero bytes)
+      battery status             NotSupported
+
+== 1B1C:1BF0  (release 0001, serial -)
+   table: M75 | mouse | Bragi | packet 64 | framing unnumbered | MI 1 | wired
+   bus Unknown: not a real USB/Bluetooth device (iCUE's virtual input driver reports
+   Corsair IDs like this); skipped
+

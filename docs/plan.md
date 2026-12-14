@@ -1,6 +1,6 @@
 # Plan
 
-Status: **M0 done (docs).** Waiting for review before any app code.
+Status: **M1 done** (probe run on the Scimitar, 2026-12-14). Next: M2.
 
 Order of work, from the brief: probe → tray app with battery → mouse binds →
 headsets → keyboards. Each milestone ends with docs updated and facts we
@@ -12,7 +12,7 @@ observed marked *observed* in `docs/protocol/`.
   [device table](devices.md) + generator, [capture how-to](capture-howto.md),
   [sources](sources.md), this plan.
 
-## M1 — Read-only probe CLI
+## M1 — Read-only probe CLI (done)
 
 Goal: see the real devices before building on assumptions.
 
@@ -30,8 +30,8 @@ Goal: see the real devices before building on assumptions.
   report IDs, input/output/feature sizes, derived framing and packet size, and
   whether that agrees with the table), then over Bragi: VID `0x11`, PID `0x12`,
   firmware `0x13`/`0x14`, mode `0x03`, battery `0x0F`/`0x10` (and radio
-  firmware for wireless). `--raw` dumps every request/reply in hex, `--json`
-  for saving results.
+  firmware for wireless). `--raw` dumps every request/reply in hex;
+  `--list-only` sends nothing. (JSON output was dropped; redirect the text.)
 - **Safety:** only GET (Bragi `0x02`, NXP `0x0E`) and the VOID battery request
   are ever sent; the code has no SET path at all in this milestone. Out-of-scope
   and legacy devices are listed but never opened for writing. Before touching
@@ -42,6 +42,15 @@ Goal: see the real devices before building on assumptions.
   size (expected 128), framing (expected unnumbered on MI_01), reply layout
   (byte 0 meaning) and that MI_02 is the event interface. Record the output in
   `docs/protocol/bragi.md` as *observed*.
+- **Result:** all expectations confirmed: MI_01 is unnumbered 128/128,
+  MI_02 is an input-only 64-byte event collection, reply byte 0 is `0x00`,
+  battery GETs answer "not supported" on the wired mouse. See
+  [bragi.md](protocol/bragi.md#observed-scimitar-rgb-elite-0x1be3-wired).
+- **Surprise:** hidapi also lists a Corsair `1B1C:1BF0` with no serial and
+  bus type "unknown". It is iCUE's *Corsair composite virtual input device*
+  (`CORSAIRBUS\VIRTUALDEVICE`, a virtual bus **kernel driver** iCUE uses to
+  inject input), not a real M75. The probe now skips non-USB/Bluetooth
+  devices. Uninstalling iCUE should remove that driver; check afterwards.
 
 ## M2 — Tray app with battery
 
@@ -101,8 +110,9 @@ iCUE did that we noticed missing.
 3. **Heartbeat timeout.** `olh` sends `0x12` every 20 s in software mode. Does
    the device fall back to hardware mode by itself when that stops? If yes,
    a crashed app can't leave the mouse stuck.
-4. **Bragi reply byte 0** on unnumbered devices: target echo or always `0x00`?
-   And is the Scimitar really 128-byte, unnumbered? (M1 answers this.)
+4. ~~**Bragi reply byte 0** on unnumbered devices~~: answered, it's `0x00`,
+   and the Scimitar is 128-byte unnumbered (observed 2026-12-14). Still open
+   for `report-02/01` devices behind receivers.
 5. **Software-mode value 2 vs 6** on newer keyboards: which models? Goes into
    the per-model overlay.
 6. **Headset receiver framing on Windows.** `hsc` writes VOID v2 / HS80 MAX /
