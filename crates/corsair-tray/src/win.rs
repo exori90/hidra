@@ -151,3 +151,120 @@ pub fn toast(title: &str, text: &str) {
         tracing::warn!("toast failed: {e}");
     }
 }
+
+// --- foreground program (per-app profiles) ---------------------------------
+
+static FOREGROUND: OnceLock<Sender<Cmd>> = OnceLock::new();
+
+/// File name of the program that owns `hwnd`, e.g. "game.exe".
+fn exe_of_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    let mut pid = 0u32;
+    // SAFETY: hwnd comes from the system; a stale one just yields pid 0. The
+    // process handle is closed before returning.
+    unsafe {
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 {
+            return None;
+        }
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(h);
+        if !ok {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        path.rsplit('\\').next().map(str::to_string)
+    }
+}
+
+unsafe extern "system" fn foreground_cb(
+    _hook: windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK,
+    _event: u32,
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    _id_object: i32,
+    _id_child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if let (Some(tx), Some(exe)) = (FOREGROUND.get(), exe_of_window(hwnd)) {
+        let _ = tx.send(Cmd::Foreground(exe));
+    }
+}
+
+/// Report foreground program changes to the worker. Needs this thread's
+/// message loop; the hook lives for the whole process.
+pub fn track_foreground(tx: Sender<Cmd>) {
+    use windows_sys::Win32::UI::Accessibility::SetWinEventHook;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT};
+    // SAFETY: GetForegroundWindow has no preconditions.
+    if let Some(exe) = exe_of_window(unsafe { GetForegroundWindow() }) {
+        let _ = tx.send(Cmd::Foreground(exe));
+    }
+    if FOREGROUND.set(tx).is_err() {
+        return;
+    }
+    // SAFETY: out-of-context hook with a static callback.
+    let h = unsafe {
+        SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, std::ptr::null_mut(), Some(foreground_cb), 0, 0, WINEVENT_OUTOFCONTEXT)
+    };
+    if h.is_null() {
+        tracing::warn!("foreground hook failed; per-app profiles won't switch");
+    }
+}
+
+// --- session end -------------------------------------------------------------
+
+unsafe extern "system" fn session_wndproc(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_ENDSESSION, WM_QUERYENDSESSION};
+    match msg {
+        WM_QUERYENDSESSION => 1,
+        WM_ENDSESSION => {
+            if wparam != 0 {
+                tracing::info!("session ending: restoring devices");
+                corsair_core::safety::restore_all();
+            }
+            0
+        }
+        // SAFETY: forwarding the arguments we were given.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+/// A hidden top-level window, so Windows tells us about logoff and shutdown
+/// (message-only windows don't get those broadcasts).
+pub fn watch_session_end() {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, RegisterClassW, WNDCLASSW, WS_OVERLAPPED};
+    let class = wide("corsair-tray-session");
+    // SAFETY: class and window names outlive the calls; the window is never
+    // shown and lives for the process.
+    unsafe {
+        let instance = GetModuleHandleW(std::ptr::null());
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(session_wndproc),
+            hInstance: instance,
+            lpszClassName: class.as_ptr(),
+            ..std::mem::zeroed()
+        };
+        RegisterClassW(&wc);
+        let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), WS_OVERLAPPED, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), instance, std::ptr::null());
+        if hwnd.is_null() {
+            tracing::warn!("session-end window failed");
+        }
+    }
+}

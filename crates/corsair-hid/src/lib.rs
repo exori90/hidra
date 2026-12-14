@@ -209,6 +209,12 @@ impl Channel {
     }
 }
 
+impl corsair_core::EventSource for Handle {
+    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, corsair_core::TransportError> {
+        self.read_timeout(65, timeout_ms).map_err(|e| corsair_core::TransportError(e.to_string()))
+    }
+}
+
 impl corsair_core::Transport for Channel {
     fn request(
         &mut self,

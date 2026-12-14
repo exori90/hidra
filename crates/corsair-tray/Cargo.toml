@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 corsair-core.workspace = true
 corsair-hid.workspace = true
+corsair-proto.workspace = true
+corsair-devices.workspace = true
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 tracing = "0.1"
@@ -22,6 +24,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Registry",
     "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Accessibility",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_HumanInterfaceDevice",
 ] }

@@ -40,6 +40,21 @@ pub trait Transport: Send {
     ) -> Result<Option<Vec<u8>>, TransportError>;
 }
 
+/// Unsolicited input reports (button events) from a device's event
+/// collection.
+pub trait EventSource: Send {
+    /// One report, or an empty vector after `timeout_ms`.
+    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, TransportError>;
+}
+
+/// What a Bragi device needs for writes (software mode, key map).
+#[derive(Clone)]
+pub struct BragiControl {
+    pub transport: SharedTransport,
+    pub target: u8,
+    pub packet_size: usize,
+}
+
 /// A transport shared by a receiver and its paired devices.
 pub type SharedTransport = Arc<Mutex<Box<dyn Transport>>>;
 
@@ -64,6 +79,10 @@ pub struct Device {
     pub name: String,
     pub category: String,
     pub driver: Box<dyn Driver>,
+    /// Bragi devices: what software binds need.
+    pub bragi: Option<BragiControl>,
+    /// The event collection, when the device has one we can open.
+    pub events: Option<Box<dyn EventSource>>,
 }
 
 impl std::fmt::Debug for Device {

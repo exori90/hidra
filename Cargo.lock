@@ -95,7 +95,9 @@ name = "corsair-tray"
 version = "0.1.0"
 dependencies = [
  "corsair-core",
+ "corsair-devices",
  "corsair-hid",
+ "corsair-proto",
  "serde",
  "tauri-winrt-notification",
  "toml",

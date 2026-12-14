@@ -1,11 +1,16 @@
-//! corsair-tray: battery for Corsair wireless devices in the notification area.
-//! Milestone 2 of docs/plan.md. Reads only (GET requests); never switches a
-//! device to software mode, so there is nothing to restore on exit.
+//! corsair-tray: battery for Corsair wireless devices in the notification
+//! area (milestone 2) and software mouse binds (milestone 3).
+//!
+//! Battery is read-only. Binds switch the mouse to software mode only when a
+//! profile binds something; the mode and key map are restored on Quit, on
+//! logoff/shutdown, on panic, and at the next start after a crash.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
 mod icon;
+#[cfg(windows)]
+mod input;
 mod state;
 mod worker;
 #[cfg(windows)]
@@ -29,6 +34,11 @@ fn main() {
     }
     tracing::info!("corsair-tray {} starting", env!("CARGO_PKG_VERSION"));
     let mut cfg = config::load();
+    std::panic::set_hook(Box::new(|info| {
+        tracing::error!("panic: {info}; restoring devices");
+        corsair_core::safety::restore_all();
+    }));
+    win::watch_session_end();
 
     let ui_thread = win::current_thread_id();
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
@@ -39,10 +49,12 @@ fn main() {
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (snap_tx, snap_rx) = mpsc::channel();
     let worker_cfg = cfg.clone();
+    let inject: worker::Injector = std::sync::Arc::new(input::perform);
     let worker = std::thread::spawn(move || {
-        worker::run(cmd_rx, snap_tx, move || win::post_wake(ui_thread), worker_cfg)
+        worker::run(cmd_rx, snap_tx, move || win::post_wake(ui_thread), worker_cfg, inject)
     });
     win::register_hotplug(cmd_tx.clone());
+    win::track_foreground(cmd_tx.clone());
 
     let menu = Menu::new();
     let refresh = MenuItem::new("Refresh now", true, None);
