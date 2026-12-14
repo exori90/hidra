@@ -1,0 +1,122 @@
+# Plan
+
+Status: **M0 done (docs).** Waiting for review before any app code.
+
+Order of work, from the brief: probe → tray app with battery → mouse binds →
+headsets → keyboards. Each milestone ends with docs updated and facts we
+observed marked *observed* in `docs/protocol/`.
+
+## M0 — Docs (done)
+
+- [architecture.md](architecture.md), [protocol notes](protocol/),
+  [device table](devices.md) + generator, [capture how-to](capture-howto.md),
+  [sources](sources.md), this plan.
+
+## M1 — Read-only probe CLI
+
+Goal: see the real devices before building on assumptions.
+
+- Cargo workspace with `corsair-proto`, `corsair-devices`, `corsair-hid`,
+  `corsair-probe` (no `corsair-core` yet beyond what the probe needs).
+- `corsair-proto`: HID report-descriptor parser; Bragi GET builder and reply
+  parser; NXP GET ident/battery; VOID battery parser. Unit tests from bytes in
+  the docs, then from real captures.
+- `corsair-devices`: `build.rs` turns `data/devices.csv` into a static table.
+- `corsair-hid`: enumerate VID `0x1B1C`, group collections per physical device,
+  read report descriptors, open vendor collections, one request at a time with
+  drain + timeout.
+- `corsair-probe` prints, per device: PID, product string, table match (or
+  "unknown → probing"), every HID collection (usage page/usage, interface,
+  report IDs, input/output/feature sizes, derived framing and packet size, and
+  whether that agrees with the table), then over Bragi: VID `0x11`, PID `0x12`,
+  firmware `0x13`/`0x14`, mode `0x03`, battery `0x0F`/`0x10` (and radio
+  firmware for wireless). `--raw` dumps every request/reply in hex, `--json`
+  for saving results.
+- **Safety:** only GET (Bragi `0x02`, NXP `0x0E`) and the VOID battery request
+  are ever sent; the code has no SET path at all in this milestone. Out-of-scope
+  and legacy devices are listed but never opened for writing. Before touching
+  hardware the probe checks for running iCUE processes and stops with a message
+  unless `--allow-icue` is given (reads only, results may be confused by
+  iCUE's own traffic).
+- **Exit:** run on Gustav's PC with iCUE quit; confirm the Scimitar's packet
+  size (expected 128), framing (expected unnumbered on MI_01), reply layout
+  (byte 0 meaning) and that MI_02 is the event interface. Record the output in
+  `docs/protocol/bragi.md` as *observed*.
+
+## M2 — Tray app with battery
+
+- `corsair-core` with `BragiDriver` (unnumbered + `report-02/01`, direct and
+  through receivers), `NxpDriver` and `HeadsetLegacyDriver`, battery only.
+- `corsair-tray`: tray icon + tooltip with every battery device, low-battery
+  toast, autostart toggle (Run key), single instance, TOML config, log file.
+- Battery: GETs only, every 60 s (30 s when low) plus notifications.
+- **Testing gap:** the Scimitar is wired, so nothing on this PC has a battery.
+  Drivers get tested against the fake transport with byte sequences from the
+  docs; a real wireless device (mouse or headset) is needed to call it done.
+  See open question 8.
+
+## M3 — Mouse binds (Scimitar first)
+
+- Depends on open questions 1–3. Two possible paths:
+  - **Hardware binds** (preferred, if iCUE can do it on Bragi): write the
+    bind into the mouse's onboard profile, no app needed at runtime.
+  - **Software binds** (known to work, `olh`): disable chosen buttons in the
+    key enable map (resource `0x02`), listen on MI_02, perform the action with
+    `SendInput`. Needs `SoftwareModeGuard` and heartbeats if software mode is
+    required.
+- Per-app profiles from the foreground window; actions: key/combo, media keys,
+  launch program, DPI stage; macros later.
+- Settings window (egui) to edit binds; button names from
+  `data/models/scimitar-elite.toml`.
+- First write to any device happens here, with iCUE quit, behind an explicit
+  "I've quit iCUE" check.
+
+## M4 — Headsets
+
+Bragi headsets (`report-02/01`, Virtuoso, HS80, VOID v2) and VOID legacy:
+battery, charging, mic-up state, sidetone. Needs hardware or a volunteer with
+`--raw` probe output.
+
+## M5 — Keyboards
+
+Scope to be decided by Gustav ("whatever turns out to be needed"): likely
+G-keys/macro keys, media keys, Windows-key lock, brightness. Same driver
+pattern; per-model layouts in `data/models/`.
+
+## M6 — Replace iCUE
+
+Release build, autostart on, uninstall iCUE, keep a checklist of anything
+iCUE did that we noticed missing.
+
+## Open questions
+
+1. **Onboard binds on Bragi mice.** Neither `ckb` nor `olh` stores binds in a
+   Bragi device's memory. Can iCUE do it for the Scimitar RGB Elite (`0x1BE3`)?
+   Answer by capture ([recipe](capture-howto.md#4-capture-recipe-onboard-profiles-on-the-scimitar)).
+   If yes: hardware binds work without the app, at the login screen, and games
+   see real key presses instead of injected ones.
+2. **Does the key enable map need software mode, and does it survive a switch
+   back to hardware mode** (and a replug)? Decides whether software binds can
+   run without holding the mouse in software mode.
+3. **Heartbeat timeout.** `olh` sends `0x12` every 20 s in software mode. Does
+   the device fall back to hardware mode by itself when that stops? If yes,
+   a crashed app can't leave the mouse stuck.
+4. **Bragi reply byte 0** on unnumbered devices: target echo or always `0x00`?
+   And is the Scimitar really 128-byte, unnumbered? (M1 answers this.)
+5. **Software-mode value 2 vs 6** on newer keyboards: which models? Goes into
+   the per-model overlay.
+6. **Headset receiver framing on Windows.** `hsc` writes VOID v2 / HS80 MAX /
+   Virtuoso MAX receivers as report ID 0 followed by `0x02`; on the wire that's
+   the same as report ID `0x02`. Confirm from those receivers' report
+   descriptors (needs a probe run on one).
+7. **Battery notifications:** which notification ID carries battery
+   level/status changes on Bragi, so polling can stay slow.
+8. **Test hardware for battery.** Nothing wireless is connected now. Options:
+   borrow/buy one wireless Bragi device (any Slipstream mouse or headset), or
+   ship M2 tested only against fixtures.
+9. **NXP software mode:** field `0x04` (special functions, what `olh` uses) vs
+   `0x05` (lighting): which one gates button events? Only matters for NXP mice.
+10. **`0x1B1C` as a product ID** in `hsc`'s VOID list: real or a typo? Harmless
+    for now; flagged in the table.
+11. **Product name.** "Corsair" is a trademark; for a personal tool it doesn't
+    matter, but if this is ever published the app should get its own name.
