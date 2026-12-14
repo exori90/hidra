@@ -124,7 +124,7 @@ pub fn parse_reply(payload: &[u8]) -> Option<Reply<'_>> {
 
 /// Battery level property value (0..=1000) to percent.
 pub fn battery_percent(raw: u16) -> Option<u8> {
-    (raw <= 1000).then(|| (raw / 10) as u8)
+    (raw <= 1000).then_some((raw / 10) as u8)
 }
 
 /// Battery status property value.

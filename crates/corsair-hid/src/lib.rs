@@ -1,0 +1,201 @@
+//! HID transport for Corsair peripherals.
+//!
+//! Milestone 1 scope: enumerate Corsair HID collections, group them per
+//! physical device, read their report descriptors, and run one request/reply
+//! exchange at a time on a vendor collection. Hot-plug and reader threads come
+//! with the tray app.
+
+use std::ffi::CString;
+use std::time::{Duration, Instant};
+
+use corsair_proto::descriptor::{self, Collection};
+use corsair_proto::framing::Framing;
+use corsair_proto::CORSAIR_VID;
+pub use hidapi::{HidApi, HidError};
+
+/// One HID top-level collection as the OS lists it. On Windows each collection
+/// has its own device path.
+#[derive(Debug, Clone)]
+pub struct CollectionInfo {
+    pub path: CString,
+    pub interface: i32,
+    pub usage_page: u16,
+    pub usage: u16,
+}
+
+impl CollectionInfo {
+    pub fn is_vendor(&self) -> bool {
+        self.usage_page >= 0xFF00
+    }
+}
+
+/// All collections of one physical USB device.
+#[derive(Debug, Clone)]
+pub struct PhysicalDevice {
+    pub vid: u16,
+    pub pid: u16,
+    pub serial: String,
+    pub product: String,
+    pub release: u16,
+    /// USB, Bluetooth, ... iCUE's virtual input driver shows up as "Unknown".
+    pub bus: hidapi::BusType,
+    pub collections: Vec<CollectionInfo>,
+}
+
+/// List Corsair devices, grouped by (product ID, serial number).
+pub fn enumerate(api: &HidApi) -> Vec<PhysicalDevice> {
+    let mut out: Vec<PhysicalDevice> = Vec::new();
+    for d in api.device_list().filter(|d| d.vendor_id() == CORSAIR_VID) {
+        let serial = d.serial_number().unwrap_or_default().to_string();
+        let info = CollectionInfo {
+            path: d.path().to_owned(),
+            interface: d.interface_number(),
+            usage_page: d.usage_page(),
+            usage: d.usage(),
+        };
+        match out.iter_mut().find(|p| p.pid == d.product_id() && p.serial == serial) {
+            Some(p) => p.collections.push(info),
+            None => out.push(PhysicalDevice {
+                vid: d.vendor_id(),
+                pid: d.product_id(),
+                serial,
+                product: d.product_string().unwrap_or_default().to_string(),
+                release: d.release_number(),
+                bus: d.bus_type(),
+                collections: vec![info],
+            }),
+        }
+    }
+    for p in &mut out {
+        p.collections.sort_by_key(|c| (c.interface, c.usage_page, c.usage));
+    }
+    out.sort_by_key(|p| (p.pid, p.serial.clone()));
+    out
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Hid(HidError),
+    Descriptor(descriptor::ParseError),
+    PayloadTooLong,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Hid(e) => write!(f, "HID: {e}"),
+            Self::Descriptor(e) => write!(f, "report descriptor: {e}"),
+            Self::PayloadTooLong => f.write_str("payload longer than the output report"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<HidError> for Error {
+    fn from(e: HidError) -> Self {
+        Self::Hid(e)
+    }
+}
+
+/// An opened collection. Opening and reading the descriptor send nothing to
+/// the device (on Windows the descriptor is rebuilt from cached data).
+pub struct Handle {
+    dev: hidapi::HidDevice,
+}
+
+impl PhysicalDevice {
+    /// True for devices on a real bus (USB or Bluetooth).
+    pub fn is_physical(&self) -> bool {
+        matches!(self.bus, hidapi::BusType::Usb | hidapi::BusType::Bluetooth)
+    }
+}
+
+impl Handle {
+    pub fn open(api: &HidApi, info: &CollectionInfo) -> Result<Self, Error> {
+        Ok(Self { dev: api.open_path(&info.path)? })
+    }
+
+    pub fn raw_descriptor(&self) -> Result<Vec<u8>, Error> {
+        let mut buf = vec![0u8; 4096];
+        let n = self.dev.get_report_descriptor(&mut buf)?;
+        buf.truncate(n);
+        Ok(buf)
+    }
+
+    pub fn collections(&self) -> Result<Vec<Collection>, Error> {
+        descriptor::parse(&self.raw_descriptor()?).map_err(Error::Descriptor)
+    }
+}
+
+/// Everything that happened in one exchange, for `--raw` output.
+#[derive(Debug, Default, Clone)]
+pub struct Exchange {
+    /// Reports discarded before the request was sent.
+    pub drained: Vec<Vec<u8>>,
+    /// Bytes handed to `hid_write` (report ID first).
+    pub sent: Vec<u8>,
+    /// Every report read after the request, raw (report ID first if any).
+    pub received: Vec<Vec<u8>>,
+    /// The matching reply payload, report ID removed.
+    pub reply: Option<Vec<u8>>,
+}
+
+/// A command channel: a handle plus its framing.
+pub struct Channel<'a> {
+    pub handle: &'a Handle,
+    pub framing: Framing,
+    pub timeout: Duration,
+}
+
+impl Channel<'_> {
+    fn read_buf(&self) -> Vec<u8> {
+        let in_len = match self.framing {
+            Framing::Unnumbered { in_len, .. } | Framing::Numbered { in_len, .. } => in_len,
+        };
+        vec![0u8; in_len.max(self.framing.packet_size()) + 1]
+    }
+
+    /// Send one request and wait for the reply that `is_reply` accepts.
+    /// Unrelated reports are kept in the exchange and skipped.
+    pub fn transact(
+        &self,
+        payload: &[u8],
+        is_reply: impl Fn(&[u8]) -> bool,
+    ) -> Result<Exchange, Error> {
+        let mut ex = Exchange::default();
+        let mut buf = self.read_buf();
+
+        // Drain stale input so an old report isn't taken for the reply.
+        for _ in 0..64 {
+            let n = self.handle.dev.read_timeout(&mut buf, 0)?;
+            if n == 0 {
+                break;
+            }
+            ex.drained.push(buf[..n].to_vec());
+        }
+
+        ex.sent = self.framing.frame(payload).ok_or(Error::PayloadTooLong)?;
+        self.handle.dev.write(&ex.sent)?;
+
+        let deadline = Instant::now() + self.timeout;
+        while ex.received.len() < 32 {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            let n = self.handle.dev.read_timeout(&mut buf, left.as_millis().max(1) as i32)?;
+            if n == 0 {
+                break;
+            }
+            let data = buf[..n].to_vec();
+            let reply = self.framing.unframe(&data).filter(|p| is_reply(p)).map(<[u8]>::to_vec);
+            ex.received.push(data);
+            if reply.is_some() {
+                ex.reply = reply;
+                break;
+            }
+        }
+        Ok(ex)
+    }
+}
