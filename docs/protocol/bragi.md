@@ -1,0 +1,174 @@
+# Bragi protocol
+
+Corsair's current peripheral protocol: most mice, keyboards and wireless
+headsets released since about 2020, plus the Slipstream receivers. Which
+products speak it is recorded in [`data/devices.csv`](../../data/devices.csv)
+(`protocol = bragi`).
+
+Source tags are explained in [sources.md](../sources.md). Anything not marked
+*observed* still has to be confirmed on hardware by the probe (milestone 1).
+
+## Transport
+
+- Commands go to a **vendor-defined HID collection** (usage page `0xFF00` or
+  higher with an output report). On Windows every top-level collection is its
+  own device path; the mouse and keyboard collections are opened exclusively by
+  the OS and cannot be used. (`olh`, `hsc`)
+- Mice: commands on interface MI_01, unsolicited events on MI_02 (`olh`
+  scimitar module opens interface 2 for its listener). Keyboards and receivers
+  follow the interface number in the device table; headsets use one collection
+  for both replies and events.
+- **Packet size** is 64, 128, 512 or 1024 bytes depending on the device (`ckb`
+  `USES_BRAGI_LARGE`/`USES_BRAGI_JUMBO`, `olh` `bufferSize`). Cooling hubs go
+  to 384/512 but are out of scope. We read it from the HID descriptor (output
+  report length) and treat the table value only as a cross-check.
+- The packet is always sent full length, zero padded.
+
+## Framing
+
+The *Bragi payload* below is the HID report body without the report ID. How it
+is wrapped depends on the device:
+
+| Framing | Used by | Out | In |
+|---|---|---|---|
+| `unnumbered` | mice, keyboards, Slipstream receivers | report ID 0 (none) + payload | payload |
+| `report-02/01` | Bragi headsets and headset receivers (Virtuoso, HS80 wireless, VOID v2, HS80 MAX, Virtuoso MAX) | report ID `0x02` + payload | report ID `0x01` + reply |
+
+`report-02/01` is documented by `hsc` (corsair_virtuoso_xt.hpp, usage page
+`0xFF42`) and matches what `olh` writes for every headset module (`0x02` as the
+first byte on the wire). Virtuoso XT/SE also send unsolicited volume events on
+input report `0x0E`, which must be skipped when waiting for a reply (`hsc`).
+In `report-02/01` replies the byte after the report ID is `0x01` when the
+reply was relayed from a headset behind a receiver and `0x00` when it came from
+the device itself (`hsc`).
+
+**Rule for our code:** derive the framing from the parsed HID report
+descriptor (does the vendor collection declare report IDs, and which ones are
+output vs input), never from the product ID. The table's `framing` column is a
+hint for tests and for the probe's "matches table?" check.
+
+## Request / reply
+
+```
+request:  [target] [command] [args ...]                 (zero padded)
+reply:    [target/echo] [command echo] [status] [value LE ...]
+```
+
+- `target` `0x08` = the device the handle belongs to. Through a receiver,
+  `0x08` = the receiver itself and `0x09` (= `0x08 + n`) = paired device n.
+  (`ckb` `BRAGI_MAGIC`, `hsc` `RECEIVER_ENDPOINT`/`HEADSET_ENDPOINT`)
+- Status: `0x00` ok, `0x05` not supported (`ckb` `BRAGI_ERROR_NOTSUPPORTED`),
+  `0x09` write refused, which happens for SETs unless the device is in software
+  mode (`hsc`).
+- Neither `olh` nor `ckb` tags requests; they write and read the next report.
+  We match a reply by its command echo, drain stale input before a request,
+  and keep one request in flight per handle (`hsc` does the same draining).
+- *Unverified:* the exact meaning of reply byte 0 on unnumbered devices (target
+  echo vs. always `0x00`). The probe prints the raw bytes so we can settle it.
+
+### Commands
+
+| Byte | Name | Args | Notes |
+|---|---|---|---|
+| `0x01` | SET | `prop_lo prop_hi value LE…` | refused (`0x09`) unless software mode |
+| `0x02` | GET | `prop_lo prop_hi` | read-only, safe to probe |
+| `0x05` | close handle | `0x01 handle` | (`ckb`, `olh`) |
+| `0x06` | write data | `handle len_lo len_hi 0 0 data…` | first chunk |
+| `0x07` | continue write | `handle data…` | following chunks |
+| `0x08` | read data | `handle` | |
+| `0x09` | probe handle | `handle` | |
+| `0x0D` | open handle | `handle res_lo res_hi` | resource is 16-bit (`ckb` bragi_common.c) |
+| `0x12` | heartbeat | – | `olh` sends it every 20 s while in software mode |
+| `0x24` | list paired devices | – | receivers only (`olh` slipstream, headsetdongle) |
+
+Sources: `ckb` bragi_proto.h for 0x01–0x0D, `olh` for 0x12 and 0x24.
+
+### Properties (GET/SET)
+
+| Prop | Meaning | Values |
+|---|---|---|
+| `0x01` | poll rate | 1 = 8 ms, 2 = 4 ms, 3 = 2 ms, 4 = 1 ms (`ckb`) |
+| `0x02` | brightness | 0–1000 |
+| `0x03` | mode | 1 = hardware, 2 = software (newer keyboards use 6 for software) |
+| `0x07` | angle snap | bool |
+| `0x0D` / `0x0E` | sleep enable / timeout | (`olh`, `hsc`) |
+| `0x0F` | battery level | 0–1000, ÷10 for percent |
+| `0x10` | battery status | 1 charging, 2 discharging, 3 full |
+| `0x11` | USB VID | `0x1B1C` for Corsair; used to detect Bragi |
+| `0x12` | USB PID | |
+| `0x13` / `0x14` | app / bootloader firmware version | |
+| `0x15` / `0x16` | radio app / bootloader firmware | wireless only |
+| `0x1E` / `0x1F` | DPI stage index / enabled mask | |
+| `0x20`–`0x22` | DPI values (`0x21` X, `0x22` Y) | |
+| `0x2F`–`0x31` | DPI stage colours | (`ckb`) |
+| `0x36` | receiver sub-device bitfield | which paired slots are connected |
+| `0x41` | hardware layout | keyboards (ANSI/ISO…) |
+| `0x44` | coarse brightness | keyboards (`ckb`) |
+| `0x46` / `0x47` | sidetone enable / volume | headsets |
+| `0x96` | max poll rate | *unverified*, seen in iCUE logs (`ckb`) |
+| `0xA6` | mic status | HS80 (`hsc`) |
+
+Battery on wireless headsets can be read **without** switching to software
+mode, which avoids an audible pop (`hsc` `wakeDevice`). The tray app's battery
+feature therefore needs GETs only.
+
+### Resources (opened with `0x0D`)
+
+| Resource | Meaning |
+|---|---|
+| `0x01` | lighting (RRR…GGG…BBB planes) |
+| `0x02` | key enable map (mice: one byte per button) |
+| `0x05` / `0x06` | pairing ID / encryption key (never touch) |
+| `0x10` | monochrome lighting |
+| `0x22` | alternate lighting (RGBRGB…) |
+| `0x2E` | extra lighting |
+
+## Unsolicited input
+
+On the event interface (MI_02 for mice), payload byte 1 says what it is (`ckb`
+`BRAGI_INPUT_*`, `olh` scimitar listener):
+
+| `payload[1]` | Meaning |
+|---|---|
+| `0x01` | notification; `payload[2]` = id, e.g. `0x36` receiver connection status; battery changes may also arrive here |
+| `0x02` | button bitfield, u32 LE at bytes 2..6 (only buttons disabled in the key map) |
+| `0x05` | dial |
+| `0x09` | tilt |
+
+## Software mode and safety
+
+- SETs need software mode (prop `0x03` = 2). Leaving a device in software mode
+  leaves it without its hardware lighting/DPI behaviour, so the app must set
+  hardware mode (`0x03` = 1) on exit.
+- `olh` sends a heartbeat (`0x12`) every 20 s while it holds a device in
+  software mode. **Open question:** does the device return to hardware mode by
+  itself when heartbeats stop? If so, that is our crash safety net. Test once,
+  with iCUE closed, after milestone 1.
+- Never send: firmware writes, bootloader or reset commands, anything on
+  resources `0x05`/`0x06`, or unknown commands.
+
+## Key remapping on Bragi mice
+
+How `olh` does it for the Scimitar RGB Elite (`0x1BE3`, 17 buttons):
+
+1. Open handle 1 on resource `0x02`: `[0x08, 0x0D, 0x01, 0x02]`.
+2. Write the map: `[0x08, 0x06, 0x01, len_lo, len_hi, 0x00, 0x00, b0 … b16]`,
+   one byte per button, 1 = normal HID behaviour, 0 = disabled.
+3. Close the handle: `[0x08, 0x05, 0x01, 0x01]`.
+4. Disabled buttons now report on MI_02 as `payload[1] = 0x02` with a u32
+   button bitfield, and the app performs the bound action in software.
+
+Open questions (see [plan.md](../plan.md#open-questions)): whether the key map
+survives a switch back to hardware mode, and whether iCUE can store binds in
+the mouse itself (onboard profiles) on Bragi devices.
+
+## Receivers (Slipstream)
+
+- A receiver is a Bragi device of its own (`target 0x08`). Paired devices are
+  addressed as `0x09`, `0x0A`, … on the **same** handle.
+- `0x24` lists paired devices; prop `0x36` and notification `0x36` report
+  which slots are connected. Each connected slot becomes a device of its own in
+  our model, looked up in the device table by its PID (GET `0x12` on that
+  target).
+- Wireless devices on a USB cable (`…WU` in `olh`) enumerate with their own
+  PID and are talked to directly.
