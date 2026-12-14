@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 corsair-proto.workspace = true
+corsair-devices.workspace = true
+corsair-core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 hidapi = { workspace = true, features = ["windows-native"] }

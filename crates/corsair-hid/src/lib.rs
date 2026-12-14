@@ -142,13 +142,13 @@ pub struct Exchange {
 }
 
 /// A command channel: a handle plus its framing.
-pub struct Channel<'a> {
-    pub handle: &'a Handle,
+pub struct Channel {
+    pub handle: Handle,
     pub framing: Framing,
     pub timeout: Duration,
 }
 
-impl Channel<'_> {
+impl Channel {
     fn read_buf(&self) -> Vec<u8> {
         let in_len = match self.framing {
             Framing::Unnumbered { in_len, .. } | Framing::Numbered { in_len, .. } => in_len,
@@ -199,3 +199,17 @@ impl Channel<'_> {
         Ok(ex)
     }
 }
+
+impl corsair_core::Transport for Channel {
+    fn request(
+        &mut self,
+        payload: &[u8],
+        is_reply: &dyn Fn(&[u8]) -> bool,
+    ) -> Result<Option<Vec<u8>>, corsair_core::TransportError> {
+        self.transact(payload, is_reply)
+            .map(|ex| ex.reply)
+            .map_err(|e| corsair_core::TransportError(e.to_string()))
+    }
+}
+
+pub mod discover;

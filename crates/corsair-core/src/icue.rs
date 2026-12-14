@@ -45,8 +45,7 @@ pub fn running() -> Vec<String> {
 /// iCUE's UI (`iCUE.exe`), its plugin hosts, and Corsair's services
 /// (`Corsair.Service.exe`, `CorsairCpuIdService.exe`, ...). Our own tools are
 /// named `corsair-*` and are excluded.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn is_icue(exe: &str) -> bool {
+pub fn is_icue(exe: &str) -> bool {
     let n = exe.to_ascii_lowercase();
     if n.starts_with("corsair-") {
         return false;

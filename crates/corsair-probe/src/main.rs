@@ -15,7 +15,7 @@ use corsair_proto::descriptor::{Collection, ReportKind};
 use corsair_proto::framing::{self, Framing};
 use corsair_proto::{headset_legacy, nxp};
 
-mod icue;
+use corsair_core::icue;
 
 struct Opts {
     raw: bool,
@@ -164,13 +164,13 @@ fn probe_device(api: &HidApi, dev: &PhysicalDevice, opts: &Opts) {
         println!("   no vendor collection with an output report: nothing to probe\n");
         return;
     };
-    let (col, handle, f) = &candidates[idx];
+    let (col, handle, f) = candidates.swap_remove(idx);
     println!("   probing MI_{:02} usage page {:04X}", col.interface.max(0), col.usage_page);
-    let ch = Channel { handle, framing: *f, timeout: Duration::from_millis(500) };
+    let mut ch = Channel { handle, framing: f, timeout: Duration::from_millis(500) };
 
     match protocol {
         Some(Protocol::Nxp) => probe_nxp(&ch, opts),
-        Some(Protocol::HeadsetLegacy) => probe_headset_legacy(&ch, opts),
+        Some(Protocol::HeadsetLegacy) => probe_headset_legacy(&mut ch, opts),
         Some(Protocol::Bragi) => {
             probe_bragi(&ch, info, opts);
         }
@@ -363,7 +363,7 @@ fn probe_nxp(ch: &Channel, opts: &Opts) {
     }
 }
 
-fn probe_headset_legacy(ch: &Channel, opts: &Opts) {
+fn probe_headset_legacy(ch: &mut Channel, opts: &Opts) {
     // The request's first byte is its report ID, so it bypasses the framing:
     // build a channel framed on report 0xC9 of the same handle.
     let f = Framing::Numbered {
@@ -372,8 +372,10 @@ fn probe_headset_legacy(ch: &Channel, opts: &Opts) {
         in_id: 0x64,
         in_len: ch.framing.packet_size(),
     };
-    let c = Channel { handle: ch.handle, framing: f, timeout: ch.timeout };
-    match c.transact(&headset_legacy::BATTERY_REQUEST[1..], |_| true) {
+    let saved = std::mem::replace(&mut ch.framing, f);
+    let result = ch.transact(&headset_legacy::BATTERY_REQUEST[1..], |_| true);
+    ch.framing = saved;
+    match result {
         Ok(ex) => {
             if opts.raw {
                 print_raw(&ex);

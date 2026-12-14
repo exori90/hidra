@@ -1,0 +1,154 @@
+//! corsair-tray: battery for Corsair wireless devices in the notification area.
+//! Milestone 2 of docs/plan.md. Reads only (GET requests); never switches a
+//! device to software mode, so there is nothing to restore on exit.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod config;
+mod icon;
+mod state;
+mod worker;
+#[cfg(windows)]
+mod win;
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("corsair-tray currently runs on Windows only.");
+}
+
+#[cfg(windows)]
+fn main() {
+    use std::sync::mpsc;
+    use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    use tray_icon::{Icon, TrayIconBuilder};
+
+    init_logging();
+    if !win::single_instance() {
+        tracing::info!("already running");
+        return;
+    }
+    tracing::info!("corsair-tray {} starting", env!("CARGO_PKG_VERSION"));
+    let mut cfg = config::load();
+
+    let ui_thread = win::current_thread_id();
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
+        MENU_EVENTS.lock().unwrap().push(e);
+        win::post_wake(ui_thread);
+    })));
+
+    let (cmd_tx, cmd_rx) = mpsc::channel();
+    let (snap_tx, snap_rx) = mpsc::channel();
+    let worker_cfg = cfg.clone();
+    let worker = std::thread::spawn(move || {
+        worker::run(cmd_rx, snap_tx, move || win::post_wake(ui_thread), worker_cfg)
+    });
+    win::register_hotplug(cmd_tx.clone());
+
+    let menu = Menu::new();
+    let refresh = MenuItem::new("Refresh now", true, None);
+    let autostart = CheckMenuItem::new("Start with Windows", true, win::autostart_enabled(), None);
+    let open_cfg = MenuItem::new("Open settings file", true, None);
+    let open_log = MenuItem::new("Open log folder", true, None);
+    let quit = MenuItem::new("Quit", true, None);
+    let status = MenuItem::new("Starting...", false, None);
+    let _ = menu.append(&status);
+    let _ = menu.append(&PredefinedMenuItem::separator());
+    for item in [&refresh as &dyn tray_icon::menu::IsMenuItem, &autostart, &open_cfg, &open_log] {
+        let _ = menu.append(item);
+    }
+    let _ = menu.append(&PredefinedMenuItem::separator());
+    let _ = menu.append(&quit);
+
+    let make_icon = |p, s, t| Icon::from_rgba(icon::battery_rgba(p, s, t), icon::SIZE, icon::SIZE).ok();
+    let tray = match TrayIconBuilder::new()
+        .with_menu(Box::new(menu.clone()))
+        .with_tooltip("Corsair: starting")
+        .with_icon(make_icon(None, None, cfg.low_battery_percent).expect("icon"))
+        .build()
+    {
+        Ok(t) => t,
+        Err(e) => {
+            tracing::error!("cannot create tray icon: {e}");
+            return;
+        }
+    };
+
+    let mut device_items: Vec<MenuItem> = Vec::new();
+    let mut notifier = state::LowBatteryNotifier::default();
+
+    win::message_loop(|| {
+        // Snapshots from the worker.
+        while let Ok(snap) = snap_rx.try_recv() {
+            let _ = tray.set_tooltip(Some(snap.tooltip()));
+            let (p, s) = snap.lowest().map_or((None, None), |(p, s)| (Some(p), Some(s)));
+            let _ = tray.set_icon(make_icon(p, s, cfg.low_battery_percent));
+            for it in device_items.drain(..) {
+                let _ = menu.remove(&it);
+            }
+            let lines: Vec<String> = if !snap.icue.is_empty() {
+                vec![format!("Paused: iCUE is running ({})", snap.icue.join(", "))]
+            } else if snap.devices.is_empty() {
+                vec!["No Corsair devices".into()]
+            } else {
+                snap.devices.iter().map(state::DeviceState::line).collect()
+            };
+            status.set_text(lines.first().cloned().unwrap_or_default());
+            for (i, l) in lines.iter().enumerate().skip(1) {
+                let it = MenuItem::new(l, false, None);
+                let _ = menu.insert(&it, i);
+                device_items.push(it);
+            }
+            for msg in notifier.check(&snap, cfg.low_battery_percent) {
+                tracing::info!("low battery: {msg}");
+                win::toast("Low battery", &msg);
+            }
+        }
+        // Menu clicks.
+        let events: Vec<MenuEvent> = std::mem::take(&mut *MENU_EVENTS.lock().unwrap());
+        for e in events {
+            if e.id == quit.id() {
+                return false;
+            } else if e.id == refresh.id() {
+                cfg = config::load();
+                let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
+                let _ = cmd_tx.send(worker::Cmd::Rediscover);
+            } else if e.id == autostart.id() {
+                let want = autostart.is_checked();
+                if let Err(err) = win::set_autostart(want) {
+                    tracing::warn!("autostart: {err}");
+                }
+                autostart.set_checked(win::autostart_enabled());
+            } else if e.id == open_cfg.id() {
+                let _ = std::process::Command::new("notepad.exe").arg(config::config_path()).spawn();
+            } else if e.id == open_log.id() {
+                let _ = std::process::Command::new("explorer.exe").arg(config::log_dir()).spawn();
+            }
+        }
+        true
+    });
+
+    tracing::info!("quitting");
+    let _ = cmd_tx.send(worker::Cmd::Quit);
+    let _ = worker.join();
+    drop(tray);
+}
+
+#[cfg(windows)]
+static MENU_EVENTS: std::sync::Mutex<Vec<tray_icon::menu::MenuEvent>> = std::sync::Mutex::new(Vec::new());
+
+/// Log to `%LOCALAPPDATA%\corsair-tray\corsair-tray.log`, keeping one old
+/// file once it passes 1 MB.
+fn init_logging() {
+    let dir = config::log_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("corsair-tray.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000) {
+        let _ = std::fs::rename(&path, dir.join("corsair-tray.old.log"));
+    }
+    let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else { return };
+    let _ = tracing_subscriber::fmt()
+        .with_writer(std::sync::Mutex::new(file))
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .try_init();
+}
