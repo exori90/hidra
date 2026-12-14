@@ -1,0 +1,212 @@
+//! Button binds: what an action string means, which profile is active, and
+//! which buttons the key map must disable. Pure logic; injecting the action
+//! is the app's job.
+//!
+//! Action strings (case-insensitive):
+//!   `F13`, `ctrl+shift+s`, `alt+tab`      keys, held while the button is held
+//!   `media:play_pause`, `media:next`, `media:prev`, `media:stop`,
+//!   `media:volume_up`, `media:volume_down`, `media:mute`
+//!   `mouse:left|right|middle|back|forward`
+//!   `launch:C:\path\to\program.exe`       started on press
+//!   `disabled`                            the button does nothing
+
+use std::collections::BTreeMap;
+
+/// Windows virtual-key codes. Other platforms map these when they're added.
+pub type Vk = u16;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
+    Back,
+    Forward,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Pressed in order on button down, released in reverse on button up.
+    Keys(Vec<Vk>),
+    Mouse(MouseButton),
+    Launch(String),
+    Disabled,
+}
+
+fn key_vk(name: &str) -> Option<Vk> {
+    let n = name.to_ascii_lowercase();
+    if n.len() == 1 {
+        let c = n.as_bytes()[0];
+        if c.is_ascii_lowercase() {
+            return Some(u16::from(c.to_ascii_uppercase()));
+        }
+        if c.is_ascii_digit() {
+            return Some(u16::from(c));
+        }
+    }
+    if let Some(num) = n.strip_prefix('f').and_then(|d| d.parse::<u16>().ok()) {
+        if (1..=24).contains(&num) {
+            return Some(0x70 + num - 1);
+        }
+    }
+    if let Some(num) = n.strip_prefix("num").and_then(|d| d.parse::<u16>().ok()) {
+        if num <= 9 {
+            return Some(0x60 + num);
+        }
+    }
+    Some(match n.as_str() {
+        "ctrl" | "control" => 0x11,
+        "shift" => 0x10,
+        "alt" => 0x12,
+        "win" | "super" => 0x5B,
+        "enter" | "return" => 0x0D,
+        "esc" | "escape" => 0x1B,
+        "tab" => 0x09,
+        "space" => 0x20,
+        "backspace" => 0x08,
+        "delete" | "del" => 0x2E,
+        "insert" | "ins" => 0x2D,
+        "home" => 0x24,
+        "end" => 0x23,
+        "pageup" | "pgup" => 0x21,
+        "pagedown" | "pgdn" => 0x22,
+        "up" => 0x26,
+        "down" => 0x28,
+        "left" => 0x25,
+        "right" => 0x27,
+        "printscreen" | "prtsc" => 0x2C,
+        "capslock" => 0x14,
+        "minus" | "-" => 0xBD,
+        "equals" | "=" => 0xBB,
+        "comma" | "," => 0xBC,
+        "period" | "." => 0xBE,
+        "media:play_pause" => 0xB3,
+        "media:next" => 0xB0,
+        "media:prev" | "media:previous" => 0xB1,
+        "media:stop" => 0xB2,
+        "media:volume_up" => 0xAF,
+        "media:volume_down" => 0xAE,
+        "media:mute" => 0xAD,
+        _ => return None,
+    })
+}
+
+pub fn parse_action(s: &str) -> Result<Action, String> {
+    let s = s.trim();
+    let lower = s.to_ascii_lowercase();
+    if lower == "disabled" {
+        return Ok(Action::Disabled);
+    }
+    if let Some(path) = s.get(7..).filter(|_| lower.starts_with("launch:")) {
+        if path.trim().is_empty() {
+            return Err("launch: needs a program path".into());
+        }
+        return Ok(Action::Launch(path.trim().to_string()));
+    }
+    if let Some(b) = lower.strip_prefix("mouse:") {
+        return Ok(Action::Mouse(match b {
+            "left" => MouseButton::Left,
+            "right" => MouseButton::Right,
+            "middle" => MouseButton::Middle,
+            "back" | "x1" => MouseButton::Back,
+            "forward" | "x2" => MouseButton::Forward,
+            other => return Err(format!("unknown mouse button {other:?}")),
+        }));
+    }
+    // `media:` names contain no '+', so a whole-string lookup covers them.
+    if lower.starts_with("media:") {
+        return key_vk(&lower).map(|v| Action::Keys(vec![v])).ok_or_else(|| format!("unknown media key {s:?}"));
+    }
+    let keys: Result<Vec<Vk>, String> = s
+        .split('+')
+        .map(|k| key_vk(k.trim()).ok_or_else(|| format!("unknown key {:?} in {s:?}", k.trim())))
+        .collect();
+    let keys = keys?;
+    if keys.is_empty() {
+        return Err("empty bind".into());
+    }
+    Ok(Action::Keys(keys))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub name: String,
+    /// Executable names (e.g. `game.exe`) this profile applies to. Empty =
+    /// the default profile.
+    pub apps: Vec<String>,
+    /// Button index -> action.
+    pub binds: BTreeMap<usize, Action>,
+}
+
+/// The profile for the foreground app: the first whose `apps` contains it,
+/// else the first profile without apps.
+pub fn select_profile<'a>(profiles: &'a [Profile], exe: Option<&str>) -> Option<&'a Profile> {
+    let exe = exe.map(str::to_ascii_lowercase);
+    profiles
+        .iter()
+        .find(|p| exe.as_deref().is_some_and(|e| p.apps.iter().any(|a| a.eq_ignore_ascii_case(e))))
+        .or_else(|| profiles.iter().find(|p| p.apps.is_empty()))
+}
+
+/// Key enable map for a profile: bound buttons disabled (0), others normal
+/// (1). Protected buttons always stay 1.
+pub fn key_map(profile: Option<&Profile>, buttons: usize, protected: &[u8]) -> Vec<u8> {
+    let mut m = vec![1u8; buttons];
+    if let Some(p) = profile {
+        for &i in p.binds.keys() {
+            if i < buttons && !protected.contains(&(i as u8)) {
+                m[i] = 0;
+            }
+        }
+    }
+    m
+}
+
+/// Resolve a button name from the model file ("Side 1") to its index.
+pub fn button_index(names: &[&str], name: &str) -> Option<usize> {
+    names.iter().position(|n| n.eq_ignore_ascii_case(name.trim()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_actions() {
+        assert_eq!(parse_action("F13"), Ok(Action::Keys(vec![0x7C])));
+        assert_eq!(parse_action("ctrl+shift+s"), Ok(Action::Keys(vec![0x11, 0x10, 0x53])));
+        assert_eq!(parse_action("media:play_pause"), Ok(Action::Keys(vec![0xB3])));
+        assert_eq!(parse_action("mouse:back"), Ok(Action::Mouse(MouseButton::Back)));
+        assert_eq!(parse_action("launch:C:\\Windows\\notepad.exe"), Ok(Action::Launch("C:\\Windows\\notepad.exe".into())));
+        assert_eq!(parse_action("disabled"), Ok(Action::Disabled));
+        assert!(parse_action("ctrl+bogus").is_err());
+        assert!(parse_action("F25").is_err());
+    }
+
+    fn profile(name: &str, apps: &[&str], binds: &[(usize, Action)]) -> Profile {
+        Profile {
+            name: name.into(),
+            apps: apps.iter().map(|s| s.to_string()).collect(),
+            binds: binds.iter().cloned().collect(),
+        }
+    }
+
+    #[test]
+    fn profile_selection_and_key_map() {
+        let ps = vec![
+            profile("default", &[], &[(5, Action::Keys(vec![0x7C]))]),
+            profile("game", &["Game.exe"], &[(0, Action::Disabled), (6, Action::Disabled)]),
+        ];
+        assert_eq!(select_profile(&ps, Some("game.EXE")).unwrap().name, "game");
+        assert_eq!(select_profile(&ps, Some("explorer.exe")).unwrap().name, "default");
+        assert_eq!(select_profile(&ps, None).unwrap().name, "default");
+        let m = key_map(select_profile(&ps, Some("game.exe")), 8, &[0]);
+        assert_eq!(m, vec![1, 1, 1, 1, 1, 1, 0, 1]); // left click protected
+    }
+
+    #[test]
+    fn button_names() {
+        assert_eq!(button_index(&["Left", "Side 1"], "side 1"), Some(1));
+        assert_eq!(button_index(&["Left"], "Side 9"), None);
+    }
+}

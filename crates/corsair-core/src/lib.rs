@@ -6,6 +6,7 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod binds;
 pub mod driver;
 pub mod fake;
 pub mod icue;
