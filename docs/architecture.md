@@ -149,10 +149,11 @@ trait Driver {
 
 ### `corsair-tray` (milestone 2+)
 
-- Tray icon via `tray-icon`; settings window via `egui`/`eframe`, created only
-  when opened so the idle app stays small. (Risk to check early: running the
-  tray's Win32 message loop and eframe's winit loop on one thread; the usual
-  answer is one winit loop that owns both.)
+- Tray icon via `tray-icon` on a plain Win32 message loop (M2). A worker
+  thread owns all HID handles and posts snapshots back with
+  `PostThreadMessageW`. The settings window (`egui`/`eframe`, M3) is created
+  only when opened so the idle app stays small; integrating eframe's winit
+  loop with this one is the M3 risk to check first.
 - Battery: poll each battery device every 60 s (30 s when below 20 %) plus
   react to notifications. Tooltip shows all devices; the icon shows the lowest.
   Low-battery toast once per discharge cycle at a configurable threshold.

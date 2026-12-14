@@ -16,6 +16,16 @@ cargo run -p corsair-probe -- --raw
 
 The probe sends only GET requests and refuses to run while iCUE is running.
 
+The tray app (milestone 2) shows battery for wireless devices:
+
+```powershell
+cargo build --release -p corsair-tray
+.\target\release\corsair-tray.exe
+```
+
+Settings: `%APPDATA%\corsair-tray\config.toml`. Log:
+`%LOCALAPPDATA%\corsair-tray\corsair-tray.log`. It pauses while iCUE runs.
+
 ## Docs
 
 - [Plan, milestones and open questions](docs/plan.md)

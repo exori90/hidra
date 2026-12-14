@@ -1,6 +1,6 @@
 # Plan
 
-Status: **M1 done** (probe run on the Scimitar, 2026-12-14). Next: M2.
+Status: **M2 built** (2026-12-14); hardware check pending (iCUE was running again). Next: M3.
 
 Order of work, from the brief: probe → tray app with battery → mouse binds →
 headsets → keyboards. Each milestone ends with docs updated and facts we
@@ -52,7 +52,7 @@ Goal: see the real devices before building on assumptions.
   inject input), not a real M75. The probe now skips non-USB/Bluetooth
   devices. Uninstalling iCUE should remove that driver; check afterwards.
 
-## M2 — Tray app with battery
+## M2 — Tray app with battery (built)
 
 - `corsair-core` with `BragiDriver` (unnumbered + `report-02/01`, direct and
   through receivers), `NxpDriver` and `HeadsetLegacyDriver`, battery only.
@@ -63,6 +63,18 @@ Goal: see the real devices before building on assumptions.
   Drivers get tested against the fake transport with byte sequences from the
   docs; a real wireless device (mouse or headset) is needed to call it done.
   See open question 8.
+- **Built:** `corsair-core` (Transport trait, battery drivers for Bragi direct
+  and behind receivers, NXP, VOID; unit tests with a fake transport),
+  `corsair-hid::discover`, and `corsair-tray`: tray icon drawn from the lowest
+  battery, tooltip and menu listing every device, low-battery toast once per
+  discharge, *Start with Windows* (Run key), single instance, settings file,
+  log file, hot-plug via `CM_Register_Notification`. Release exe is about
+  0.9 MB and idles at about 12 MB working set.
+- **iCUE rule:** while any iCUE process runs, the app closes its handles and
+  shows "Paused: iCUE is running"; it checks again every poll.
+- **Not yet:** the egui settings window (moves to M3, where binds need it);
+  toasts use PowerShell's AppUserModelID until the app has a Start Menu
+  shortcut of its own.
 
 ## M3 — Mouse binds (Scimitar first)
 
