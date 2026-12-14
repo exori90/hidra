@@ -1,0 +1,30 @@
+# Sources
+
+Everything in this repository is our own work. The projects below were read to
+learn **facts** about Corsair's USB protocols (command bytes, property numbers,
+product IDs, packet sizes). No code, comments or data structures were copied
+from them, and none may be: they are GPL-licensed and this project is not.
+
+When a doc states a protocol fact, it names the source with a tag from this
+table. "Observed" means we saw it ourselves on real hardware (probe output or a
+USB capture kept under `captures/`).
+
+| Tag | Project | License | Commit reviewed | Files that matter |
+|---|---|---|---|---|
+| `ckb` | [ckb-next](https://github.com/ckb-next/ckb-next) | GPL-2.0 | `e22eaf2` (2026-10-21) | `src/daemon/bragi_proto.h`, `nxp_proto.h`, `usb.h` (PID list, protocol and packet-size macros), `device_bragi.c`, `device.c` (NXP battery) |
+| `olh` | [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub) | GPL-3.0 | `cad8201` (2026-12-11) | `src/devices/devices.go` (PID → module, interface, usage page), `scimitar/` (Bragi mouse, key assignment, heartbeat), `scimitarWU/`, `slipstream/` (receiver, paired devices), `headsetdongle/`, `virtuoso*/`, `hs80*/`, `voidV2*/` |
+| `hsc` | [HeadsetControl](https://github.com/Sapd/HeadsetControl) | GPL-3.0 | `34831c9` (2026-12-13) | `lib/devices/corsair_device.hpp` (VOID battery), `corsair_void_rich.hpp`, `corsair_virtuoso_xt.hpp` (report 0x02/0x01 framing), `corsair_void_v2w.hpp` |
+| `orgb` | [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0 | not reviewed yet | Corsair Peripheral V2 controller; a cross-check for PIDs and Bragi lighting |
+| `ckbp` | [ckb-next/corsair-protocol](https://github.com/ckb-next/corsair-protocol) | see repo | not reviewed yet | ckb-next's own protocol notes, mostly NXP |
+
+The full commit hashes are pinned in `tools/gen_device_table.py` and printed in
+the header of `data/devices.csv`.
+
+## Rules for contributors (and for Claude)
+
+1. Read the GPL sources for facts, close them, then write our implementation
+   from the docs in this folder. Do not paste or translate their functions.
+2. Every new protocol fact in `docs/protocol/` gets a source tag, or "observed"
+   with a capture file.
+3. Facts that only one source states, or that sources disagree on, are marked
+   *unverified* until we observe them.
