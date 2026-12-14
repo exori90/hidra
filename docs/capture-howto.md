@@ -1,0 +1,102 @@
+# Capturing iCUE's USB traffic (Wireshark + USBPcap)
+
+Used to answer protocol questions we can't settle from the reference projects,
+first of all: **can iCUE store button binds in the Scimitar RGB Elite (Bragi,
+`0x1BE3`) itself?** Captures are how a fact becomes *observed* in our docs.
+
+> **USBPcap is a kernel filter driver.** That's fine as a temporary developer
+> tool, but it's exactly the kind of thing our app must never need. Install it
+> for a capture session and uninstall it afterwards if you prefer a clean
+> system. Our app never depends on it.
+
+## 1. Install
+
+1. Download Wireshark from <https://www.wireshark.org/download.html> (Windows
+   x64 installer).
+2. In the installer's component list, tick **USBPcap**. It's a separate
+   installer that Wireshark launches; accept it.
+3. Reboot (USBPcap's filter attaches to USB root hubs at boot).
+4. Start Wireshark **as administrator** the first time; the capture interfaces
+   are named `USBPcap1`, `USBPcap2`, … (one per root hub).
+
+## 2. Find the mouse
+
+1. Click the gear next to each `USBPcapN` interface: the options dialog lists
+   the devices behind that root hub. Find "SCIMITAR" (or VID `1B1C`).
+2. Tick only that device, and untick *Capture from newly connected devices*.
+   This keeps keyboard traffic (which contains everything you type, passwords
+   included) out of the capture.
+3. Start the capture, then unplug and replug the mouse once: the enumeration
+   (`GET DESCRIPTOR` replies) shows `idVendor 0x1b1c idProduct 0x1be3` and
+   gives you the device **address** (`usb.device_address`) for filters, plus
+   the HID report descriptors of each interface, which we want too.
+
+## 3. Display filters that matter
+
+| Filter | Shows |
+|---|---|
+| `usb.device_address == 7` | everything for the mouse (use your address) |
+| `usb.device_address == 7 && usb.transfer_type == 0x01` | interrupt transfers: Bragi requests (OUT) and replies/events (IN) |
+| `usb.device_address == 7 && usb.setup.bRequest == 0x09` | HID SET_REPORT on the control pipe; Windows uses this when an interface has no interrupt OUT endpoint |
+| `usb.endpoint_address.direction == 0` | host → device only |
+| `usb.bDescriptorType == 0x22` | HID report descriptors |
+
+Add the payload as a column: right-click the data bytes → *Apply as Column*.
+Depending on the Wireshark version the field is `usbhid.data` or
+`usb.capdata`.
+
+A Bragi request on the Scimitar looks like `08 02 0f 00 00 …` (GET battery
+level) on MI_01's OUT endpoint, with a reply on its IN endpoint. Button events
+in software mode arrive on MI_02 with byte 1 = `02`.
+
+## 4. Capture recipe: onboard profiles on the Scimitar
+
+Do one action at a time and write down the wall-clock time of each, so the
+packets can be matched to actions.
+
+1. Quit any app of ours. iCUE is meant to be running for this one.
+2. Start the capture with the mouse selected as above. Wait 10 s doing nothing
+   (baseline: heartbeats, polls).
+3. In iCUE, open the Scimitar, find the **onboard memory / device memory**
+   section (if there is none, that's the answer: write it down and stop).
+4. Change **one** side button to a simple keystroke (e.g. `F13`) in the
+   onboard profile. Note the time.
+5. Save/apply to the device. Note the time.
+6. Wait 10 s, stop the capture.
+7. Quit iCUE completely (tray icon → Quit, and stop the `iCUE` services or
+   end the tasks). Check that the side button now sends `F13` without iCUE.
+   Unplug and replug the mouse and check again.
+8. Save as `captures/YYYY-MM-DD-scimitar-onboard-bind.pcapng` (*File → Export
+   Specified Packets → Displayed only*, with the device filter applied) and
+   write a short `captures/YYYY-MM-DD-scimitar-onboard-bind.md` with the times
+   and what you did.
+
+What to look for: an open-handle `0x0D` with a resource other than `0x01`
+(lighting) / `0x02` (key enable map), followed by `0x06`/`0x07` writes; or
+SETs of properties we don't know yet. Compare against the baseline.
+
+Other recipes worth running the same way, one capture each: switching DPI
+stage in iCUE, changing poll rate, enabling iCUE's *hardware lighting* save,
+and (for battery devices) a few minutes idle to see notifications.
+
+## 5. Command-line alternative
+
+`USBPcapCMD.exe` (in the USBPcap install folder) runs without the GUI; started
+with no arguments it lists root hubs and devices interactively. Wireshark's
+`tshark` can turn a capture into text for diffing:
+
+```powershell
+tshark -r captures\file.pcapng -Y "usb.device_address == 7 && usb.transfer_type == 0x01" -T fields -e frame.time_relative -e usb.endpoint_address -e usbhid.data
+```
+
+## 6. Privacy and the repo
+
+- Commit only filtered captures of the Corsair device. Never commit a capture
+  that includes a keyboard collection unless you typed nothing sensitive.
+- Captures can contain the device serial number; that's acceptable for a
+  private repo, otherwise mask it.
+
+## 7. Uninstall
+
+*Settings → Apps → Installed apps → USBPcap → Uninstall*, then reboot.
+Wireshark itself can stay.

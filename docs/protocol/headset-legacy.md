@@ -1,7 +1,7 @@
 # Headset legacy protocol (VOID family, HS80 RGB USB)
 
 Older Corsair headsets and their receivers: VOID / VOID PRO / VOID RGB ELITE
-wireless, HS70, and the wired HS80 RGB USB. `protocol = headset-legacy` in
+wireless and the wired HS80 RGB USB. `protocol = headset-legacy` in
 [`data/devices.csv`](../../data/devices.csv). Source tags:
 [sources.md](../sources.md).
 
