@@ -43,3 +43,20 @@ Settings: `%APPDATA%\corsair-tray\config.toml`. Log:
 ```powershell
 python -I tools/gen_device_table.py --fetch $env:TEMP\corsair-refs
 ```
+
+### Mouse binds (milestone 3, in testing)
+
+Add profiles to `config.toml` (an example is written into the file on first
+run), then use *Refresh now*:
+
+```toml
+[[profiles]]
+name = "Default"
+[profiles.binds]
+"Side 1" = "F13"
+"Side 2" = "media:play_pause"
+```
+
+Button names come from `data/models/`. Bound buttons stop sending their
+normal input and the app performs the action instead. The mouse is put back
+in hardware mode when the app quits.

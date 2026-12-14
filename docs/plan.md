@@ -1,6 +1,6 @@
 # Plan
 
-Status: **M2 built** (2026-12-14); hardware check pending (iCUE was running again). Next: M3.
+Status: **M2 done**, **M3 in progress** (software binds built, hardware tests pending; onboard-bind capture pending).
 
 Order of work, from the brief: probe → tray app with battery → mouse binds →
 headsets → keyboards. Each milestone ends with docs updated and facts we
@@ -52,7 +52,7 @@ Goal: see the real devices before building on assumptions.
   inject input), not a real M75. The probe now skips non-USB/Bluetooth
   devices. Uninstalling iCUE should remove that driver; check afterwards.
 
-## M2 — Tray app with battery (built)
+## M2 — Tray app with battery (done)
 
 - `corsair-core` with `BragiDriver` (unnumbered + `report-02/01`, direct and
   through receivers), `NxpDriver` and `HeadsetLegacyDriver`, battery only.
@@ -91,6 +91,18 @@ Goal: see the real devices before building on assumptions.
   `data/models/scimitar-elite.toml`.
 - First write to any device happens here, with iCUE quit, behind an explicit
   "I've quit iCUE" check.
+- **Built so far:** typed write builders (mode, heartbeat, key enable map
+  only), `SoftwareModeGuard` with a restore registry, `corsair-lab` for
+  supervised experiments, `data/models/scimitar-rgb-elite-bragi.toml`
+  (button order from `olh`, left click protected), bind parsing and profile
+  selection in `corsair-core::binds`, and the bind engine in the tray:
+  software mode only when a profile binds something, key map per foreground
+  program, heartbeat every 10 s, SendInput actions, restore on quit / session
+  end / panic / iCUE start / next start-up.
+- **Still to do:** confirm the button order (`corsair-lab buttons`), check
+  whether the key map survives hardware mode (`corsair-lab persist`, which
+  could let us keep hardware lighting), check what software mode does to the
+  LEDs, the onboard-bind capture, and the settings window.
 
 ## M4 — Headsets
 
