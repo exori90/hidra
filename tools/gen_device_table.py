@@ -10,7 +10,7 @@ extracts identifiers and constants with regular expressions.
   OpenLinkHub     (GPL-3.0)  src/devices/devices.go and src/devices/<module>/*.go
   HeadsetControl  (GPL-3.0)  lib/devices/corsair_*.hpp
 
-Usage (stdlib only, Python 3.9+):
+Usage (stdlib only, Python 3.10+):
 
     python -I tools/gen_device_table.py --fetch <cache-dir>
     python -I tools/gen_device_table.py --ckb-next DIR --openlinkhub DIR --headsetcontrol DIR
@@ -378,7 +378,7 @@ def write_outputs(table: Table, commits: dict[str, str]) -> None:
     for r in rows:
         w.writerow(row_values(r))
     (REPO_ROOT / "data").mkdir(exist_ok=True)
-    (REPO_ROOT / "data/devices.csv").write_text(header + buf.getvalue(), encoding="utf-8")
+    (REPO_ROOT / "data/devices.csv").write_text(header + buf.getvalue(), encoding="utf-8", newline="\n")
 
     counts: dict[str, int] = {}
     for r in rows:
@@ -402,7 +402,7 @@ def write_outputs(table: Table, commits: dict[str, str]) -> None:
            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         md.append("| " + " | ".join(v.replace("|", "\\|") for v in row_values(r)) + " |")
-    (REPO_ROOT / "docs/devices.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (REPO_ROOT / "docs/devices.md").write_text("\n".join(md) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(rows)} rows; " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
 
 
