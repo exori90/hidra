@@ -19,17 +19,32 @@ first of all: **can iCUE store button binds in the Scimitar RGB Elite (Bragi,
 4. Start Wireshark **as administrator** the first time; the capture interfaces
    are named `USBPcap1`, `USBPcap2`, … (one per root hub).
 
-## 2. Find the mouse
+## 2. Find the mouse and record only it
 
-1. Click the gear next to each `USBPcapN` interface: the options dialog lists
-   the devices behind that root hub. Find "SCIMITAR" (or VID `1B1C`).
-2. Tick only that device, and untick *Capture from newly connected devices*.
-   This keeps keyboard traffic (which contains everything you type, passwords
-   included) out of the capture.
-3. Start the capture, then unplug and replug the mouse once: the enumeration
-   (`GET DESCRIPTOR` replies) shows `idVendor 0x1b1c idProduct 0x1be3` and
-   gives you the device **address** (`usb.device_address`) for filters, plus
-   the HID report descriptors of each interface, which we want too.
+USBPcap's defaults record **every** device on the root hub, keyboard, security
+keys and card readers included. Always restrict it to the mouse's address.
+
+1. List the devices (no admin needed, records nothing):
+
+   ```powershell
+   & "C:\Program Files\USBPcap\USBPcapCMD.exe" --extcap-interface "\\.\USBPcap1" --extcap-config
+   ```
+
+   The product name isn't shown. The Scimitar is the composite device with a
+   mouse, two vendor-defined collections, a keyboard and a consumer control
+   under it. Its number is the USB address; it can change after a replug or
+   reboot, so list again each time.
+2. Record from an **administrator** PowerShell, replacing 13 with the address:
+
+   ```powershell
+   & "C:\Program Files\USBPcap\USBPcapCMD.exe" -d "\\.\USBPcap1" --devices 13 --inject-descriptors -o "E:\Repositories\corsair\captures\scimitar-onboard-bind.pcap"
+   ```
+
+   Stop with Ctrl+C. Don't pass `-A`.
+
+In the Wireshark GUI the same choice is behind the gear next to `USBPcap1`:
+untick both *Capture from all devices connected* and *Capture from newly
+connected devices*, then tick only the mouse's address.
 
 ## 3. Display filters that matter
 
