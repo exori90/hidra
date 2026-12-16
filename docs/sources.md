@@ -3,7 +3,8 @@
 Everything in this repository is our own work. The projects below were read to
 learn **facts** about Corsair's USB protocols (command bytes, property numbers,
 product IDs, packet sizes). No code, comments or data structures were copied
-from them, and none may be: they are GPL-licensed and this project is not.
+from them, and none may be: most are GPL or AGPL licensed and this project is
+not. We treat the permissively licensed ones the same way.
 
 When a doc states a protocol fact, it names the source with a tag from this
 table. "Observed" means we saw it ourselves on real hardware (probe output or a
@@ -14,8 +15,10 @@ USB capture kept under `captures/`).
 | `ckb` | [ckb-next](https://github.com/ckb-next/ckb-next) | GPL-2.0 | `e22eaf2` (2026-10-21) | `src/daemon/bragi_proto.h`, `nxp_proto.h`, `usb.h` (PID list, protocol and packet-size macros), `device_bragi.c`, `device.c` (NXP battery) |
 | `olh` | [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub) | GPL-3.0 | `cad8201` (2026-12-11) | `src/devices/devices.go` (PID → module, interface, usage page), `scimitar/` (Bragi mouse, key assignment, heartbeat), `scimitarWU/`, `slipstream/` (receiver, paired devices), `headsetdongle/`, `virtuoso*/`, `hs80*/`, `voidV2*/` |
 | `hsc` | [HeadsetControl](https://github.com/Sapd/HeadsetControl) | GPL-3.0 | `34831c9` (2026-12-13) | `lib/devices/corsair_device.hpp` (VOID battery), `corsair_void_rich.hpp`, `corsair_virtuoso_xt.hpp` (report 0x02/0x01 framing), `corsair_void_v2w.hpp` |
-| `orgb` | [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0 | not reviewed yet | Corsair Peripheral V2 controller; a cross-check for PIDs and Bragi lighting |
-| `ckbp` | [ckb-next/corsair-protocol](https://github.com/ckb-next/corsair-protocol) | see repo | not reviewed yet | ckb-next's own protocol notes, mostly NXP |
+| `orgb` | [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) | GPL-2.0 | `2ed333c` (2026-12-15) | `Controllers/CorsairPeripheralV2Controller/`: lighting and mode only, no binds or onboard profiles; lists the Scimitar `0x1BE3` with 5 LEDs |
+| `ckbp` | [ckb-next/corsair-protocol](https://github.com/ckb-next/corsair-protocol) | see repo | `d628c91` (2020-03-13), partly read | ckb-next's own notes on the older NXP protocol; nothing on Bragi found |
+| `omp` | [OpenMouse mouse-protocol](https://github.com/OpenMouse-Project/mouse-protocol) | AGPL-3.0 | `d2b86af` (2026-12-16) | `captures/corsair-*/README.md` and captures, including the wired Scimitar RGB Elite `0x1BE3` on our firmware (1.2.21); `src/corsair/bragi.ts` for the onboard profile layout |
+| `keel` | [keel](https://github.com/twidtwid/keel) | MIT | `08537f6` (2026-12-06) | `docs/PROTOCOLS.md`: onboard key remaps in software mode (keyboards) |
 
 The full commit hashes are pinned in `tools/gen_device_table.py` and printed in
 the header of `data/devices.csv`.

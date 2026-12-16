@@ -74,9 +74,10 @@ packets can be matched to actions.
    (baseline: heartbeats, polls).
 3. In iCUE, open the Scimitar, find the **onboard memory / device memory**
    section (if there is none, that's the answer: write it down and stop).
-4. Change **one** side button to a simple keystroke (e.g. `F13`) in the
-   onboard profile. Note the time.
-5. Save/apply to the device. Note the time.
+4. Set **side button 1** to the keystroke `F13` in the onboard profile and
+   save it to the device. Note the time.
+5. Wait 10 s. Set **side button 2** to `F14` and save again. Note the time.
+   Two saves that differ in both button and key let us tell the two apart.
 6. Wait 10 s, stop the capture.
 7. Quit iCUE completely (tray icon → Quit, and stop the `iCUE` services or
    end the tasks). Check that the side button now sends `F13` without iCUE.
@@ -86,9 +87,14 @@ packets can be matched to actions.
    write a short `captures/YYYY-MM-DD-scimitar-onboard-bind.md` with the times
    and what you did.
 
-What to look for: an open-handle `0x0D` with a resource other than `0x01`
-(lighting) / `0x02` (key enable map), followed by `0x06`/`0x07` writes; or
-SETs of properties we don't know yet. Compare against the baseline.
+What to look for (layout in [bragi.md](protocol/bragi.md#onboard-profiles)):
+
+- Opens (`0x0D`) of a profile header (`0x0007`–`0x0009`), the bindings list it
+  points to (`0x6D70` on one unit) and the entries in it (`0x6D62`–`0x6D6F`).
+- A delete (`0x0B`) before a rewrite, then `0x06`/`0x07` writes.
+- `F13` is HID usage `0x68` and `F14` is `0x69`: look for those bytes in the
+  entries, and for what differs between the two saves.
+- The header's revision (bytes 2–3) changing at the end of each save.
 
 Other recipes worth running the same way, one capture each: switching DPI
 stage in iCUE, changing poll rate, enabling iCUE's *hardware lighting* save,

@@ -123,8 +123,10 @@ iCUE did that we noticed missing.
 
 ## Open questions
 
-1. **Onboard binds on Bragi mice.** Neither `ckb` nor `olh` stores binds in a
-   Bragi device's memory. Can iCUE do it for the Scimitar RGB Elite (`0x1BE3`)?
+1. **Onboard binds on Bragi mice.** Mostly answered from `omp` (2026-12-16):
+   the Scimitar RGB Elite (`0x1BE3`) has three onboard profiles, each pointing
+   to a bindings list ([layout](protocol/bragi.md#onboard-profiles)). The byte
+   format of a binding is still unknown.
    Answer by capture ([recipe](capture-howto.md#4-capture-recipe-onboard-profiles-on-the-scimitar)).
    If yes: hardware binds work without the app, at the login screen, and games
    see real key presses instead of injected ones.

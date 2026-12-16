@@ -101,7 +101,8 @@ command collection uses 128.
 | `0x06` | write data | `handle len_lo len_hi 0 0 data…` | first chunk |
 | `0x07` | continue write | `handle data…` | following chunks |
 | `0x08` | read data | `handle` | |
-| `0x09` | probe handle | `handle` | |
+| `0x09` | probe handle | `handle` | reply carries the resource's size (`omp`) |
+| `0x0B` | delete resource | `res_lo res_hi` | **never send**; iCUE sends it before rewriting a profile table on the Ironclaw (`omp`) |
 | `0x0D` | open handle | `handle res_lo res_hi` | resource is 16-bit (`ckb` bragi_common.c) |
 | `0x12` | heartbeat | – | `olh` sends it every 20 s while in software mode |
 | `0x24` | list paired devices | – | receivers only (`olh` slipstream, headsetdongle) |
@@ -188,9 +189,65 @@ How `olh` does it for the Scimitar RGB Elite (`0x1BE3`, 17 buttons):
 4. Disabled buttons now report on MI_02 as `payload[1] = 0x02` with a u32
    button bitfield, and the app performs the bound action in software.
 
-Open questions (see [plan.md](../plan.md#open-questions)): whether the key map
-survives a switch back to hardware mode, and whether iCUE can store binds in
-the mouse itself (onboard profiles) on Bragi devices.
+Open question (see [plan.md](../plan.md#open-questions)): whether the key map
+survives a switch back to hardware mode.
+
+Side effect to check: `keel` reports that on its Bragi keyboard, keys with an
+onboard remap send **nothing** over normal HID while the device is in software
+mode. If the Scimitar does the same, onboard binds go dead whenever our app
+holds it in software mode, so the app would have to perform them itself.
+
+## Onboard profiles
+
+Nothing in this section has been observed by us yet. It comes from `omp`,
+which read and captured the same mouse as ours (`0x1BE3`, firmware 1.2.21)
+plus two relatives. `ckb`, `olh` and `orgb` have no onboard binds for Bragi
+mice (`ckb` switches hardware profiles off for every Bragi device,
+`device_bragi.c`).
+
+A profile is a small set of linked resources, opened with `0x0D` like any other:
+
+| Resource | Contents |
+|---|---|
+| `0x000F` | profile list: u16 type, u16 slot count, then one u16 header resource per slot (0 = empty). On `0x1BE3`: `0x0007`, `0x0008`, `0x0009` |
+| profile header (`0x0007`…) | bytes `1E F1`, u16 revision at 2, then u16 resource IDs: **bindings list at 6**, settings at 8, lighting list at 12; u16 name length at 30, name from 32 |
+| bindings list (`0x6D70` on `0x1BE3`) | lists the per-button entries, `0x6D62`–`0x6D6F`. **Format not documented anywhere we found** |
+| settings (`3D D4` magic) | u16 count, then (u16 id, u32 value) entries: DPI stages `0x23`–`0x2C`, sniper `0x2D`/`0x2E`, stage mask `0x1F`, stage colours `0x2F`–`0x34` |
+| lighting list (`69 6C` magic) | u16 count, then (u16 flags, u16 layer resource) |
+
+The `0x6Dxx` numbers can differ between mice and profiles: always follow the
+IDs in the header, never hard-code them.
+
+How iCUE saves a DPI change on the wired Ironclaw (`omp` capture
+`wired-dpi-save.hex`), the pattern to expect for a bind too:
+
+1. Software mode, then delete the settings table (`0x0B`).
+2. Open it on handle 1, probe it (size 0), write the whole table
+   (`0x06`, then `0x07`), close.
+3. Open the profile header, write it back with the revision raised by one, close.
+
+Two resource writes took about 170 ms to be acknowledged, so a write needs a
+longer timeout than a GET. `omp` also saved a DPI stage by overwriting the
+table in place, without the delete, and it survived a replug.
+
+Differences between models (`omp`):
+
+- `0x1BE3`: resources can be read in hardware mode.
+- Ironclaw Wireless `0x1B4C` and Scimitar Elite Wireless SE `0x2B22`: opening
+  resources needs software mode (status `0x03` otherwise). The Ironclaw
+  refuses `0x000F` altogether; its header is at `0x0007`.
+
+More `omp` facts for `0x1BE3`: property `0x4F` is the active DPI stage
+(0-based), `0x06` is lift-off distance (2–4), and setting the poll rate makes
+the mouse re-enumerate on USB. Live DPI is lost on a replug; brightness, angle
+snap and poll rate are kept. These SETs were accepted in hardware mode, so the
+"refused unless software mode" rule above does not hold for this mouse.
+Status `0x01` = invalid value, `0x03` = refused or failed.
+
+**Danger:** `omp` once sent a Bragi packet to the Scimitar SE's *keyboard*
+interface (MI_03). The mouse restarted with only two interfaces and a flashing
+LED until it was power-cycled. Only ever write to the `0xFF42` / usage `0x01`
+collection.
 
 ## Receivers (Slipstream)
 
