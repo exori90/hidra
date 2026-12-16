@@ -101,7 +101,10 @@ Goal: see the real devices before building on assumptions.
 - **Tested on the Scimitar (2026-12-16):** software binds work. With side
   buttons 1-12 bound to a-l, pressing them in order typed `abcdefghijkl`, so
   the side button order is right too.
-- **Still to do:** confirm the order of the other buttons (DPI, profile switch,
+- **Lighting and DPI built (2026-12-16):** steady colour per light, breathing,
+  colour cycle, rainbow, off; DPI steps on the DPI button and a hold-for-sniper
+  action. The mouse accepts the commands; Gustav's look at the lights is next.
+- **Still to do:** confirm the LED order, confirm the order of the other buttons (DPI, profile switch,
   middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which
   could let us keep hardware lighting), check what software mode does to the

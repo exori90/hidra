@@ -197,6 +197,24 @@ onboard remap send **nothing** over normal HID while the device is in software
 mode. If the Scimitar does the same, onboard binds go dead whenever our app
 holds it in software mode, so the app would have to perform them itself.
 
+## Live lighting and DPI
+
+Used by the tray app on the Scimitar RGB Elite. Both are live values: nothing
+is stored in the mouse.
+
+- **Lighting:** open handle 0 on resource `0x01` and keep it open. Each frame is
+  one write, `[0x08, 0x06, 0x00, len_lo, len_hi, 0, 0, data]`, with all reds,
+  then all greens, then all blues (15 bytes for 5 LEDs). (`olh`, `omp`)
+- **LED order:** logo, scroll wheel, front right, side buttons, front left
+  (`orgb`). `olh` uses the last one to show the DPI stage.
+- **DPI:** SET `0x21` (X) and `0x22` (Y), u16, 100 to 18000. Values outside that
+  range answer status `0x01`. (`omp`)
+- In software mode the DPI button does nothing by itself (`olh` handles it in
+  software), so the app disables it in the key map and steps the DPI itself.
+- *Observed* (2026-12-16): our mouse accepts the lighting writes (status `0x00`,
+  also at 20 frames per second) and the DPI SETs. Which LED is which is not
+  confirmed yet.
+
 ## Onboard profiles
 
 ### Observed on our mouse

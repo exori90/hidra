@@ -63,6 +63,10 @@ name = "Default"
 "Side 2" = "media:play_pause"
 ```
 
+Lighting and DPI have their own tabs in the settings window (`[lighting]` and
+`[dpi]` in the file). To replace the exe while the app runs, first run
+`corsair-tray.exe --quit`.
+
 Button names come from `data/models/`. Bound buttons stop sending their
 normal input and the app performs the action instead. The mouse is put back
 in hardware mode when the app quits.

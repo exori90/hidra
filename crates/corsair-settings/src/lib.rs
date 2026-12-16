@@ -4,7 +4,7 @@ mod record;
 
 use std::path::PathBuf;
 
-use corsair_config::{Config, ProfileConfig};
+use corsair_config::{color_text, parse_color, Config, DpiConfig, Effect, ProfileConfig};
 use corsair_core::binds::{button_index, parse_action};
 use corsair_devices::{ModelInfo, MODELS};
 use eframe::egui::{self, Align, Layout, RichText};
@@ -20,14 +20,34 @@ const PRESETS: &[(&str, &str)] = &[
     ("Mouse back", "mouse:back"),
     ("Mouse forward", "mouse:forward"),
     ("Middle click", "mouse:middle"),
+    ("Next DPI step", "dpi:next"),
+    ("Previous DPI step", "dpi:prev"),
+    ("Sniper DPI (hold)", "dpi:sniper"),
     ("Do nothing", "disabled"),
 ];
+
+const EFFECTS: &[(&str, Effect)] = &[
+    ("Leave as they are", Effect::Mouse),
+    ("Off", Effect::Off),
+    ("One steady colour", Effect::Static),
+    ("Breathing", Effect::Breathing),
+    ("Colour cycle", Effect::Cycle),
+    ("Rainbow", Effect::Rainbow),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Buttons,
+    Dpi,
+    Lighting,
+}
 
 pub struct SettingsApp {
     path: PathBuf,
     cfg: Config,
     /// What is on disk, to know whether there is something to save.
     saved: Config,
+    tab: Tab,
     model: usize,
     profile: usize,
     /// The apps field as typed; split into the profile when it changes.
@@ -49,6 +69,7 @@ impl SettingsApp {
             path,
             saved: cfg.clone(),
             cfg,
+            tab: Tab::Buttons,
             model: 0,
             profile: 0,
             apps_text: String::new(),
@@ -95,8 +116,129 @@ impl SettingsApp {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.record_key(ui);
         egui::Panel::bottom("bottom").show(ui, |ui| self.footer(ui));
-        egui::Panel::left("profiles").exact_size(190.0).resizable(false).show(ui, |ui| self.profile_list(ui));
-        egui::CentralPanel::default().show(ui, |ui| self.profile_editor(ui));
+        egui::Panel::top("tabs").show(ui, |ui| self.tabs(ui));
+        if self.tab == Tab::Buttons {
+            egui::Panel::left("profiles").exact_size(190.0).resizable(false).show(ui, |ui| self.profile_list(ui));
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            let Some(model) = MODELS.get(self.model) else {
+                ui.label("No supported mouse.");
+                return;
+            };
+            match self.tab {
+                Tab::Buttons => self.profile_editor(ui, model),
+                Tab::Dpi => self.dpi(ui, model),
+                Tab::Lighting => self.lighting(ui, model),
+            }
+        });
+    }
+
+    fn tabs(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            for (tab, text) in [(Tab::Buttons, "Buttons"), (Tab::Dpi, "DPI"), (Tab::Lighting, "Lighting")] {
+                if ui.selectable_label(self.tab == tab, text).clicked() {
+                    self.tab = tab;
+                    self.recording = None;
+                }
+            }
+            if MODELS.len() > 1 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt("model").selected_text(MODELS[self.model].name).show_ui(ui, |ui| {
+                        for (i, m) in MODELS.iter().enumerate() {
+                            ui.selectable_value(&mut self.model, i, m.name);
+                        }
+                    });
+                });
+            }
+        });
+        ui.add_space(4.0);
+    }
+
+    fn dpi(&mut self, ui: &mut egui::Ui, model: &ModelInfo) {
+        let Some((min, max)) = model.dpi_range else {
+            ui.label("This mouse's DPI can't be changed here.");
+            return;
+        };
+        let dpi = &mut self.cfg.dpi;
+        ui.weak("The DPI button goes through these steps from top to bottom.");
+        ui.add_space(6.0);
+        let mut remove = None;
+        let only = dpi.stages.len() == 1;
+        egui::Grid::new("dpi").num_columns(3).spacing([10.0, 8.0]).show(ui, |ui| {
+            for (i, v) in dpi.stages.iter_mut().enumerate() {
+                let l = ui.label(format!("Step {}", i + 1));
+                ui.add(egui::Slider::new(v, min..=max).logarithmic(true).step_by(50.0)).labelled_by(l.id);
+                if ui.add_enabled(!only, egui::Button::new("Remove")).clicked() {
+                    remove = Some(i);
+                }
+                ui.end_row();
+            }
+            let l = ui.label("Sniper");
+            ui.add(egui::Slider::new(&mut dpi.sniper, min..=max).logarithmic(true).step_by(50.0)).labelled_by(l.id);
+            ui.end_row();
+        });
+        if let Some(i) = remove {
+            dpi.stages.remove(i);
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui.add_enabled(dpi.stages.len() < 8, egui::Button::new("Add step")).clicked() {
+                let last = dpi.stages.last().copied().unwrap_or(800);
+                dpi.stages.push(last.saturating_mul(2).clamp(min, max));
+            }
+            if ui.button("Standard steps").clicked() {
+                *dpi = DpiConfig::default();
+            }
+        });
+        ui.add_space(6.0);
+        ui.weak("Sniper is used while you hold a button set to \"Sniper DPI (hold)\".");
+    }
+
+    fn lighting(&mut self, ui: &mut egui::Ui, model: &ModelInfo) {
+        if model.leds.is_empty() {
+            ui.label("This mouse's lights can't be changed here.");
+            return;
+        }
+        let light = &mut self.cfg.lighting;
+        ui.horizontal_wrapped(|ui| {
+            for (text, effect) in EFFECTS {
+                ui.radio_value(&mut light.effect, *effect, *text);
+            }
+        });
+        if matches!(light.effect, Effect::Mouse | Effect::Off) {
+            return;
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let l = ui.label("Brightness");
+            ui.add(egui::Slider::new(&mut light.brightness, 0..=100).suffix(" %")).labelled_by(l.id);
+        });
+        if !light.effect.uses_colors() {
+            return;
+        }
+        ui.separator();
+        egui::Grid::new("colors").num_columns(3).spacing([10.0, 8.0]).show(ui, |ui| {
+            let mut main = parse_color(&light.color).unwrap_or([255; 3]);
+            let l = ui.label("All lights");
+            if color_button(ui, &mut main, l.id) {
+                light.color = color_text(main);
+            }
+            ui.end_row();
+            for &led in model.leds {
+                let key = light.zones.keys().find(|k| k.trim().eq_ignore_ascii_case(led)).cloned().unwrap_or_else(|| led.into());
+                let own = light.zones.get(&key).and_then(|c| parse_color(c));
+                let mut c = own.unwrap_or(main);
+                let l = ui.label(led);
+                if color_button(ui, &mut c, l.id) {
+                    light.zones.insert(key.clone(), color_text(c));
+                }
+                if ui.add_enabled(light.zones.contains_key(&key), egui::Button::new("Same as all")).clicked() {
+                    light.zones.remove(&key);
+                }
+                ui.end_row();
+            }
+        });
     }
 
     /// Take the next key press for the button being recorded, before any
@@ -168,7 +310,7 @@ impl SettingsApp {
         }
     }
 
-    fn profile_editor(&mut self, ui: &mut egui::Ui) {
+    fn profile_editor(&mut self, ui: &mut egui::Ui, model: &'static ModelInfo) {
         let first_default = self.cfg.profiles.iter().position(|p| p.apps.is_empty());
         let shadowed = self.cfg.profiles[self.profile].apps.is_empty() && first_default != Some(self.profile);
         let p = &mut self.cfg.profiles[self.profile];
@@ -187,17 +329,6 @@ impl SettingsApp {
             ui.colored_label(ui.visuals().warn_fg_color, "Another profile for all programs comes first, so this one is never used. Add a program name.");
         }
         ui.separator();
-        if MODELS.len() > 1 {
-            egui::ComboBox::from_id_salt("model").selected_text(MODELS[self.model].name).show_ui(ui, |ui| {
-                for (i, m) in MODELS.iter().enumerate() {
-                    ui.selectable_value(&mut self.model, i, m.name);
-                }
-            });
-        }
-        let Some(model) = MODELS.get(self.model) else {
-            ui.label("No mouse with known buttons.");
-            return;
-        };
         ui.weak("Leave a button empty to keep its normal function. Left click can't be changed.");
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.buttons(ui, model));
     }
@@ -215,8 +346,9 @@ impl SettingsApp {
                 let mut action = p.binds.get(&key).cloned().unwrap_or_default();
                 let before = action.clone();
                 let recording = self.recording == Some(button);
+                let hint = if model.dpi_button == Some(i as u8) { "next DPI step" } else { "" };
                 ui.add_enabled_ui(!recording, |ui| {
-                    ui.add_sized([190.0, 20.0], egui::TextEdit::singleline(&mut action)).labelled_by(label.id);
+                    ui.add_sized([190.0, 20.0], egui::TextEdit::singleline(&mut action).hint_text(hint)).labelled_by(label.id);
                 });
                 if ui.add_sized([100.0, 20.0], egui::Button::new(if recording { "Press a key..." } else { "Record key" }).selected(recording)).clicked() {
                     self.recording = if recording { None } else { Some(button) };
@@ -244,6 +376,10 @@ impl SettingsApp {
         ui.add_space(8.0);
         ui.label(RichText::new("You can also type an action: F13, ctrl+shift+s, or launch:C:\\path\\program.exe").weak());
     }
+}
+
+fn color_button(ui: &mut egui::Ui, c: &mut [u8; 3], label: egui::Id) -> bool {
+    ui.color_edit_button_srgb(c).labelled_by(label).changed()
 }
 
 impl eframe::App for SettingsApp {

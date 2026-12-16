@@ -11,7 +11,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Mouse buttons and settings")
-            .with_inner_size([780.0, 640.0])
+            .with_inner_size([780.0, 660.0])
             .with_min_inner_size([620.0, 420.0]),
         ..Default::default()
     };

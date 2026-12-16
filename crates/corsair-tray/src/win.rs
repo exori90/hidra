@@ -265,8 +265,8 @@ unsafe extern "system" fn session_wndproc(
     use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, PostQuitMessage, WM_CLOSE, WM_ENDSESSION, WM_QUERYENDSESSION};
     match msg {
         WM_QUERYENDSESSION => 1,
-        // `taskkill` without /F and installers ask programs to close this
-        // way: quit normally, which restores the devices.
+        // From `corsair-tray --quit`: quit normally, which restores the
+        // devices.
         WM_CLOSE => {
             // SAFETY: ends this thread's own message loop.
             unsafe { PostQuitMessage(0) };
@@ -284,12 +284,33 @@ unsafe extern "system" fn session_wndproc(
     }
 }
 
+const SESSION_CLASS: &str = "corsair-tray-session";
+
+/// Ask the running instance to quit the normal way and wait until it has.
+/// False if it is still there after five seconds.
+pub fn quit_running_instance() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
+    let class = wide(SESSION_CLASS);
+    // SAFETY: valid NUL-terminated class name; posting carries no pointers.
+    let find = || unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
+    for _ in 0..50 {
+        let hwnd = find();
+        if hwnd.is_null() {
+            return true;
+        }
+        // SAFETY: as above.
+        unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
+}
+
 /// A hidden top-level window, so Windows tells us about logoff and shutdown
 /// (message-only windows don't get those broadcasts).
 pub fn watch_session_end() {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, RegisterClassW, WNDCLASSW, WS_OVERLAPPED};
-    let class = wide("corsair-tray-session");
+    let class = wide(SESSION_CLASS);
     // SAFETY: class and window names outlive the calls; the window is never
     // shown and lives for the process.
     unsafe {

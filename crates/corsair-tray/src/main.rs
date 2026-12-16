@@ -31,6 +31,9 @@ fn main() {
     use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, TrayIconBuilder};
 
+    if std::env::args().any(|a| a == "--quit") {
+        std::process::exit(i32::from(!win::quit_running_instance()));
+    }
     init_logging();
     if !win::single_instance() {
         tracing::info!("already running");

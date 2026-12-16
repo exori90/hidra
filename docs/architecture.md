@@ -167,6 +167,15 @@ trait Driver {
 - Single instance via a named mutex. Autostart toggle writes/deletes the Run
   value; no installer needed.
 
+- Lighting and DPI steps (M3): live values sent through the same
+  `SoftwareModeGuard`, which puts the old DPI back and closes the lighting
+  handle on restore. Effects are pure functions of time in
+  `corsair-core::lighting`; animated ones run at 20 frames per second on their
+  own thread. The DPI step in use is kept in `dpi-stage.txt` next to the log.
+- `corsair-tray --quit` asks the running instance to quit the normal way. Use it
+  before replacing the exe; killing the process leaves the mouse in software
+  mode.
+
 ### `corsair-config` and `corsair-settings` (milestone 3)
 
 - `corsair-config` is the settings file: types, load, and a save that goes
