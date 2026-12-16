@@ -98,7 +98,11 @@ Goal: see the real devices before building on assumptions.
   software mode only when a profile binds something, key map per foreground
   program, heartbeat every 10 s, SendInput actions, restore on quit / session
   end / panic / iCUE start / next start-up.
-- **Still to do:** confirm the button order (`corsair-lab buttons`), check
+- **Tested on the Scimitar (2026-12-16):** software binds work. With side
+  buttons 1-12 bound to a-l, pressing them in order typed `abcdefghijkl`, so
+  the side button order is right too.
+- **Still to do:** confirm the order of the other buttons (DPI, profile switch,
+  middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which
   could let us keep hardware lighting), check what software mode does to the
   LEDs, and test the settings window with the tray app running.

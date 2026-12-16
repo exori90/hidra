@@ -5,8 +5,8 @@ name = "Scimitar RGB Elite (Bragi)"
 pids = [0x1BE3]
 
 # Index = byte in the key enable map (resource 0x02) = bit in the button
-# event bitfield. Order from OpenLinkHub's scimitar module (olh); to be
-# confirmed by pressing each button with corsair-lab.
+# event bitfield. Order from OpenLinkHub's scimitar module (olh).
+# Side 1-12 confirmed on the real mouse (2026-12-16); the first five are not.
 buttons = [
     "Left", "Right", "Middle", "DPI", "Profile switch",
     "Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Side 6",
