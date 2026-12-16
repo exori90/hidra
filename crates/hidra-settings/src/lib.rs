@@ -212,7 +212,11 @@ impl SettingsApp {
                 (Page::Macros, Some(_)) => macros::show(self, ui),
                 (Page::Lighting, Some(model)) => {
                     let light = if model.keyboard.is_some() { &mut self.cfg.keyboard_lighting } else { &mut self.cfg.lighting };
-                    lighting::show(light, ui, model)
+                    if model.keyboard.is_some() {
+                        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| lighting::show(light, ui, model));
+                    } else {
+                        lighting::show(light, ui, model);
+                    }
                 }
                 (Page::Dpi, Some(model)) => dpi::show(&mut self.cfg, ui, model),
                 (Page::Headset, _) => {

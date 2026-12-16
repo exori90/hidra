@@ -6,6 +6,7 @@ pids = [0x1B39]
 leds = ["Keys"]
 
 [keyboard]
+numpad = false
 lights = "nxp24"
 light_count = 168
 light_positions = "nxp"

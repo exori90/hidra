@@ -40,6 +40,8 @@ pub struct KeyboardInfo {
     pub lights: LightFormat,
     /// For each light how far it is to the right, 0 to 255.
     pub positions: &'static [u8],
+    /// The key each light belongs to, or "Zone 1" and so on; "" for others.
+    pub light_names: &'static [&'static str],
     /// The light that shows that the Windows key is locked.
     pub lock_light: Option<u8>,
     /// Bragi: keys in the key map, and the value of a normal and a modifier key
@@ -49,6 +51,15 @@ pub struct KeyboardInfo {
     pub functions: &'static [KeyFunction],
     /// The volume wheel reports to us too.
     pub wheel: bool,
+}
+
+/// Where a key is, in quarters of a normal key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyPlace {
+    pub name: &'static str,
+    pub row: u8,
+    pub left: u8,
+    pub width: u8,
 }
 
 /// The number of the Fn key on Bragi keyboards.
@@ -131,6 +142,7 @@ mod tests {
         keyboard: Some(KeyboardInfo {
             lights: LightFormat::Rgb,
             positions: &[0],
+            light_names: &["A"],
             lock_light: None,
             key_map: (137, 1, 1),
             windows_keys: &[108],

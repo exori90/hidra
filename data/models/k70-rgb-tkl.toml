@@ -6,6 +6,7 @@ pids = [0x1B73, 0x1BB9]
 leds = ["Keys"]
 
 [keyboard]
+numpad = false
 lights = "rgb"
 light_count = 129
 light_positions = "bragi"

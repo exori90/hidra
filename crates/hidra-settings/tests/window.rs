@@ -165,11 +165,17 @@ fn a_keyboard_has_its_own_lighting_and_keys() {
     click(&mut w, "Mute");
     click(&mut w, "Lighting");
     click(&mut w, "Steady colour");
-    click(&mut w, "All lights: Green");
+    click(&mut w, "All keys: Green");
+    click(&mut w, "Single keys: Blue");
+    click(&mut w, "W key");
+    click(&mut w, "Esc key");
+    click(&mut w, "Single keys: Green");
+    click(&mut w, "Esc key");
     wait(&mut w);
     let c = load_from(&path).unwrap();
     assert_eq!(c.profiles[0].binds["G1"], "media:mute");
     assert_eq!((c.keyboard_lighting.effect, c.keyboard_lighting.color.as_str()), (Effect::Static, "#00ff00"));
+    assert_eq!(c.keyboard_lighting.zones, [("W".to_string(), "#0040ff".to_string())].into(), "Esc follows all keys again");
     assert_eq!(c.lighting.effect, Effect::Own, "the mouse keeps its lights");
     clean(&path);
 
@@ -262,6 +268,15 @@ fn pictures() {
         click(&mut k, "Lighting");
         click(&mut k, "Rainbow");
         shot(&mut k, "keyboard-lighting");
+        click(&mut k, "Steady colour");
+        for key in ["W key", "A key", "S key", "D key"] {
+            click(&mut k, key);
+        }
+        shot(&mut k, "key-colours");
+        let mut z = start_with(Harness::builder().with_theme(theme).wgpu(), &path, &["K55 RGB"]);
+        click(&mut z, "Lighting");
+        click(&mut z, "Rainbow");
+        shot(&mut z, "zones");
         click(&mut w, "Undo changes");
         wait(&mut w);
     }

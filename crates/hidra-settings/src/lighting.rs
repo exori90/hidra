@@ -3,8 +3,11 @@
 
 use hidra_config::{color_text, parse_color, Effect, LightingConfig};
 use hidra_core::lighting::frame;
+use hidra_core::model::KeyboardInfo;
 use hidra_core::ModelInfo;
-use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, Vec2};
+
+use corsair_devices::KEY_PLACES;
 
 use crate::theme;
 
@@ -29,8 +32,6 @@ const SWATCHES: &[(&str, [u8; 3])] = &[
     ("Pink", [255, 0, 128]),
 ];
 
-const KEYBOARD_DOTS: usize = 15;
-
 pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     if model.leds.is_empty() {
         crate::heading(ui, "Lighting", &format!("This {}'s lights can't be changed here.", model.kind()));
@@ -54,14 +55,104 @@ pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
         return;
     }
     ui.add_space(8.0);
-    preview(light, ui, model);
+    let brush_id = egui::Id::unique("key-brush");
+    let mut brush = ui.data(|d| d.get_temp(brush_id)).unwrap_or([255, 0, 0]);
+    match model.keyboard {
+        Some(k) => keyboard(light, ui, &k, brush),
+        None => preview(light, ui, model),
+    }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let l = ui.label("Brightness");
         ui.add(egui::Slider::new(&mut light.brightness, 5..=100).suffix(" %")).labelled_by(l.id);
     });
     if light.effect.uses_colors() {
-        colors(light, ui, model);
+        if model.keyboard.is_some() {
+            key_colors(light, ui, &mut brush);
+            ui.data_mut(|d| d.insert_temp(brush_id, brush));
+        } else {
+            colors(light, ui, model);
+        }
+    }
+}
+
+/// The colour for all keys, and the one to paint single keys with.
+fn key_colors(light: &mut LightingConfig, ui: &mut egui::Ui, brush: &mut [u8; 3]) {
+    ui.add_space(8.0);
+    ui.label(RichText::new("Colour").family(theme::bold()));
+    let mut main = parse_color(&light.color).unwrap_or([255; 3]);
+    if color_row(ui, "All keys", &mut main) {
+        light.color = color_text(main);
+    }
+    ui.add_space(8.0);
+    ui.label(RichText::new("Colour for single keys").family(theme::bold()));
+    ui.label(RichText::new("Pick a colour here, then click the keys above or drag over them.").small().weak());
+    color_row(ui, "Single keys", brush);
+    let clear = ui.add_enabled(!light.zones.is_empty(), egui::Button::new("Give all keys the same colour"));
+    if clear.clicked() {
+        light.zones.clear();
+    }
+}
+
+/// The keyboard with its colours. Keys take the brush's colour when the effect
+/// uses colours.
+fn keyboard(light: &mut LightingConfig, ui: &mut egui::Ui, k: &KeyboardInfo, brush: [u8; 3]) {
+    let t = ui.input(|i| i.time) as f32;
+    let colors = light.colors(k.light_names);
+    let Some(now) = frame(light.effect, &colors, k.positions, light.brightness, t) else { return };
+    // Left edge, row and width, in quarters of a key.
+    let zones = k.light_names.first().is_some_and(|n| n.starts_with("Zone "));
+    let mut keys: Vec<(&str, [u8; 3], [f32; 3])> = Vec::new();
+    for (i, (name, c)) in k.light_names.iter().zip(now).enumerate() {
+        if zones {
+            let w = 90.0 / k.light_names.len() as f32;
+            keys.push((name, c, [i as f32 * w, 0.0, w]));
+        } else if let Some(p) = KEY_PLACES.iter().find(|p| p.name == *name).filter(|_| keys.iter().all(|k| k.0 != *name)) {
+            keys.push((name, c, [p.left, p.row, p.width].map(f32::from)));
+        }
+    }
+    let mut rows: Vec<u8> = keys.iter().map(|k| k.2[1] as u8).collect();
+    rows.sort_unstable();
+    rows.dedup();
+    let unit = (ui.available_width() / 90.0).min(9.0);
+    let height = unit * 4.0;
+    let (board, _) = ui.allocate_exact_size(Vec2::new(unit * 90.0, height * rows.len() as f32), Sense::hover());
+    let paints = light.effect.uses_colors();
+    let held = ui.input(|i| i.pointer.primary_down().then(|| i.pointer.interact_pos()).flatten());
+    for (name, c, [left, row, width]) in keys {
+        let line = rows.iter().position(|r| f32::from(*r) == row).unwrap_or(0) as f32;
+        let place = Rect::from_min_size(board.min + Vec2::new(left * unit, line * height), Vec2::new(width * unit, height));
+        let sense = if paints { Sense::click() } else { Sense::hover() };
+        let r = ui.interact(place, ui.scope_id().with(("key", name)), sense).on_hover_text(name);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, paints, format!("{name} key")));
+        // While dragging, the key the drag started on has the pointer, so look
+        // where it is. A press that began elsewhere, such as in the colour
+        // picker, must not paint.
+        let started_here = ui.input(|i| i.pointer.press_origin()).is_some_and(|p| board.contains(p));
+        let over = started_here && held.is_some_and(|p| place.contains(p)) && ui.ui_contains_pointer();
+        if paints && (r.clicked() || over) {
+            paint_key(light, name, brush);
+        }
+        let cell = place.shrink(1.0);
+        let dark = u32::from(c[0]) * 3 + u32::from(c[1]) * 6 + u32::from(c[2]) < 1100;
+        let text = name.trim_start_matches("Num ").trim_start_matches("Left ").trim_start_matches("Right ");
+        let text = if name == "Num Lock" { "Num" } else { text };
+        let ink = if dark { Color32::from_gray(225) } else { Color32::BLACK };
+        let p = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
+        p.rect_filled(cell, 4.0, rgb(c));
+        p.rect_stroke(cell, 4.0, ui.visuals().widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
+        p.text(cell.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(if text.len() > 3 { 10.0 } else { 12.0 }), ink);
+    }
+    if light.effect.animated() {
+        ui.request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}
+
+/// A key with the colour of all keys needs no entry, so it follows that colour.
+fn paint_key(light: &mut LightingConfig, name: &str, brush: [u8; 3]) {
+    light.zones.retain(|k, _| !k.trim().eq_ignore_ascii_case(name));
+    if parse_color(&light.color) != Some(brush) {
+        light.zones.insert(name.into(), color_text(brush));
     }
 }
 
@@ -72,9 +163,6 @@ fn colors(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     let mut each = !light.zones.is_empty();
     if !each && color_row(ui, "All lights", &mut main) {
         light.color = color_text(main);
-    }
-    if model.leds.len() < 2 {
-        return;
     }
     if ui.checkbox(&mut each, "Use a different colour for each light").changed() {
         light.zones = if each { model.leds.iter().map(|l| (l.to_string(), light.color.clone())).collect() } else { Default::default() };
@@ -130,22 +218,9 @@ fn color_row(ui: &mut egui::Ui, what: &str, c: &mut [u8; 3]) -> bool {
 
 fn preview(light: &LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     let t = ui.input(|i| i.time) as f32;
-    let mut colors = light.colors(model.leds);
-    // A keyboard gets a row of dots from its left to its right.
-    if model.keyboard.is_some() {
-        colors = vec![colors[0]; KEYBOARD_DOTS];
-    }
+    let colors = light.colors(model.leds);
     let Some(now) = frame(light.effect, &colors, &[], light.brightness, t) else { return };
     ui.horizontal(|ui| {
-        if model.keyboard.is_some() {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            for c in now {
-                let (rect, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                ui.painter().rect_filled(rect, 6.0, rgb(c));
-                ui.painter().rect_stroke(rect, 6.0, ui.visuals().widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
-            }
-            return;
-        }
         for (led, c) in model.leds.iter().zip(now) {
             ui.allocate_ui(Vec2::new(92.0, 62.0), |ui| {
                 ui.vertical_centered(|ui| {

@@ -237,12 +237,10 @@ impl Binder {
         if self.model.leds.is_empty() {
             return;
         }
-        let (effect, level, mut colors) = (cfg.effect, cfg.brightness, cfg.colors(self.model.leds));
+        let keyboard_lights = self.model.keyboard.map(|k| k.light_names);
+        let (effect, level, colors) = (cfg.effect, cfg.brightness, cfg.colors(keyboard_lights.unwrap_or(self.model.leds)));
         let keyboard = self.model.keyboard.filter(|_| effect != Effect::Own);
         let positions = keyboard.map_or(&[][..], |k| k.positions);
-        if keyboard.is_some() {
-            colors = vec![colors[0]; positions.len()];
-        }
         if !matches!(effect, Effect::Own | Effect::Off) {
             match self.mouse.ensure_full_brightness() {
                 Ok(true) => tracing::info!("{}: stored brightness was not full; raised it", self.name),

@@ -78,7 +78,7 @@ pub struct LightingConfig {
     pub color: String,
     /// 0-100.
     pub brightness: u8,
-    /// LED name (from data/models) -> colour, where it differs from `color`.
+    /// LED name (from data/models) or key (from data/keys.toml) -> colour, where it differs from `color`.
     pub zones: BTreeMap<String, String>,
 }
 

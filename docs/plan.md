@@ -147,10 +147,10 @@ battery, charging, mic-up state, sidetone. Needs hardware or a volunteer with
 Gustav's choice (2026-12-16): lighting and G-keys first, and leave the typing keys
 alone, because a mistake there could stop someone from typing.
 
-- **Done, untested:** one colour or effect for the whole keyboard, G-keys, and what
+- **Done, untested:** effects, a colour per key, G-keys, and what
   the app has to do itself while it holds a keyboard: brightness, Windows lock, the
   media keys on the Fn row and the volume wheel. 31 models, by cable.
-- **Later:** a colour per key; wireless keyboards through their receiver (another way
+- **Later:** wireless keyboards through their receiver (another way
   to write colours); the K65 RGB Mini, K65 PRO Mini, K65 Plus, K70 PRO Mini and
   MAKR 75, whose key map has values nobody has explained; the Vanguard, Clipper and
   Galleon, whose events look different; remapping typing keys.

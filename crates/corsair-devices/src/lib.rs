@@ -34,7 +34,7 @@ pub struct DeviceInfo {
     pub notes: &'static str,
 }
 
-use hidra_core::model::{ButtonGroup, KeyFunction, KeyboardInfo, LightFormat};
+use hidra_core::model::{ButtonGroup, KeyFunction, KeyPlace, KeyboardInfo, LightFormat};
 use hidra_core::ModelInfo;
 
 include!(concat!(env!("OUT_DIR"), "/table.rs"));
@@ -93,6 +93,34 @@ mod tests {
                 } else {
                     assert_eq!(!m.button_ids.is_empty(), nxp, "{}", m.name);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn lights_have_names_and_places() {
+        for m in MODELS {
+            let Some(k) = m.keyboard else { continue };
+            assert_eq!(k.positions.len(), k.light_names.len());
+            let named: Vec<_> = k.light_names.iter().filter(|n| !n.is_empty()).collect();
+            if named[0].starts_with("Zone ") {
+                assert_eq!(named.len(), k.positions.len(), "{}", m.name);
+                continue;
+            }
+            for n in ["A", "Space", "F12"] {
+                assert!(named.contains(&&n), "{}: {n}", m.name);
+            }
+            assert!(named.iter().all(|n| KEY_PLACES.iter().any(|p| p.name == **n)), "{}", m.name);
+            assert_eq!(named.contains(&&"G1"), m.buttons.contains(&"G1"), "{}", m.name);
+        }
+    }
+
+    #[test]
+    fn keys_do_not_overlap() {
+        for (i, a) in KEY_PLACES.iter().enumerate() {
+            assert!(a.left + a.width <= 90, "{}", a.name);
+            for b in &KEY_PLACES[i + 1..] {
+                assert!(a.row != b.row || a.left + a.width <= b.left || b.left + b.width <= a.left, "{} {}", a.name, b.name);
             }
         }
     }

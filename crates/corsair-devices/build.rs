@@ -87,10 +87,15 @@ fn models(dir: &std::path::Path) -> String {
         .map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect())
         .unwrap_or_default();
     files.sort();
-    let table = dir.join("../key-positions.toml");
+    let table = dir.join("../keys.toml");
     println!("cargo:rerun-if-changed={}", table.display());
-    let positions: toml::Table = fs::read_to_string(&table).expect("read data/key-positions.toml").parse().unwrap();
-    let mut out = String::from("pub static MODELS: &[ModelInfo] = &[\n");
+    let keys: toml::Table = fs::read_to_string(&table).expect("read data/keys.toml").parse().unwrap();
+    let mut out = String::from("pub static KEY_PLACES: &[KeyPlace] = &[\n");
+    for (name, p) in keys["keys"].as_table().unwrap() {
+        let n: Vec<i64> = p.as_array().unwrap().iter().map(|n| n.as_integer().unwrap()).collect();
+        out.push_str(&format!("    KeyPlace {{ name: {name:?}, row: {}, left: {}, width: {} }},\n", n[0], n[1], n[2]));
+    }
+    out.push_str("];\npub static MODELS: &[ModelInfo] = &[\n");
     for f in files {
         println!("cargo:rerun-if-changed={}", f.display());
         let v: toml::Table = fs::read_to_string(&f).unwrap().parse().unwrap_or_else(|e| panic!("{}: {e}", f.display()));
@@ -130,7 +135,7 @@ fn models(dir: &std::path::Path) -> String {
         };
         let leds = strs("leds");
         let (button_ids, led_ids) = (ints("button_ids"), ints("led_ids"));
-        let keyboard = v.get("keyboard").map(|k| keyboard(k.as_table().unwrap(), &positions, buttons.len(), &f.display().to_string()));
+        let keyboard = v.get("keyboard").map(|k| keyboard(k.as_table().unwrap(), &keys, &buttons, &f.display().to_string()));
         if keyboard.is_some() {
             assert!(button_ids.len() == buttons.len() && button_ids.iter().all(|i| (1..160).contains(i)), "{}: button_ids", f.display());
         } else if !button_ids.is_empty() {
@@ -149,7 +154,7 @@ fn models(dir: &std::path::Path) -> String {
 }
 
 /// The `[keyboard]` table of a model -> a `KeyboardInfo`.
-fn keyboard(k: &toml::Table, positions: &toml::Table, buttons: usize, file: &str) -> String {
+fn keyboard(k: &toml::Table, keys: &toml::Table, buttons: &[String], file: &str) -> String {
     let int = |v: &toml::Value| u8::try_from(v.as_integer().unwrap_or_else(|| panic!("{file}: not a number: {v}"))).unwrap_or_else(|_| panic!("{file}: {v}"));
     let list = |key: &str| -> Vec<u8> { k.get(key).and_then(|x| x.as_array()).into_iter().flatten().map(int).collect() };
     let text = |key: &str| k.get(key).and_then(|x| x.as_str()).unwrap_or_else(|| panic!("{file}: {key}"));
@@ -164,15 +169,27 @@ fn keyboard(k: &toml::Table, positions: &toml::Table, buttons: usize, file: &str
     let count = usize::from(int(&k["light_count"]));
     let lock_light = k.get("lock_light").map(int);
     assert!(lock_light.is_none_or(|l| usize::from(l) < count), "{file}: lock_light");
+    // What each light is called, and how far right it is.
+    let mut names = vec![String::new(); count];
     let places: Vec<u8> = match text("light_positions") {
-        "even" => (0..count).map(|i| (i * 255 / count) as u8).collect(),
+        "even" => {
+            names = (1..=count).map(|i| format!("Zone {i}")).collect();
+            (0..count).map(|i| (i * 255 / count) as u8).collect()
+        }
         name => {
             // "bragi-4": the same lights, with numbers four lower.
             let (table, less) = name.split_once('-').map_or((name, 0), |(t, n)| (t, n.parse::<usize>().unwrap()));
             let mut v = vec![0; count];
-            for p in positions[table].as_array().unwrap() {
-                if let Some(i) = usize::from(int(&p[0])).checked_sub(less).filter(|i| *i < count) {
-                    v[i] = int(&p[1]);
+            let numpad = k.get("numpad").and_then(|n| n.as_bool()).unwrap_or(true);
+            let g_key = |n: &str| n.strip_prefix('G').is_some_and(|d| d.parse::<u8>().is_ok());
+            for p in keys["lights"][table].as_array().unwrap() {
+                let name = p[1].as_str().unwrap();
+                let Some(i) = usize::from(int(&p[0])).checked_sub(less).filter(|i| *i < count) else { continue };
+                let place = keys["keys"][name].as_array().unwrap();
+                v[i] = place.get(3).map_or_else(|| ((2 * int(&place[1]) as usize + int(&place[2]) as usize) * 255 / 180) as u8, int);
+                let special = g_key(name) || matches!(name, "MR" | "M1" | "M2" | "M3");
+                if (numpad || !name.starts_with("Num ")) && (!special || buttons.iter().any(|b| b == name)) {
+                    names[i] = name.into();
                 }
             }
             v
@@ -195,9 +212,9 @@ fn keyboard(k: &toml::Table, positions: &toml::Table, buttons: usize, file: &str
         })
         .collect();
     let wheel = k.get("wheel").and_then(|w| w.as_bool()).unwrap_or(false);
-    assert!(buttons + functions.len() + 2 * usize::from(wheel) <= 32, "{file}: too many keys");
+    assert!(buttons.len() + functions.len() + 2 * usize::from(wheel) <= 32, "{file}: too many keys");
     format!(
-        "KeyboardInfo {{ lights: LightFormat::{lights}, positions: &{places:?}, lock_light: {lock_light:?}, key_map: {key_map:?}, windows_keys: &{:?}, functions: &[{}], wheel: {wheel} }}",
+        "KeyboardInfo {{ lights: LightFormat::{lights}, positions: &{places:?}, light_names: &{names:?}, lock_light: {lock_light:?}, key_map: {key_map:?}, windows_keys: &{:?}, functions: &[{}], wheel: {wheel} }}",
         list("windows_keys"),
         functions.join(", ")
     )
