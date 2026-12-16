@@ -1444,6 +1444,7 @@ dependencies = [
  "hidra-core",
  "hidra-corsair",
  "hidra-hid",
+ "hidra-steelseries",
  "tauri-winrt-notification",
  "tracing",
  "tracing-subscriber",
@@ -1501,6 +1502,14 @@ dependencies = [
  "rfd",
  "windows-sys 0.61.2",
  "winresource",
+]
+
+[[package]]
+name = "hidra-steelseries"
+version = "0.3.0"
+dependencies = [
+ "hidra-core",
+ "hidra-hid",
 ]
 
 [[package]]

@@ -3,6 +3,7 @@
 
 #[cfg(windows)]
 pub mod autostart;
+pub mod headset;
 pub mod updates;
 
 use std::collections::BTreeMap;
@@ -25,6 +26,19 @@ pub struct Config {
     pub profiles: Vec<ProfileConfig>,
     pub dpi: DpiConfig,
     pub lighting: LightingConfig,
+    pub headset: HeadsetConfig,
+}
+
+/// Headset settings; a missing one is left as it is in the headset.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HeadsetConfig {
+    /// 0 = off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sidetone: Option<u8>,
+    /// 0 = never.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_off_minutes: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -117,7 +131,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default() }
+        Self { low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 
@@ -303,7 +317,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hidra-config-test-{}", std::process::id()));
         let path = dir.join("config.toml");
         assert_eq!(load_from(&path), Ok(Config::default()));
-        let mut c = Config { low_battery_percent: 20, ..Config::default() };
+        let headset = HeadsetConfig { sidetone: Some(4), auto_off_minutes: None };
+        let mut c = Config { low_battery_percent: 20, headset, ..Config::default() };
         c.profiles.push(ProfileConfig {
             name: "Game \"1\"".into(),
             apps: vec!["game.exe".into()],

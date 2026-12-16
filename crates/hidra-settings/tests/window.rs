@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use hidra_config::{load_from, Effect};
+use hidra_config::headset::HeadsetState;
+use hidra_config::{load_from, Effect, HeadsetConfig};
+use hidra_core::HeadsetInfo;
 use hidra_settings::{theme, SettingsApp};
 use eframe::egui::{Key, Modifiers, Theme};
 use egui_kittest::kittest::Queryable;
@@ -32,7 +34,11 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
             }
             app.show(ui)
         },
-        SettingsApp::open(path.into()),
+        SettingsApp::open(path.into()).with_headset(HeadsetState {
+            name: "Arctis Pro Wireless".into(),
+            info: HeadsetInfo { sidetone_max: 9, auto_off_max: 90, auto_off_step: 10 },
+            set: HeadsetConfig::default(),
+        }),
     );
     w.run_steps(3);
     w
@@ -103,6 +109,23 @@ fn lighting_and_dpi_are_saved() {
 }
 
 #[test]
+fn headset_settings_start_out_untouched() {
+    let path = temp_config("headset");
+    let mut w = window(&path);
+    click(&mut w, "Headset");
+    wait(&mut w);
+    assert!(!path.exists());
+    click(&mut w, "Set the sidetone");
+    wait(&mut w);
+    assert_eq!(load_from(&path).unwrap().headset, HeadsetConfig { sidetone: Some(3), auto_off_minutes: None });
+    click(&mut w, "Set the sidetone");
+    click(&mut w, "Set the switch-off time");
+    wait(&mut w);
+    assert_eq!(load_from(&path).unwrap().headset, HeadsetConfig { sidetone: None, auto_off_minutes: Some(30) });
+    clean(&path);
+}
+
+#[test]
 fn an_unreadable_file_is_kept_until_the_user_agrees() {
     let path = temp_config("bad");
     std::fs::write(&path, "profiles = 3").unwrap();
@@ -152,6 +175,10 @@ fn pictures() {
         shot(&mut w, "colours");
         click(&mut w, "DPI");
         shot(&mut w, "dpi");
+        click(&mut w, "Headset");
+        click(&mut w, "Set the sidetone");
+        click(&mut w, "Set the switch-off time");
+        shot(&mut w, "headset");
         click(&mut w, "General");
         shot(&mut w, "general");
         click(&mut w, "Undo changes");

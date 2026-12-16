@@ -5,6 +5,7 @@ mod actions;
 mod buttons;
 mod dpi;
 mod general;
+mod headset;
 mod lighting;
 pub mod platform;
 mod record;
@@ -12,6 +13,7 @@ pub mod theme;
 
 use std::path::PathBuf;
 
+use hidra_config::headset::{self as headset_state, HeadsetState};
 use hidra_config::{Config, ProfileConfig};
 use corsair_devices::MODELS;
 use hidra_core::ModelInfo;
@@ -27,10 +29,11 @@ enum Page {
     Buttons,
     Lighting,
     Dpi,
+    Headset,
     General,
 }
 
-const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::General, "General")];
+const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Headset, "Headset"), (Page::General, "General")];
 
 pub struct SettingsApp {
     path: PathBuf,
@@ -52,6 +55,8 @@ pub struct SettingsApp {
     /// `None` when nobody asked Windows (tests).
     tray_running: Option<bool>,
     had_focus: bool,
+    /// The headset the tray app has seen, if any.
+    headset: Option<HeadsetState>,
 }
 
 impl SettingsApp {
@@ -74,12 +79,20 @@ impl SettingsApp {
             buttons: buttons::State::default(),
             tray_running: None,
             had_focus: false,
+            headset: None,
         }
     }
 
     /// Also look whether the tray app is running.
     pub fn with_tray_check(mut self) -> Self {
         self.tray_running = Some(platform::tray_running());
+        self.headset = headset_state::load(&headset_state::path());
+        self
+    }
+
+    /// Show the page for this headset.
+    pub fn with_headset(mut self, headset: HeadsetState) -> Self {
+        self.headset = Some(headset);
         self
     }
 
@@ -112,6 +125,7 @@ impl SettingsApp {
     fn on_focus(&mut self) {
         if self.tray_running.is_some() {
             self.tray_running = Some(platform::tray_running());
+            self.headset = headset_state::load(&headset_state::path());
         }
         if self.cfg != self.saved || self.load_error.is_some() {
             return;
@@ -145,6 +159,11 @@ impl SettingsApp {
                 Page::Buttons => buttons::show(self, ui, model),
                 Page::Lighting => lighting::show(&mut self.cfg.lighting, ui, model),
                 Page::Dpi => dpi::show(&mut self.cfg, ui, model),
+                Page::Headset => {
+                    if let Some(h) = &self.headset {
+                        headset::show(&mut self.cfg.headset, ui, h);
+                    }
+                }
                 Page::General => general::show(self, ui),
             }
         });
@@ -178,6 +197,9 @@ impl SettingsApp {
         }
         ui.add_space(8.0);
         for (page, text) in PAGES {
+            if *page == Page::Headset && self.headset.is_none() {
+                continue;
+            }
             let b = row_button(ui, self.page == *page, text, 38.0);
             if ui.add(b).clicked() {
                 self.page = *page;

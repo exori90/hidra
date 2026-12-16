@@ -4,7 +4,7 @@
 use hidra_hid::Brand;
 
 pub fn all() -> Vec<Box<dyn Brand>> {
-    vec![Box::new(hidra_corsair::Corsair)]
+    vec![Box::new(hidra_corsair::Corsair), Box::new(hidra_steelseries::SteelSeries)]
 }
 
 /// Give every device back, also from a panic or at shutdown.

@@ -129,6 +129,12 @@ impl Handle {
         Ok(buf)
     }
 
+    /// Send one output report, report ID first (0 if the device has none).
+    pub fn write(&self, report: &[u8]) -> Result<(), Error> {
+        self.dev.write(report)?;
+        Ok(())
+    }
+
     pub fn collections(&self) -> Result<Vec<Collection>, Error> {
         descriptor::parse(&self.raw_descriptor()?).map_err(Error::Descriptor)
     }

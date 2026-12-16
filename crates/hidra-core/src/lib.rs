@@ -55,6 +55,33 @@ pub trait Driver: Send {
     /// `Ok(None)` when the device has no battery (wired device, property not
     /// supported) or doesn't answer.
     fn battery(&mut self) -> Result<Option<Battery>, TransportError>;
+
+    /// Percent between two battery levels the device can report.
+    fn battery_step(&self) -> u8 {
+        1
+    }
+
+    /// The settings of a headset, if this is one that has any.
+    fn headset(&mut self) -> Option<&mut dyn Headset> {
+        None
+    }
+}
+
+/// What can be set on a headset.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct HeadsetInfo {
+    /// Loudest sidetone; 0 is off.
+    pub sidetone_max: u8,
+    /// Automatic switch-off, in minutes; 0 is never.
+    pub auto_off_max: u16,
+    pub auto_off_step: u16,
+}
+
+/// Settings the headset stores itself. It can't be asked for them.
+pub trait Headset {
+    fn info(&self) -> HeadsetInfo;
+    fn set_sidetone(&mut self, level: u8) -> Result<(), TransportError>;
+    fn set_auto_off(&mut self, minutes: u16) -> Result<(), TransportError>;
 }
 
 /// The button states of a mouse we have taken over.

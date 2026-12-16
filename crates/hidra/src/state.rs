@@ -9,6 +9,8 @@ pub struct DeviceState {
     pub key: String,
     pub name: String,
     pub battery: Option<Battery>,
+    /// Percent between two levels the device can report.
+    pub step: u8,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -19,6 +21,16 @@ pub struct Snapshot {
 }
 
 impl DeviceState {
+    /// The level to warn at. A device that only knows 0, 25, 50... would
+    /// otherwise be empty before it gets to a lower one.
+    fn warn_at(&self, threshold: u8) -> u8 {
+        if threshold == 0 { 0 } else { threshold.max(self.step) }
+    }
+
+    pub fn is_low(&self, threshold: u8) -> bool {
+        self.battery.and_then(|b| b.percent).is_some_and(|p| p <= self.warn_at(threshold))
+    }
+
     pub fn line(&self) -> String {
         match &self.battery {
             None => format!("{}: connected", self.name),
@@ -71,6 +83,7 @@ impl LowBatteryNotifier {
         let mut out = Vec::new();
         for d in &snap.devices {
             let Some(b) = d.battery else { continue };
+            let threshold = d.warn_at(threshold);
             let flag = self.notified.entry(d.key.clone()).or_default();
             match (b.percent, b.state) {
                 (_, ChargeState::Charging | ChargeState::Full) => *flag = false,
@@ -96,6 +109,7 @@ mod tests {
                 key: "k".into(),
                 name: "Mouse".into(),
                 battery: Some(Battery { percent: Some(p), state: s }),
+                step: 1,
             }],
             paused: vec![],
         }
@@ -109,6 +123,17 @@ mod tests {
         assert!(n.check(&snap(12, ChargeState::Discharging), 15).is_empty());
         assert!(n.check(&snap(13, ChargeState::Charging), 15).is_empty());
         assert_eq!(n.check(&snap(14, ChargeState::Discharging), 15).len(), 1);
+    }
+
+    #[test]
+    fn coarse_levels_warn_at_the_last_step() {
+        let mut n = LowBatteryNotifier::default();
+        let mut s = snap(50, ChargeState::Discharging);
+        s.devices[0].step = 25;
+        assert!(n.check(&s, 15).is_empty());
+        s.devices[0].battery = snap(25, ChargeState::Discharging).devices[0].battery;
+        assert!(s.devices[0].is_low(15) && !s.devices[0].is_low(0));
+        assert_eq!(n.check(&s, 15).len(), 1);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+[package]
+name = "hidra-steelseries"
+description = "SteelSeries devices: headset battery, sidetone and automatic switch-off."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hidra-core.workspace = true
+hidra-hid.workspace = true

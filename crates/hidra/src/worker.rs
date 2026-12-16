@@ -11,10 +11,11 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use hidra_core::binds::{self, Action, Profile};
-use hidra_core::{lighting, ButtonSource, Device, ModelInfo, Mouse, MouseControl};
+use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
 use hidra_hid::{Brand, HidApi};
 
-use hidra_config::{Config, DpiConfig, Effect, LightingConfig};
+use hidra_config::headset::{self, HeadsetState};
+use hidra_config::{HeadsetConfig, Config, DpiConfig, Effect, LightingConfig};
 
 use crate::brands;
 use crate::dpi::DpiControl;
@@ -350,13 +351,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                 held.iter_mut().for_each(|h| h.need_discover = true);
             }
             Ok(Cmd::Config(c)) => {
+                let headset_changed = c.headset != cfg.headset;
                 cfg = c;
                 for h in &mut held {
                     if !h.update(&cfg, foreground.as_deref()) {
                         h.need_discover = true;
                     }
                 }
-                if !held.iter().any(|h| h.need_discover) {
+                if !headset_changed && !held.iter().any(|h| h.need_discover) {
                     continue;
                 }
             }
@@ -415,11 +417,13 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                     h.need_discover = true; // probably unplugged
                     None
                 });
-                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery });
+                let on = battery.is_some_and(|b| b.percent.is_some());
+                set_headset(&d.name, &mut *d.driver, on, &cfg.headset);
+                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery, step: d.driver.battery_step() });
             }
         }
 
-        let low = snap.lowest().is_some_and(|(p, _)| p <= cfg.low_battery_percent);
+        let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));
         let secs = if low { cfg.poll_seconds_low } else { cfg.poll_seconds };
         next_poll = Instant::now() + Duration::from_secs(secs);
         if out.send(snap).is_err() {
@@ -429,6 +433,36 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     }
     drop(held);
     brands::restore_all();
+}
+
+/// Send a headset the settings it doesn't have yet. It stores them itself, so
+/// each is sent once and not at every start.
+fn set_headset(name: &str, driver: &mut dyn Driver, on: bool, want: &HeadsetConfig) {
+    let Some(h) = driver.headset() else { return };
+    let path = headset::path();
+    let before = headset::load(&path).filter(|s| s.name == name);
+    let mut now = HeadsetState { name: name.into(), info: h.info(), set: before.as_ref().map(|s| s.set.clone()).unwrap_or_default() };
+    let sent = |what: &str, done: Result<(), TransportError>| match done {
+        Ok(()) => {
+            tracing::info!("{name}: {what} set");
+            true
+        }
+        Err(e) => {
+            tracing::warn!("{name}: {what}: {e}");
+            false
+        }
+    };
+    if want.sidetone != now.set.sidetone && want.sidetone.is_none_or(|v| on && sent("sidetone", h.set_sidetone(v))) {
+        now.set.sidetone = want.sidetone;
+    }
+    if want.auto_off_minutes != now.set.auto_off_minutes && want.auto_off_minutes.is_none_or(|v| on && sent("switch-off time", h.set_auto_off(v))) {
+        now.set.auto_off_minutes = want.auto_off_minutes;
+    }
+    if before.as_ref() != Some(&now) {
+        if let Err(e) = headset::save(&path, &now) {
+            tracing::warn!("{e}");
+        }
+    }
 }
 
 /// Take a mouse over when the config asks for binds, lighting or other DPI
