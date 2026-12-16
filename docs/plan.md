@@ -106,7 +106,9 @@ Goal: see the real devices before building on assumptions.
   the tray menu. Tested off-screen only (`egui_kittest`).
 - **Onboard binds are parked.** We can read the profile files, but the layout
   of a keystroke action is unknown and finding it needs binds saved by iCUE.
-  Gustav doesn't want to go on with that route (2026-12-16).
+  Standing rule from Gustav (2026-12-16): never ask for iCUE to be opened or
+  used again. Our app has to cover what they need, so software binds are the
+  way forward.
 
 ## M4 — Headsets
 
@@ -133,7 +135,8 @@ iCUE did that we noticed missing.
    our own mouse on 2026-12-16 (`corsair-lab profiles`): it stores action files
    and a bindings list, but only the two default ones. Next: save keystroke
    binds in iCUE, quit it, read again and compare. The USB capture is only
-   needed to learn how iCUE *writes* them ([recipe](capture-howto.md#4-capture-recipe-onboard-profiles-on-the-scimitar)).
+   needed to learn how iCUE *writes* them ([recipe](capture-howto.md#4-capture-recipe-onboard-profiles-on-the-scimitar)). **Dropped:** this
+   needs iCUE, which we no longer use (see the rule under M3).
    If yes: hardware binds work without the app, at the login screen, and games
    see real key presses instead of injected ones.
 2. **Does the key enable map need software mode, and does it survive a switch

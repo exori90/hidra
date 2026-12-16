@@ -1,5 +1,9 @@
 # Capturing iCUE's USB traffic (Wireshark + USBPcap)
 
+> **Not part of the workflow any more (2026-12-16).** Gustav won't open or use
+> iCUE again for this project, so never ask for a step that needs it. Our app
+> has to cover what they need. This page stays as a reference only.
+
 Used to answer protocol questions we can't settle from the reference projects,
 first of all: **can iCUE store button binds in the Scimitar RGB Elite (Bragi,
 `0x1BE3`) itself?** Captures are how a fact becomes *observed* in our docs.
