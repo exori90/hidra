@@ -85,7 +85,7 @@ mod imp {
 
     /// The tray app's exe, next to this one.
     fn tray_exe() -> Result<std::path::PathBuf, String> {
-        std::env::current_exe().map(|p| p.with_file_name("hidra.exe")).map_err(|e| e.to_string())
+        hidra_config::own_exe().map(|p| p.with_file_name("hidra.exe")).map_err(|e| e.to_string())
     }
 
     pub fn start_tray() -> Result<(), String> {
@@ -99,7 +99,7 @@ mod imp {
 
     /// Open a file that was installed with this program.
     pub fn open_next_to_us(name: &str) -> Result<(), String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe = hidra_config::own_exe().map_err(|e| e.to_string())?;
         open(&exe.with_file_name(name).to_string_lossy())
     }
 
@@ -144,7 +144,7 @@ mod imp {
     }
 
     fn tray_exe() -> Result<std::path::PathBuf, String> {
-        std::env::current_exe().map(|p| p.with_file_name("hidra")).map_err(|e| e.to_string())
+        hidra_config::own_exe().map(|p| p.with_file_name("hidra")).map_err(|e| e.to_string())
     }
 
     pub fn start_tray() -> Result<(), String> {
@@ -159,7 +159,7 @@ mod imp {
     /// Open a file that was installed with this program: next to it, or where
     /// packages put texts.
     pub fn open_next_to_us(name: &str) -> Result<(), String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe = hidra_config::own_exe().map_err(|e| e.to_string())?;
         let places = [exe.with_file_name(name), exe.with_file_name("../share/doc/hidra").join(name)];
         let file = places.iter().find(|p| p.exists()).ok_or_else(|| format!("{name} is missing"))?;
         open(&file.to_string_lossy())

@@ -199,7 +199,7 @@ fn main() {
                     // The settings window can change this too, so go by the real
                     // state rather than the tick.
                     let want = !config::autostart::enabled();
-                    let done = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| config::autostart::set(&exe, want));
+                    let done = config::own_exe().map_err(|e| e.to_string()).and_then(|exe| config::autostart::set(&exe, want));
                     if let Err(err) = done {
                         tracing::warn!("autostart: {err}");
                     }
@@ -242,7 +242,7 @@ fn recover(after_crash: bool) -> impl Fn() + Send + Sync {
             tracing::error!("crashed again; not restarting");
             return;
         }
-        let exe = std::env::current_exe().map_err(|e| e.to_string());
+        let exe = config::own_exe().map_err(|e| e.to_string());
         if let Err(e) = exe.and_then(|exe| config::window::open(&exe.to_string_lossy(), &format!("--background {AFTER_CRASH}"))) {
             tracing::error!("not restarted: {e}");
         }
@@ -257,7 +257,7 @@ fn open_settings() {
 
 /// The settings program also does the jobs that don't need our rights.
 fn run_settings(arg: Option<&str>) {
-    let exe = std::env::current_exe().map(|p| p.with_file_name(SETTINGS));
+    let exe = config::own_exe().map(|p| p.with_file_name(SETTINGS));
     log_failure("the settings program", exe.and_then(|p: std::path::PathBuf| sys::start_program(Path::new(&p), arg)));
 }
 

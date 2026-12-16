@@ -1,0 +1,9 @@
+#!/bin/sh
+# Make the rules count for devices that are plugged in already.
+set -e
+if [ "$1" = configure ] && [ -d /run/udev ]; then
+    modprobe uinput 2>/dev/null || true
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --subsystem-match=hidraw 2>/dev/null || true
+    udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+fi

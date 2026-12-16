@@ -1,0 +1,6 @@
+#!/bin/sh
+# Let it give the devices back before it goes. An update leaves it running.
+set -e
+if [ "$1" = remove ]; then
+    pkill -TERM -x hidra 2>/dev/null && sleep 2 || true
+fi

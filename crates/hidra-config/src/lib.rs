@@ -240,6 +240,17 @@ fn base(var: &str, fallback: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Where this program is. On Linux an update replaces it while it runs, and then the
+/// system says "(deleted)" after the name of the old one.
+pub fn own_exe() -> std::io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let name = exe.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(" (deleted)"));
+    Ok(match name {
+        Some(n) if cfg!(target_os = "linux") => exe.with_file_name(n),
+        _ => exe,
+    })
+}
+
 pub fn config_dir() -> PathBuf {
     base(CONFIG_HOME, ".config").join(FOLDER)
 }

@@ -11,11 +11,12 @@ import json
 import re
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "LICENSES-THIRD-PARTY.txt"
-TARGET = "x86_64-pc-windows-msvc"
+TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 PROGRAMS = ["hidra", "hidra-settings"]
 # Licence -> names its file may have, without extension.
 CHOICES = {
@@ -25,6 +26,7 @@ CHOICES = {
     "ISC": ["license"],
     "Zlib": ["license-zlib", "license"],
     "Unicode-3.0": ["license-unicode", "license"],
+    "Unlicense": ["unlicense", "license", "copying"],
     "OFL-1.1": ["fonts/ofl"],
     "Ubuntu-font-1.0": ["fonts/ufl"],
 }
@@ -64,9 +66,9 @@ def names(files, wanted):
 
 def main():
     used = set()
-    for program in PROGRAMS:
+    for program, target in product(PROGRAMS, TARGETS):
         # Not what only runs while building: build scripts and macros.
-        tree = run("cargo", "tree", "--locked", "-p", program, "-e", "normal,no-proc-macro", "--target", TARGET, "--prefix", "none", "-f", "{p}")
+        tree = run("cargo", "tree", "--locked", "-p", program, "-e", "normal,no-proc-macro", "--target", target, "--prefix", "none", "-f", "{p}")
         used |= {tuple(line.split()[:2]) for line in tree.splitlines() if line}
     packages = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1"))["packages"]
     packages = [p for p in packages if p["source"] and (p["name"], "v" + p["version"]) in used]

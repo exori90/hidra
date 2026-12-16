@@ -252,12 +252,32 @@ others.
   when the dialog opens. Programs are stored by file name.
 - A save from the window drops comments the user wrote in the file.
 
-## Portability
+## Linux
 
-Everything below `hidra` is OS-neutral except three small traits:
-hot-plug notification, foreground-app tracking and input injection. Linux
-needs a udev rule for hidraw access to Corsair's vendor interfaces; we'll
-write that doc when a Linux user exists.
+The same programs, with the parts that ask the system swapped: `win.rs`/`linux.rs`,
+`tray_win.rs`/`tray_linux.rs` and `input.rs`/`input_linux.rs` in `crates/hidra`,
+`platform.rs` in the settings window, and `linux/` in `hidra-config`. For users:
+[linux.md](linux.md).
+
+- **HID:** hidraw gives one node per interface, not per collection. `hidra-hid` passes on
+  only the reports of the collection that was asked for and pads writes, so the brand
+  modules see what they see on Windows. Devices that the kernel lists behind a Logitech
+  receiver are left out, as we reach them through the receiver.
+- **Hot-plug** is inotify on `/dev`.
+- **Keys** come from a virtual keyboard and mouse (uinput). Codes there are places on a
+  keyboard, so texts and shortcuts are looked up in the layout of X11 or XWayland.
+- **Program in front:** `_NET_ACTIVE_WINDOW` of X11 or XWayland.
+- **Tray icon** is a StatusNotifierItem, notices go to `org.freedesktop.Notifications`.
+- **One instance:** a locked file in `$XDG_RUNTIME_DIR` with our process in it. SIGTERM
+  asks to quit; SIGUSR1 brings the settings window to the front.
+- **Access:** udev rules with `uaccess`, never root. The settings window says which devices
+  are out of reach.
+- **Updates:** the app only says that there is one. The package manager installs it.
+- **Tests:** `tools/simulate_mouse.py` makes a mouse with uhid and tries the whole way from
+  its button to a key, and back to how it was. It runs on GitHub (`check.yml`), as no real
+  Linux computer has been used yet.
+
+macOS is next: IOKit for HID, `CGEvent` for keys.
 
 ## What we deliberately don't do
 

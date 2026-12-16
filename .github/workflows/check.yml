@@ -1,0 +1,45 @@
+# Build and test every change on Windows and Linux, and try the Linux package with a
+# simulated mouse.
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t hidra-build packaging/linux
+      - name: Check and test
+        run: |
+          docker run --rm -v "$PWD:/src" -v hidra-target:/target hidra-build sh -c '
+            cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked'
+      - name: Package
+        run: docker run --rm -v "$PWD:/src" -v hidra-target:/target hidra-build bash tools/package-linux.sh /src/dist
+      - name: Install
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq "linux-modules-extra-$(uname -r)" dbus-daemon xvfb || true
+          sudo modprobe -a uhid uinput evdev
+          sudo apt-get install -yq ./dist/hidra_*.deb
+          udevadm info /dev/uinput
+          udevadm info /dev/uinput | grep -q uaccess
+      - name: A simulated mouse
+        run: sudo dbus-run-session -- python3 -I tools/simulate_mouse.py /usr/bin
+      - name: Remove
+        run: |
+          sudo apt-get remove -yq hidra
+          test ! -e /usr/bin/hidra
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hidra
+Comment=Buttons, lights and batteries of your mouse, keyboard and headset
+Exec=hidra
+Icon=hidra
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=mouse;keyboard;headset;rgb;dpi;macro;battery;
+StartupWMClass=hidra
