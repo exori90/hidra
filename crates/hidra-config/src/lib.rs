@@ -1,22 +1,29 @@
-//! `%APPDATA%\Hidra\config.toml`, or `~/.config/hidra/config.toml` on Linux,
-//! shared by the tray app and the settings window. Created with defaults on first run.
+//! `%APPDATA%\Hidra\config.toml`, or `~/.config/hidra/config.toml` on Linux, or
+//! `~/Library/Application Support/Hidra/config.toml` on macOS, shared by the tray app and the settings window. Created with defaults on first run.
 
 #[cfg(windows)]
 pub mod autostart;
 #[cfg(target_os = "linux")]
 #[path = "linux/autostart.rs"]
 pub mod autostart;
+#[cfg(target_os = "macos")]
+#[path = "macos/autostart.rs"]
+pub mod autostart;
 pub mod crash;
 pub mod headset;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod mice;
 pub mod status;
+#[cfg(unix)]
+pub mod unix;
 pub mod updates;
 #[cfg(windows)]
 pub mod window;
-#[cfg(target_os = "linux")]
-#[path = "linux/window.rs"]
+#[cfg(unix)]
+#[path = "unix/window.rs"]
 pub mod window;
 
 use std::collections::BTreeMap;
@@ -227,9 +234,12 @@ impl Config {
     }
 }
 
-const FOLDER: &str = if cfg!(windows) { "Hidra" } else { "hidra" };
+const FOLDER: &str = if cfg!(target_os = "linux") { "hidra" } else { "Hidra" };
 const CONFIG_HOME: &str = if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" };
 const STATE_HOME: &str = if cfg!(windows) { "LOCALAPPDATA" } else { "XDG_STATE_HOME" };
+/// Where those are in the home folder if the system doesn't say.
+const CONFIG_BASE: &str = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".config" };
+const STATE_BASE: &str = if cfg!(target_os = "macos") { "Library/Logs" } else { ".local/state" };
 /// What the app was called up to version 0.2.
 const OLD_FOLDER: &str = "corsair-tray";
 
@@ -252,7 +262,7 @@ pub fn own_exe() -> std::io::Result<PathBuf> {
 }
 
 pub fn config_dir() -> PathBuf {
-    base(CONFIG_HOME, ".config").join(FOLDER)
+    base(CONFIG_HOME, CONFIG_BASE).join(FOLDER)
 }
 
 /// What Windows knows the app by. The installer gives it the name and icon that
@@ -272,7 +282,7 @@ pub fn set_app_id() {
 }
 
 pub fn log_dir() -> PathBuf {
-    base(STATE_HOME, ".local/state").join(FOLDER)
+    base(STATE_HOME, STATE_BASE).join(FOLDER)
 }
 
 pub fn config_path() -> PathBuf {
@@ -282,8 +292,8 @@ pub fn config_path() -> PathBuf {
 /// Take over the settings from before the app was called Hidra. The old files
 /// are left where they are. Call this before anything is loaded.
 pub fn migrate() {
-    copy_old(&base(CONFIG_HOME, ".config"), "config.toml");
-    copy_old(&base(STATE_HOME, ".local/state"), "dpi-stage.txt");
+    copy_old(&base(CONFIG_HOME, CONFIG_BASE), "config.toml");
+    copy_old(&base(STATE_HOME, STATE_BASE), "dpi-stage.txt");
 }
 
 fn copy_old(base: &Path, file: &str) {

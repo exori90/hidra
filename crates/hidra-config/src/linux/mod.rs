@@ -5,29 +5,8 @@ pub mod desktop;
 use std::path::PathBuf;
 use std::time::Duration;
 
+pub use crate::unix::on_signals;
 use inotify::{Inotify, WatchMask};
-
-/// Call `on` for each of these signals instead of ending. Call this before any
-/// thread is started, because threads take over what their creator blocks.
-pub fn on_signals(signals: &[i32], on: impl Fn(i32) + Send + 'static) {
-    // SAFETY: the set is made by sigemptyset before anything reads it.
-    let set = unsafe {
-        let mut set = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        for s in signals {
-            libc::sigaddset(&mut set, *s);
-        }
-        libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
-        set
-    };
-    std::thread::spawn(move || loop {
-        let mut signal = 0;
-        // SAFETY: both outlive the call.
-        if unsafe { libc::sigwait(&set, &mut signal) } == 0 {
-            on(signal);
-        }
-    });
-}
 
 /// What can happen to a file: it comes, goes, or gets other rights.
 const COMES_OR_GOES: WatchMask = WatchMask::CREATE.union(WatchMask::MOVED_TO).union(WatchMask::DELETE).union(WatchMask::ATTRIB);

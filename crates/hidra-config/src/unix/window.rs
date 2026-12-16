@@ -12,6 +12,9 @@ pub const TITLE: &str = "Hidra settings";
 pub const APP: &str = "hidra";
 pub const SETTINGS: &str = "hidra-settings";
 
+/// Opens files and web pages in the program for them.
+const OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+
 /// Asks the settings program to come to the front.
 pub const SHOW: i32 = libc::SIGUSR1;
 
@@ -116,7 +119,7 @@ pub fn open(what: &str, args: &str) -> Result<(), String> {
         let found = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(what)).find(|p| is_program(p)));
         match found.filter(|_| !what.contains('/')) {
             Some(p) => start(&p, &args.split_whitespace().collect::<Vec<_>>()),
-            None => start(Path::new("xdg-open"), &[what]),
+            None => start(Path::new(OPENER), &[what]),
         }
     };
     r.map_err(|e| format!("cannot open {what}: {e}"))

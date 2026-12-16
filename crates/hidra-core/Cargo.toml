@@ -14,3 +14,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 
 [build-dependencies]
 toml = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

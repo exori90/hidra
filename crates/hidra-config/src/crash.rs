@@ -191,7 +191,7 @@ mod sys {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod sys {
     use std::ffi::CStr;
 
@@ -210,7 +210,15 @@ mod sys {
         (format!("{date} {:02}:{:02}:{:02}", t.tm_hour, t.tm_min, t.tm_sec), format!("{date}-{:02}{:02}{:02}", t.tm_hour, t.tm_min, t.tm_sec))
     }
 
+    /// Such as "macOS 26.1, arm64".
+    #[cfg(target_os = "macos")]
+    pub fn version() -> String {
+        let run = |program: &str, arg: &str| std::process::Command::new(program).arg(arg).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        format!("macOS {}, {}", run("/usr/bin/sw_vers", "-productVersion"), std::env::consts::ARCH)
+    }
+
     /// Such as "Ubuntu 24.04.1 LTS, Linux 6.8.0, wayland, GNOME".
+    #[cfg(target_os = "linux")]
     pub fn version() -> String {
         let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
         let name = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).unwrap_or("unknown").trim_matches('"').to_string();

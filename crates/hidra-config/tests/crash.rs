@@ -7,7 +7,7 @@ use hidra_config::crash;
 
 const HOW: &str = "HIDRA_TEST_CRASH";
 const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-const FOLDER: &str = if cfg!(windows) { "Hidra" } else { "hidra" };
+const FOLDER: &str = if cfg!(target_os = "linux") { "hidra" } else { "Hidra" };
 const STATE: &str = if cfg!(windows) { "LOCALAPPDATA" } else { "XDG_STATE_HOME" };
 
 /// Not a test by itself: does nothing unless the one below starts it.
@@ -27,7 +27,7 @@ fn a_crash_leaves_a_report() {
     let (cases, system, place) = if cfg!(windows) {
         (&[("panic", "went wrong in %USERPROFILE%"), ("write", "exception 0xc0000005 at crash-")][..], "Windows 10.", ".exe+0x")
     } else {
-        (&[("panic", "went wrong in ~")][..], ", Linux ", "crash-")
+        (&[("panic", "went wrong in ~")][..], if cfg!(target_os = "macos") { "macOS " } else { ", Linux " }, "crash-")
     };
     for &(how, text) in cases {
         let base = std::env::temp_dir().join(format!("hidra-crashing-{}-{how}", std::process::id()));

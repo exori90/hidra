@@ -1,5 +1,5 @@
 //! Running programs: from a process snapshot (ToolHelp) on Windows, not WMI or
-//! performance counters, and from /proc on Linux.
+//! performance counters, from /proc on Linux, and from libproc on macOS.
 
 /// Id and file name of every running process. Unlike opening a process, this
 /// also works for programs that run as administrator.
@@ -64,7 +64,27 @@ fn name<S: AsRef<str>>(exe: Option<&str>, args: &[S]) -> Option<String> {
     Some(script.map_or(program, file))
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// Id and file name of every running process.
+#[cfg(target_os = "macos")]
+pub fn processes() -> Vec<(u32, String)> {
+    // SAFETY: the sizes are those of the buffers, and what is read back is only as
+    // much as was written.
+    unsafe {
+        let mut pids = vec![0i32; libc::proc_listallpids(std::ptr::null_mut(), 0).max(0) as usize + 64];
+        let n = libc::proc_listallpids(pids.as_mut_ptr().cast(), std::mem::size_of_val(&pids[..]) as i32);
+        pids.truncate(n.max(0) as usize);
+        pids.into_iter()
+            .filter_map(|pid| {
+                let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+                let len = libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32);
+                let path = std::str::from_utf8(&path[..len.max(0) as usize]).ok().filter(|p| !p.is_empty())?;
+                Some((pid as u32, path.rsplit('/').next()?.to_string()))
+            })
+            .collect()
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn processes() -> Vec<(u32, String)> {
     Vec::new()
 }

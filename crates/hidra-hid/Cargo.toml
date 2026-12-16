@@ -17,4 +17,5 @@ hidapi = { workspace = true, features = ["linux-static-hidraw"] }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-hidapi = { workspace = true }
+# Shared, so that the system keeps the normal keys and buttons.
+hidapi = { workspace = true, features = ["macos-shared-device"] }
