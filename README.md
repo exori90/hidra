@@ -9,14 +9,16 @@ No kernel driver, no service, no CPU or sensor monitoring: one tray app
 started from the user's Run key.
 
 Status: mouse binds, per-program profiles, lighting and DPI work on the
-Scimitar RGB Elite. Battery is built but untested, for lack of a wireless
-device. See the [plan](docs/plan.md).
+Corsair Scimitar RGB Elite. The SteelSeries Arctis Pro Wireless shows its battery
+and takes sidetone and switch-off time. Batteries of Corsair devices are built but
+untested, for lack of a wireless one. See the [plan](docs/plan.md).
 
 ## Install
 
 Run `hidra-setup-<version>.exe`. It installs to Program Files, adds a
 Start menu entry and, if you leave the box ticked, starts the app with Windows.
-Run a newer one to update. Uninstall from Windows' Settings; your settings file
+It looks for new versions on GitHub a few times a day and offers them in the
+tray menu; *General* in the settings turns that off. Uninstall from Windows' Settings; your settings file
 stays.
 
 To build the installer:
@@ -27,6 +29,7 @@ To build the installer:
 
 It needs the Windows SDK, Inno Setup 6, and SimplySign Desktop connected, because
 both programs and the installer are signed. The result is in `target\dist`.
+`.\tools\Release.ps1 -Notes "..."` then publishes it as a GitHub release.
 
 The signature isn't decoration. Windows drops the keys an app sends to programs
 that run as administrator, such as some games, unless the app has `uiAccess`, and
@@ -43,6 +46,7 @@ make them; *Undo changes* goes back to how things were when the window opened.
   a game or program its own buttons, starting as a copy of *All programs*.
 - **Lighting:** effects, brightness, one colour or one per light.
 - **DPI:** the steps of the DPI button, and the sniper speed.
+- **Headset:** sidetone and automatic switch-off; shown once a headset was seen.
 
 Buttons with their own action stop sending their normal input and the app
 performs the action instead. The mouse is put back in hardware mode when the app

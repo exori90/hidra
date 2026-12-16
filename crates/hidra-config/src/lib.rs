@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 pub struct Config {
     /// Notify once per discharge when a device drops to this level or below.
     pub low_battery_percent: u8,
+    /// Look for new versions on GitHub and download them.
+    pub check_updates: bool,
     /// Seconds between battery reads.
     pub poll_seconds: u64,
     /// Seconds between reads while any device is at or below the threshold.
@@ -131,7 +133,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 

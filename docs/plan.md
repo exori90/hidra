@@ -192,3 +192,15 @@ iCUE did that we noticed missing.
     for now; flagged in the table.
 11. **Product name.** "Corsair" is a trademark; for a personal tool it doesn't
     matter, but if this is ever published the app should get its own name.
+
+## More brands (from 2026-12-16)
+
+The app is called Hidra from version 0.3 and has one module per brand. Same AppId
+as before, so its installer updates version 0.2 and takes over the settings.
+
+- **Done:** brand split; Arctis Pro Wireless battery, read from the real headset
+  with SteelSeries GG running; sidetone and switch-off time (not tried yet);
+  updates from GitHub releases.
+- **To check on the PC:** the update from 0.2, the mouse after the split, sidetone,
+  switch-off time, an update through the app, and the start after a reboot.
+- **Next:** more Bragi mice, then headsets and keyboards.

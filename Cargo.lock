@@ -1499,6 +1499,7 @@ dependencies = [
  "egui_kittest",
  "hidra-config",
  "hidra-core",
+ "hidra-update",
  "rfd",
  "windows-sys 0.61.2",
  "winresource",

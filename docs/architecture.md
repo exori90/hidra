@@ -33,6 +33,7 @@ crates/
   hidra-hid/         transport over hidapi, and the `Brand` trait.
   hidra-corsair/     the Corsair module: drivers, discovery, software-mode guard,
                      iCUE detection.
+  hidra-steelseries/ the SteelSeries module ([protocol](protocol/steelseries.md)).
   corsair-proto/     pure: packet build/parse per Corsair family. Unit tests use
                      captured bytes.
   corsair-devices/   the Corsair device table, generated from data/devices.csv at
@@ -180,6 +181,17 @@ others.
 - **Installer:** `installer/hidra.iss` (Inno Setup), built and signed by
   `tools/Publish.ps1`. It asks the running app to quit and waits, so the mouse is
   never left in software mode.
+
+- **Updates:** the tray starts `hidra-settings --check-update` two minutes after
+  it starts and every 6 hours. That program has normal rights, asks GitHub for the
+  latest release and downloads a newer installer to
+  `%LOCALAPPDATA%\Hidra\updates`. The tray sees the file and offers it.
+  `--install-update` checks it again and starts it. A download counts only if
+  Windows trusts the signature, we are the signer, and the signed file is this
+  app's installer in a newer version (`hidra-update/src/signature.rs`).
+- **Headset settings** can't be read back, so the tray keeps what it sent in
+  `%LOCALAPPDATA%\Hidra\headset.toml`, sends only changes, and the settings
+  window reads there which headset there is.
 
 - Lighting and DPI steps (M3): live values sent through the same
   `SoftwareModeGuard`, which puts the old DPI back and closes the lighting

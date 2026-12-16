@@ -82,7 +82,27 @@ fn main() {
         win::post_wake(ui_thread);
     });
 
+    let updates_dir = config::updates::dir();
+    let _ = std::fs::create_dir_all(&updates_dir);
+    win::watch_dir(updates_dir.clone(), move || {
+        UPDATE_LOOK.store(true, Ordering::SeqCst);
+        win::post_wake(ui_thread);
+    });
+    UPDATES_WANTED.store(cfg.check_updates, Ordering::SeqCst);
+    std::thread::spawn(|| {
+        // Not in the rush of a login.
+        std::thread::sleep(std::time::Duration::from_secs(120));
+        loop {
+            if UPDATES_WANTED.load(Ordering::SeqCst) {
+                run_settings(Some("--check-update"));
+            }
+            std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
+        }
+    });
+
     let menu = Menu::new();
+    let update = MenuItem::new("Install update", true, None);
+    let mut update_shown = None;
     let refresh = MenuItem::new("Look for devices again", true, None);
     let autostart = CheckMenuItem::new("Start with Windows", true, config::autostart::enabled(), None);
     let settings = MenuItem::new("Settings", true, None);
@@ -140,7 +160,7 @@ fn main() {
             status.set_text(lines.first().cloned().unwrap_or_default());
             for (i, l) in lines.iter().enumerate().skip(1) {
                 let it = MenuItem::new(l, false, None);
-                let _ = menu.insert(&it, i);
+                let _ = menu.insert(&it, i + usize::from(update_shown.is_some()));
                 device_items.push(it);
             }
             for msg in notifier.check(&snap, cfg.low_battery_percent) {
@@ -155,10 +175,27 @@ fn main() {
                 Ok(new) if new != cfg => {
                     tracing::info!("settings changed");
                     cfg = new;
+                    UPDATES_WANTED.store(cfg.check_updates, Ordering::SeqCst);
                     let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
                 }
                 Ok(_) => {}
                 Err(e) => tracing::warn!("settings file not applied: {e}"),
+            }
+        }
+        // A download came in, or was there already when we started.
+        if UPDATE_LOOK.swap(false, Ordering::SeqCst) {
+            let ready = config::updates::pending(&updates_dir).map(|(v, _)| v);
+            if ready != update_shown {
+                if update_shown.is_some() {
+                    let _ = menu.remove(&update);
+                }
+                if let Some(v) = ready.map(config::updates::version_text) {
+                    tracing::info!("version {v} is ready to install");
+                    update.set_text(format!("Install update {v}"));
+                    let _ = menu.prepend(&update);
+                    win::toast(&format!("Hidra {v} is ready"), "Right-click the icon next to the clock and choose Install update.");
+                }
+                update_shown = ready;
             }
         }
         // Menu clicks.
@@ -179,6 +216,8 @@ fn main() {
                     tracing::warn!("autostart: {err}");
                 }
                 autostart.set_checked(config::autostart::enabled());
+            } else if e.id == update.id() {
+                run_settings(Some("--install-update"));
             } else if e.id == settings.id() {
                 open_settings();
             } else if e.id == open_cfg.id() {
@@ -199,6 +238,12 @@ fn main() {
 #[cfg(windows)]
 static CONFIG_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// True at the start, to find an update downloaded earlier.
+#[cfg(windows)]
+static UPDATE_LOOK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+#[cfg(windows)]
+static UPDATES_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 #[cfg(windows)]
 static MENU_EVENTS: std::sync::Mutex<Vec<tray_icon::menu::MenuEvent>> = std::sync::Mutex::new(Vec::new());
 
@@ -206,9 +251,15 @@ static MENU_EVENTS: std::sync::Mutex<Vec<tray_icon::menu::MenuEvent>> = std::syn
 /// open it comes to the front.
 #[cfg(windows)]
 fn open_settings() {
+    run_settings(None);
+}
+
+/// The settings program also does the jobs that don't need our rights.
+#[cfg(windows)]
+fn run_settings(arg: Option<&str>) {
     let exe = std::env::current_exe().map(|p| p.with_file_name("hidra-settings.exe"));
-    if let Err(err) = exe.and_then(|p| win::start_program(&p, None)) {
-        tracing::warn!("cannot open the settings window: {err}");
+    if let Err(err) = exe.and_then(|p| win::start_program(&p, arg.map(std::path::Path::new))) {
+        tracing::warn!("cannot start the settings program: {err}");
     }
 }
 

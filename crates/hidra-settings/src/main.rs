@@ -9,6 +9,18 @@ use hidra_settings::{platform, theme, SettingsApp, TITLE};
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    // The tray app starts us like this, because checking a download is not a job
+    // for a program with special rights.
+    if std::env::args().any(|a| a == "--check-update") {
+        std::process::exit(i32::from(hidra_update::check().is_err()));
+    }
+    let mut error = None;
+    if std::env::args().any(|a| a == "--install-update") {
+        match hidra_update::install() {
+            Ok(()) => return Ok(()),
+            Err(e) => error = Some(e),
+        }
+    }
     if platform::focus_existing(TITLE) {
         return Ok(());
     }
@@ -24,7 +36,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::apply(&cc.egui_ctx);
-            Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check()))
+            Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check().with_error(error)))
         }),
     )
 }

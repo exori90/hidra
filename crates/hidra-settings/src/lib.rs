@@ -55,6 +55,7 @@ pub struct SettingsApp {
     /// `None` when nobody asked Windows (tests).
     tray_running: Option<bool>,
     had_focus: bool,
+    update: general::Update,
     /// The headset the tray app has seen, if any.
     headset: Option<HeadsetState>,
 }
@@ -79,6 +80,7 @@ impl SettingsApp {
             buttons: buttons::State::default(),
             tray_running: None,
             had_focus: false,
+            update: general::Update::default(),
             headset: None,
         }
     }
@@ -87,6 +89,12 @@ impl SettingsApp {
     pub fn with_tray_check(mut self) -> Self {
         self.tray_running = Some(platform::tray_running());
         self.headset = headset_state::load(&headset_state::path());
+        self
+    }
+
+    /// Tell the user about something that went wrong before the window opened.
+    pub fn with_error(mut self, error: Option<String>) -> Self {
+        self.save_error = error;
         self
     }
 

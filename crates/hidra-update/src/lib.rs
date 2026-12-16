@@ -14,8 +14,8 @@ use hidra_config::updates::{self, file_name, parse_version, Version};
 #[cfg(windows)]
 mod signature;
 
-/// The public repository that holds only the installers.
-const REPO: &str = "exori90/hidra-releases";
+/// Where the releases are.
+const REPO: &str = "exori90/hidra";
 const MAX_SIZE: u64 = 100 << 20;
 
 #[derive(serde::Deserialize)]
