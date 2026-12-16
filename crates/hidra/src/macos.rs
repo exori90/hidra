@@ -12,7 +12,7 @@ use block2::RcBlock;
 use hidra_config::macos;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSWorkspace, NSWorkspaceDidActivateApplicationNotification};
-use objc2_foundation::{NSBundle, NSDate, NSDefaultRunLoopMode, NSNotification, NSPoint, NSString};
+use objc2_foundation::{NSActivityOptions, NSBundle, NSDate, NSDefaultRunLoopMode, NSNotification, NSPoint, NSProcessInfo, NSString};
 use objc2_user_notifications::{UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest, UNUserNotificationCenter};
 
 pub use crate::unix::*;
@@ -93,6 +93,12 @@ pub fn main_loop() -> (Waker, MainLoop) {
     let app = NSApplication::sharedApplication(main);
     // An icon in the menu bar, none in the Dock.
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    // macOS slows down programs without a window, and macros and lights with them. The
+    // computer may still go to sleep.
+    let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep | NSActivityOptions::LatencyCritical;
+    let activity = NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &NSString::from_str("Plays macros and lighting effects"));
+    // For as long as we run.
+    std::mem::forget(activity);
     (Waker(()), MainLoop { main, ending })
 }
 

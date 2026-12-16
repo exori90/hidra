@@ -148,9 +148,15 @@ mod tests {
             if repeat == Repeat::Toggle {
                 p.button(&m, false); // means nothing
             }
-            pause(500);
+            // A busy computer may take its time.
+            for _ in 0..100 {
+                if log.lock().unwrap().len() > 6 {
+                    break;
+                }
+                pause(50);
+            }
             p.button(&m, repeat == Repeat::Toggle);
-            pause(100);
+            pause(400);
             let n = log.lock().unwrap().len();
             assert!(n > 4, "{repeat:?} played {n} events");
             pause(100);
