@@ -66,7 +66,10 @@ pub fn enumerate(api: &HidApi, vid: u16) -> Vec<PhysicalDevice> {
                 serial,
                 product: d.product_string().unwrap_or_default().to_string(),
                 release: d.release_number(),
+                #[cfg(not(target_os = "linux"))]
                 bus: d.bus_type(),
+                #[cfg(target_os = "linux")]
+                bus: linux::bus(d),
                 collections: vec![info],
             }),
         }

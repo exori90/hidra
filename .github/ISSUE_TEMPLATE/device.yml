@@ -17,7 +17,7 @@ body:
     id: ids
     attributes:
       label: Its USB numbers, if you can find them
-      description: "In Windows' Device Manager: the device, Properties, Details, Hardware Ids. It looks like VID_046D&PID_C098."
+      description: "In Windows' Device Manager: the device, Properties, Details, Hardware Ids. It looks like VID_046D&PID_C098. On Linux: what lsusb says."
       placeholder: VID_046D&PID_C098
   - type: dropdown
     id: connection
@@ -67,6 +67,14 @@ body:
     validations:
       required: true
   - type: input
+    id: system
+    attributes:
+      label: Windows or Linux?
+      description: On Linux also which one, and the desktop.
+      placeholder: Windows 11, or Fedora 43 with KDE
+    validations:
+      required: true
+  - type: input
     id: others
     attributes:
       label: Were other programs for this device running?
@@ -75,5 +83,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: "If something doesn't work: the last lines of %LOCALAPPDATA%\\Hidra\\hidra.log. Please read them first, and remove what you don't want to share."
+      description: "If something doesn't work: the last lines of %LOCALAPPDATA%\\Hidra\\hidra.log, or on Linux ~/.local/state/hidra/hidra.log. Please read them first, and remove what you don't want to share."
       render: text

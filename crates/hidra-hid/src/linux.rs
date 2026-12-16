@@ -2,7 +2,7 @@
 
 use std::ffi::CStr;
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The vendors whose devices we open. `packaging/linux/70-hidra.rules` lets the
 /// user at the screen do that; a test keeps the two the same.
@@ -11,10 +11,26 @@ pub const VENDORS: &[u16] = &[0x03F0, 0x046D, 0x03EB, 0x093A, 0x0951, 0x0B05, 0x
 /// The kernel shows what is behind a Logitech receiver as devices of their own,
 /// next to the receiver. We ask the receiver itself, so those would come twice.
 pub(crate) fn behind_receiver(path: &CStr) -> bool {
+    device(path).is_some_and(|d| inside_hid(&d))
+}
+
+/// The HID device of a hidraw node, in /sys.
+fn device(path: &CStr) -> Option<PathBuf> {
     let node = Path::new(std::ffi::OsStr::from_bytes(path.to_bytes()));
-    let Some(name) = node.file_name() else { return false };
-    let device = Path::new("/sys/class/hidraw").join(name).join("device");
-    device.canonicalize().is_ok_and(|d| inside_hid(&d))
+    Path::new("/sys/class/hidraw").join(node.file_name()?).join("device").canonicalize().ok()
+}
+
+/// hidapi calls the bus unknown if it finds no USB port, as for the USB devices that
+/// tools/simulate_mouse.py makes. The kernel puts it in the device's name.
+pub(crate) fn bus(d: &hidapi::DeviceInfo) -> hidapi::BusType {
+    match d.bus_type() {
+        hidapi::BusType::Unknown if device(d.path()).is_some_and(|p| on_usb(&p)) => hidapi::BusType::Usb,
+        b => b,
+    }
+}
+
+fn on_usb(device: &Path) -> bool {
+    device.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("0003:"))
 }
 
 /// Whether the parent of a HID device is one too, by its name in /sys, such as
@@ -47,6 +63,7 @@ mod tests {
     fn devices_of_a_receiver() {
         const USB: &str = "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-4/1-4:1.2/0003:046D:C52B.0003";
         assert!(!inside_hid(Path::new(USB)));
+        assert!(on_usb(Path::new(USB)) && !on_usb(Path::new("/sys/devices/virtual/misc/uhid/0005:046D:B023.0001")));
         assert!(inside_hid(&Path::new(USB).join("0003:046D:4079.0004")));
     }
 
