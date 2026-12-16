@@ -88,8 +88,8 @@ fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
     let st = &mut app.buttons;
     ui.horizontal_wrapped(|ui| {
         ui.label(format!("{title} for:"));
-        for i in 0..app.cfg.profiles.len() {
-            if ui.add(egui::Button::new(profile_title(&app.cfg.profiles[i])).selected(st.profile == i)).clicked() {
+        for (i, p) in app.cfg.profiles.iter().enumerate() {
+            if ui.add(egui::Button::new(profile_title(p)).selected(st.profile == i)).clicked() {
                 st.select_profile(i);
             }
         }

@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -q -t hidra-build packaging/linux
+      - run: docker build -t hidra-build packaging/linux
       - name: Check and test
         run: |
           docker run --rm -v "$PWD:/src" -v hidra-target:/target hidra-build sh -c '
