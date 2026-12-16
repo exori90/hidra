@@ -121,3 +121,9 @@ while iCUE is running.
 ```powershell
 python -I tools/gen_device_table.py --fetch $env:TEMP\corsair-refs
 ```
+
+## Licence
+
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as you like. What you contribute is under
+both, unless you say otherwise. The libraries and fonts in the programs have
+[their own licences](LICENSES-THIRD-PARTY.txt), collected by `tools/gen_licenses.py`.

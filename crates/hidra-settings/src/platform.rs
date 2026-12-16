@@ -97,6 +97,12 @@ mod imp {
         window::open(what, "")
     }
 
+    /// Open a file that was installed with this program.
+    pub fn open_next_to_us(name: &str) -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        open(&exe.with_file_name(name).to_string_lossy())
+    }
+
     pub fn autostart() -> bool {
         hidra_config::autostart::enabled()
     }
@@ -124,6 +130,9 @@ mod imp {
         false
     }
     pub fn set_autostart(_: bool) -> Result<(), String> {
+        Err("not supported on this system".into())
+    }
+    pub fn open_next_to_us(_: &str) -> Result<(), String> {
         Err("not supported on this system".into())
     }
     pub fn open(_: &str) -> Result<(), String> {

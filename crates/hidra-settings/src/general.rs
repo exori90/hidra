@@ -39,6 +39,13 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
         let l = ui.label("Warn me at");
         ui.add(egui::Slider::new(&mut app.cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
     });
+    ui.add_space(14.0);
+
+    ui.label(RichText::new("Licences").family(theme::bold()));
+    ui.label(RichText::new("Hidra is free software, under the MIT or Apache 2.0 licence as you like.").small().weak());
+    if ui.link("Licences of the libraries in it").clicked() && real {
+        app.save_error = platform::open_next_to_us("LICENSES-THIRD-PARTY.txt").err();
+    }
 }
 
 pub fn look_for_updates(app: &mut SettingsApp, ui: &mut egui::Ui) {

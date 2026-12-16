@@ -48,6 +48,9 @@ Name: startup; Description: "Start with Windows"; Check: FirstInstall
 [Files]
 Source: "{#Bin}\hidra.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Bin}\hidra-settings.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE-MIT"; DestDir: "{app}"; DestName: "LICENSE-MIT.txt"; Flags: ignoreversion
+Source: "..\LICENSE-APACHE"; DestDir: "{app}"; DestName: "LICENSE-APACHE.txt"; Flags: ignoreversion
+Source: "..\LICENSES-THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Tray}"

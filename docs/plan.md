@@ -233,5 +233,6 @@ as before, so its installer updates version 0.2 and takes over the settings.
   ([notes](protocol/razer.md)). Left out: macro keys on keyboards, which would cost
   the Fn keys; the oldest models; most headsets, which speak other protocols.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
-  the computer with a restart after a crash, and a README with pictures. Still missing for a
-  release: the licence texts, also those of the libraries in the programs.
+  the computer with a restart after a crash, and a README with pictures.
+- **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
+  libraries, are in the repo and the installer.
