@@ -11,10 +11,12 @@ mod macros;
 pub mod platform;
 mod record;
 pub mod theme;
+mod welcome;
 
 use std::path::PathBuf;
 
-use hidra_config::mice;
+use hidra_config::{crash, mice};
+use hidra_config::status::{self, Status};
 use hidra_config::headset::{self as headset_state, HeadsetState};
 use hidra_config::{Config, ProfileConfig};
 use hidra_core::ModelInfo;
@@ -66,6 +68,13 @@ pub struct SettingsApp {
     update: general::Update,
     /// The headset the tray app has seen, if any.
     headset: Option<HeadsetState>,
+    status: Status,
+    /// Show the welcome page instead of the others.
+    welcome: bool,
+    /// When we last looked for devices, in egui time.
+    looked_at: f64,
+    /// The report of a crash the user hasn't seen.
+    crash: Option<PathBuf>,
 }
 
 impl SettingsApp {
@@ -92,19 +101,48 @@ impl SettingsApp {
             had_focus: false,
             update: general::Update::default(),
             headset: None,
+            status: Status::default(),
+            welcome: false,
+            looked_at: 0.0,
+            crash: None,
         }
+    }
+
+    /// Start with the welcome page if this user hasn't seen it.
+    pub fn with_welcome(mut self) -> Self {
+        self.welcome = !self.cfg.welcomed && self.load_error.is_none();
+        self
+    }
+
+    fn finish_welcome(&mut self) {
+        self.welcome = false;
+        self.cfg.welcomed = true;
+        self.opened.welcomed = true; // not something to undo
     }
 
     /// Also look whether the tray app is running.
     pub fn with_tray_check(mut self) -> Self {
         self.tray_running = Some(platform::tray_running());
         self.look_for_devices();
+        self.crash = crash::unseen(&crash::dir());
+        self
+    }
+
+    /// What the tray app sees.
+    pub fn with_status(mut self, status: Status) -> Self {
+        self.status = status;
+        self
+    }
+
+    pub fn with_crash(mut self, report: PathBuf) -> Self {
+        self.crash = Some(report);
         self
     }
 
     fn look_for_devices(&mut self) {
         self.headset = headset_state::load(&headset_state::path());
         self.set_mice(mice::load(&mice::path()));
+        self.status = status::load(&status::path());
     }
 
     fn set_mice(&mut self, mice: Vec<&'static ModelInfo>) {
@@ -193,6 +231,12 @@ impl SettingsApp {
             self.on_focus();
         }
         self.had_focus = focused;
+        let time = ui.input(|i| i.time);
+        if self.welcome && self.tray_running.is_some() && time - self.looked_at > 1.0 {
+            self.looked_at = time;
+            self.tray_running = Some(platform::tray_running());
+            self.look_for_devices();
+        }
 
         if !self.shown(self.page) {
             self.page = PAGES.iter().map(|p| p.0).find(|p| self.shown(*p)).unwrap_or(Page::General);
@@ -202,9 +246,14 @@ impl SettingsApp {
         let before = self.cfg.clone();
         buttons::record_key(self, ui);
         macros::record_keys(self, ui);
-        egui::Panel::left("nav").exact_size(176.0).resizable(false).show(ui, |ui| self.nav(ui));
+        if !self.welcome {
+            egui::Panel::left("nav").exact_size(176.0).resizable(false).show(ui, |ui| self.nav(ui));
+        }
         egui::CentralPanel::default().frame(egui::Frame::central_panel(ui.style()).inner_margin(20)).show(ui, |ui| {
             self.banners(ui);
+            if self.welcome {
+                return welcome::show(self, ui);
+            }
             match (self.page, self.mice.get(self.mouse).copied()) {
                 (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
                 (Page::Macros, Some(_)) => macros::show(self, ui),
@@ -313,7 +362,42 @@ impl SettingsApp {
                     }
                 });
             });
+        } else {
+            for p in &self.status.paused {
+                banner(ui, |ui| {
+                    ui.label(format!("{} devices are left alone while {} is running. Quit it to use them here.", p.brand, p.program));
+                });
+            }
         }
+        if let Some(report) = self.crash.clone() {
+            banner(ui, |ui| self.crash_banner(ui, &report));
+        }
+    }
+
+    fn crash_banner(&mut self, ui: &mut egui::Ui, report: &std::path::Path) {
+        // Tests don't open anything.
+        let real = self.tray_running.is_some();
+        ui.strong("Hidra crashed.");
+        ui.label("What happened is in a report on this computer. It is not sent anywhere. To get it fixed, open an issue on GitHub and add the report.");
+        ui.horizontal(|ui| {
+            let mut open = |what: &str| {
+                if real {
+                    self.save_error = platform::open(what).err();
+                }
+            };
+            if ui.button("Show the report").clicked() {
+                open(&report.to_string_lossy());
+            }
+            if ui.button("Report it on GitHub").clicked() {
+                open("https://github.com/exori90/hidra/issues/new");
+            }
+            if ui.button("Close").clicked() {
+                if let Some(dir) = report.parent() {
+                    crash::mark_seen(dir);
+                }
+                self.crash = None;
+            }
+        });
     }
 }
 
@@ -364,6 +448,9 @@ impl eframe::App for SettingsApp {
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if self.welcome {
+            self.finish_welcome();
+        }
         self.save();
     }
 }

@@ -25,4 +25,7 @@ $bin = "$target\release"
 $shell = (Get-Process -Id $PID).Path
 & $iscc /Qp "/DVersion=$version" "/DBin=$bin" "/Ssign=`$q$shell`$q -NoProfile -File `$q$PSScriptRoot\Sign.ps1`$q `$f" "$root\installer\hidra.iss"
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
+# To look up the addresses of a crash report. These aren't shipped.
+$symbols = New-Item -ItemType Directory -Force "$root\target\dist\symbols-$version"
+Copy-Item "$bin\hidra.pdb", "$bin\hidra_settings.pdb" $symbols
 Get-Item "$root\target\dist\hidra-setup-$version.exe" | Select-Object FullName, Length

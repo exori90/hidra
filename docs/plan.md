@@ -232,3 +232,6 @@ as before, so its installer updates version 0.2 and takes over the settings.
   DPI, lighting with a colour per key, and buttons of newer mice
   ([notes](protocol/razer.md)). Left out: macro keys on keyboards, which would cost
   the Fn keys; the oldest models; most headsets, which speak other protocols.
+- **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
+  the computer with a restart after a crash, and a README with pictures. Still missing for a
+  release: the licence texts, also those of the libraries in the programs.

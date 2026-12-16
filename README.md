@@ -1,60 +1,56 @@
 # Hidra
 
-One small user-mode app for gaming peripherals of different brands, instead of
-one big program per brand: mouse button binds with per-app profiles, lighting,
-DPI steps, and batteries in the tray with a low-battery notification. Rust,
-Windows first, portable design. Not connected to any of the brands.
+One small app for the mice, keyboards, headsets and mousepads of several brands,
+instead of one big program per brand. For Windows 10 and 11. Not connected to any of
+the brands.
 
-No kernel driver, no service, no CPU or sensor monitoring: one tray app
-started from the user's Run key.
+![The buttons of a mouse, with their own actions in one game](docs/images/buttons.png)
 
-Status: mouse binds, per-program profiles, lighting and DPI work on the
-Corsair Scimitar RGB Elite. Macros are new and not tried on a real mouse yet. The SteelSeries Arctis Pro Wireless shows its battery
-and takes sidetone and switch-off time. Batteries of Corsair devices, and everything
-for Logitech and Razer, are built but untested, for lack of such devices. All devices: [supported devices](docs/supported-devices.md). See the [plan](docs/plan.md).
+- **Buttons:** keys, shortcuts, media, clicks, texts, programs and macros, with
+  different ones for each game or program.
+- **Lighting:** effects, or a colour for each light or key.
+- **DPI:** your own steps, and a sniper button.
+- **Batteries** next to the clock, with a warning when one is low. Sidetone and
+  switch-off time for headsets.
+
+No kernel driver, no service, no account, and nothing is stored in your devices: when you
+quit, buttons, lights and DPI are as they were.
+
+![A colour for each key of a keyboard](docs/images/keyboard.png)
+
+## What works
+
+Corsair, Logitech, Razer and SteelSeries devices: see the
+[list of supported devices](docs/supported-devices.md). **Only the Corsair
+Scimitar RGB Elite and the battery of the SteelSeries Arctis Pro Wireless have been tried on the real
+thing.** The rest is built from what others found out about these devices, and *should* work.
+If you have one, an [issue](https://github.com/exori90/hidra/issues) that says
+whether it does helps a lot.
+
+A brand's own program and Hidra can't both be in charge. While iCUE or Synapse, for
+example, is running, Hidra leaves the devices of that brand alone.
 
 ## Install
 
-Run `hidra-setup-<version>.exe`. It installs to Program Files, adds a
-Start menu entry and, if you leave the box ticked, starts the app with Windows.
-It looks for new versions on GitHub a few times a day and offers them in the
-tray menu; *General* in the settings turns that off. Uninstall from Windows' Settings; your settings file
-stays.
+Run `hidra-setup-<version>.exe`. It installs to Program Files, and if you leave the box
+ticked, Hidra starts with Windows. A welcome page shows what was found.
 
-To build the installer:
-
-```powershell
-.\tools\Publish.ps1
-```
-
-It needs the Windows SDK, Inno Setup 6, and SimplySign Desktop connected, because
-both programs and the installer are signed. The result is in `target\dist`.
-`.\tools\Release.ps1 -Notes "..."` then publishes it as a GitHub release.
-
-The signature isn't decoration. Windows drops the keys an app sends to programs
-that run as administrator, such as some games, unless the app has `uiAccess`, and
-it gives that only to signed programs in Program Files. The app itself doesn't
-run as administrator. A plain `cargo build` works too, only without reaching those
-programs.
+Hidra looks for new versions on GitHub a few times a day and offers them in its menu;
+*General* in the settings turns that off. That is all it uses the internet for.
+Uninstall it in Windows' Settings; your settings file stays.
 
 ## Use
 
-Click the tray icon, or *Hidra* in the Start menu, to open the settings. Changes are saved and applied as you
-make them; *Undo changes* goes back to how things were when the window opened.
+Click the mouse icon next to the clock, or *Hidra* in the Start menu. Changes are saved
+and applied as you make them; *Undo changes* goes back to how things were when the window
+opened. *Add a program* on the Buttons page gives a game its own buttons, starting as a
+copy of *All programs*.
 
-- **Buttons:** click a button, then choose what it does. *Add a program* gives
-  a game or program its own buttons, starting as a copy of *All programs*.
-- **Lighting:** effects, brightness, one colour or one per light.
-- **DPI:** the steps of the DPI button, and the sniper speed.
-- **Headset:** sidetone and automatic switch-off; shown once a headset was seen.
+Buttons with their own action stop sending their normal input, and the app performs the
+action instead. So it has to keep running. To quit, right-click the icon.
 
-Buttons with their own action stop sending their normal input and the app
-performs the action instead. The mouse is put back in hardware mode when the app
-quits (right-click the icon, *Quit*, or `hidra.exe --quit`).
-
-The settings are in `%APPDATA%\Hidra\config.toml` and can be edited by
-hand. The version from before the window last changed it is `config.toml.bak`.
-Log: `%LOCALAPPDATA%\Hidra\hidra.log`.
+The settings are in `%APPDATA%\Hidra\config.toml` and can be edited by hand. The version
+from before the window last changed it is `config.toml.bak`.
 
 ```toml
 [[profiles]]
@@ -68,7 +64,36 @@ Button names are the ones in the window. For Corsair they come from `data/models
 Logitech devices name their own, and the ones for Razer are in
 `crates/hidra-razer/src/buttons.rs`.
 
-## Probe
+### If something goes wrong
+
+- The log is `%LOCALAPPDATA%\Hidra\hidra.log`.
+- If Hidra crashes, it gives your devices back, restarts and tells you. A report is saved in
+  `%LOCALAPPDATA%\Hidra\crashes`. It is never sent anywhere; add it to an
+  issue if you like. It holds the error, the Windows version and the end of the log, which
+  names your devices.
+
+## Build
+
+A plain `cargo build` works, except for sending keys to programs that run as administrator.
+To build the installer:
+
+```powershell
+.\tools\Publish.ps1
+```
+
+It needs the Windows SDK, Inno Setup 6, and SimplySign Desktop connected, because
+both programs and the installer are signed. The result is in `target\dist`.
+`.\tools\Release.ps1 -Notes "..."` then publishes it as a GitHub release.
+
+The signature isn't decoration. Windows drops the keys an app sends to programs
+that run as administrator, such as some games, unless the app has `uiAccess`, and
+it gives that only to signed programs in Program Files. The app itself doesn't
+run as administrator.
+
+The pictures above are drawn by the window's own test:
+`cargo test -p hidra-settings -- --ignored pictures`.
+
+### Probe for Corsair devices
 
 ```powershell
 cargo run -p corsair-probe -- --raw

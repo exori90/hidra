@@ -24,3 +24,5 @@ hidapi = { version = "2.6", default-features = false }
 [profile.release]
 opt-level = "s"
 lto = true
+# Goes into .pdb files of their own, to read crash reports with.
+debug = "line-tables-only"

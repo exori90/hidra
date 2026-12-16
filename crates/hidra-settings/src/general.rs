@@ -29,7 +29,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
 
     ui.label(RichText::new("Updates").family(theme::bold()));
     ui.label(RichText::new(format!("This is version {}.", env!("CARGO_PKG_VERSION"))).small().weak());
-    ui.checkbox(&mut app.cfg.check_updates, "Look for new versions by itself").on_hover_text("Asks GitHub a few times a day. Nothing is installed until you say so.");
+    look_for_updates(app, ui);
     update(app, ui, real);
     ui.add_space(14.0);
 
@@ -39,6 +39,10 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
         let l = ui.label("Warn me at");
         ui.add(egui::Slider::new(&mut app.cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
     });
+}
+
+pub fn look_for_updates(app: &mut SettingsApp, ui: &mut egui::Ui) {
+    ui.checkbox(&mut app.cfg.check_updates, "Look for new versions by itself").on_hover_text("Asks GitHub a few times a day. Nothing is installed until you say so.");
 }
 
 fn update(app: &mut SettingsApp, ui: &mut egui::Ui, real: bool) {

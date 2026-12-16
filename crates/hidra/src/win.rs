@@ -12,8 +12,8 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE, CR_SUCCESS, HCMNOTIFICATION,
 };
 use windows_sys::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
-use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
+use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, PostThreadMessageW, TranslateMessage, MSG, WM_APP,
 };
@@ -57,15 +57,15 @@ pub fn message_loop(mut on_wake: impl FnMut() -> bool) {
     }
 }
 
-/// False if another instance holds the mutex. The handle is leaked on purpose
-/// so the mutex lives as long as the process.
-pub fn single_instance() -> bool {
-    let name = wide("Local\\hidra-single-instance");
-    // SAFETY: valid NUL-terminated name, default security.
-    unsafe {
-        let h: HANDLE = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        !(h.is_null() || GetLastError() == ERROR_ALREADY_EXISTS)
-    }
+/// False if there is another instance. `wait` for one that is ending.
+pub fn single_instance(wait: bool) -> bool {
+    let tries = if wait { 100 } else { 1 };
+    (0..tries).any(|i| {
+        if i > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        hidra_config::window::claim_name("Local\\hidra-single-instance")
+    })
 }
 
 // --- rights ----------------------------------------------------------------

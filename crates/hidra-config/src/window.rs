@@ -18,10 +18,15 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-/// Become the one settings program. False if there is one already. The handle
-/// is leaked on purpose, so the mutex lives as long as the process.
+/// Become the one settings program. False if there is one already.
 pub fn claim() -> bool {
-    let name = wide(MUTEX);
+    claim_name(MUTEX)
+}
+
+/// Be the only process with this mutex. The handle is leaked on purpose, so the
+/// mutex lives as long as the process.
+pub fn claim_name(name: &str) -> bool {
+    let name = wide(name);
     // SAFETY: valid NUL-terminated name, default security; the handle is
     // closed only when it isn't kept.
     unsafe {
@@ -30,8 +35,21 @@ pub fn claim() -> bool {
         if taken && !h.is_null() {
             CloseHandle(h);
         }
-        !taken
+        !taken && !h.is_null()
     }
+}
+
+/// Open a program, file or web page the way a double click does. Windows starts
+/// programs with uiAccess, like the tray app, only in this way.
+pub fn open(what: &str, args: &str) -> Result<(), String> {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let (file, args) = (wide(what), wide(args));
+    let null = std::ptr::null();
+    // SAFETY: valid NUL-terminated strings.
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), null, file.as_ptr(), args.as_ptr(), null, SW_SHOWNORMAL) } as usize;
+    // Above 32 means success, by the function's own documentation.
+    if r > 32 { Ok(()) } else { Err(format!("cannot open {what} ({r})")) }
 }
 
 fn running() -> bool {

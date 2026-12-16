@@ -24,6 +24,8 @@ fn main() -> eframe::Result {
     if !platform::only_window() {
         return Ok(());
     }
+    #[cfg(windows)]
+    hidra_config::crash::install("hidra-settings.exe", env!("CARGO_PKG_VERSION"), || {});
     hidra_config::migrate();
     const ICON: u32 = 64;
     let icon = egui::IconData { rgba: hidra_core::icon::app_icon(ICON), width: ICON, height: ICON };
@@ -36,7 +38,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::apply(&cc.egui_ctx);
-            Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check().with_error(error)))
+            Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check().with_welcome().with_error(error)))
         }),
     )
 }

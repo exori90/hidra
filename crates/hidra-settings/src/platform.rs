@@ -88,17 +88,13 @@ mod imp {
         std::env::current_exe().map(|p| p.with_file_name("hidra.exe")).map_err(|e| e.to_string())
     }
 
-    /// Through the shell: Windows refuses to start an exe with uiAccess in the
-    /// plain way.
     pub fn start_tray() -> Result<(), String> {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let (exe, args) = (wide(&tray_exe()?.to_string_lossy()), wide("--background"));
-        let null = std::ptr::null();
-        // SAFETY: valid NUL-terminated strings.
-        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), null, exe.as_ptr(), args.as_ptr(), null, SW_SHOWNORMAL) } as usize;
-        // Above 32 means success, by the function's own documentation.
-        if r > 32 { Ok(()) } else { Err(format!("cannot start hidra.exe ({r})")) }
+        window::open(&tray_exe()?.to_string_lossy(), "--background")
+    }
+
+    /// Open a file or web page in the program for it.
+    pub fn open(what: &str) -> Result<(), String> {
+        window::open(what, "")
     }
 
     pub fn autostart() -> bool {
@@ -128,6 +124,9 @@ mod imp {
         false
     }
     pub fn set_autostart(_: bool) -> Result<(), String> {
+        Err("not supported on this system".into())
+    }
+    pub fn open(_: &str) -> Result<(), String> {
         Err("not supported on this system".into())
     }
     pub fn start_tray() -> Result<(), String> {

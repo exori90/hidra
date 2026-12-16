@@ -48,6 +48,14 @@ data/devices.csv, razer.csv, razer-keys.tsv     generated; data/models/*.toml ha
 captures/            pcapng files + notes that back "observed" facts
 ```
 
+### Crashes
+
+Both programs write a report to `%LOCALAPPDATA%\Hidra\crashes` (`hidra-config/src/crash.rs`)
+for panics and for crashes outside of Rust. The tray app then gives the devices back and starts
+again, once; if that one crashes within ten minutes it stays off. Nothing is sent. The report has
+addresses like `hidra.exe+0x1234`; `tools/Publish.ps1` keeps the `.pdb` files of each version in
+`target\dist\symbols-<version>` to look them up in.
+
 ### Adding a brand
 
 A brand implements `hidra_hid::Brand`: its name, which programs it can't share

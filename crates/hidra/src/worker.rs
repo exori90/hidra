@@ -15,6 +15,7 @@ use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, Mouse
 use hidra_hid::{Brand, Found, HidApi, Notify};
 
 use hidra_config::headset::{self, HeadsetState};
+use hidra_config::status::{self, Paused, Status};
 use hidra_config::{HeadsetConfig, Config, DpiConfig, Effect, LightingConfig};
 
 use crate::brands;
@@ -505,7 +506,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
         for h in &mut held {
             let blocked = h.brand.blocked_by();
             if let Some(program) = blocked.first() {
-                snap.paused.push(format!("{}: paused, {program} is running", h.brand.name()));
+                snap.paused.push(Paused { brand: h.brand.name().into(), program: program.clone() });
                 h.let_go();
                 if blocked != h.blocked {
                     tracing::info!("{}: {} running; not touching the devices", h.brand.name(), blocked.join(", "));
@@ -546,6 +547,11 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             if let Err(e) = hidra_config::mice::save(&hidra_config::mice::path(), &mice) {
                 tracing::warn!("{e}");
             }
+        }
+
+        let status = Status { devices: snap.devices.iter().map(|d| d.name.clone()).collect(), paused: snap.paused.clone() };
+        if let Err(e) = status::save(&status::path(), &status) {
+            tracing::warn!("{e}");
         }
 
         let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));

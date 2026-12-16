@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use hidra_config::status::Paused;
 use hidra_core::{Battery, ChargeState};
 
 #[derive(Debug, Clone)]
@@ -16,8 +17,8 @@ pub struct DeviceState {
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub devices: Vec<DeviceState>,
-    /// One line per brand we leave alone because of its own software.
-    pub paused: Vec<String>,
+    /// Brands we leave alone because of their own software.
+    pub paused: Vec<Paused>,
 }
 
 impl DeviceState {
@@ -58,7 +59,8 @@ impl Snapshot {
         if self.paused.is_empty() && self.devices.is_empty() {
             return vec!["No devices found".into()];
         }
-        self.paused.iter().cloned().chain(self.devices.iter().map(DeviceState::line)).collect()
+        let paused = self.paused.iter().map(|p| format!("{}: paused, {} is running", p.brand, p.program));
+        paused.chain(self.devices.iter().map(DeviceState::line)).collect()
     }
 
     pub fn tooltip(&self) -> String {
@@ -140,7 +142,7 @@ mod tests {
     fn tooltip_lines() {
         assert_eq!(snap(73, ChargeState::Discharging).tooltip(), "Mouse: 73%");
         let mut s = snap(73, ChargeState::Discharging);
-        s.paused = vec!["Corsair: paused, iCUE.exe is running".into()];
+        s.paused = vec![Paused { brand: "Corsair".into(), program: "iCUE.exe".into() }];
         assert_eq!(s.tooltip(), "Corsair: paused, iCUE.exe is running\nMouse: 73%");
         assert_eq!(Snapshot::default().tooltip(), "No devices found");
     }

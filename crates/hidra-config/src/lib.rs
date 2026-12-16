@@ -3,8 +3,10 @@
 
 #[cfg(windows)]
 pub mod autostart;
+pub mod crash;
 pub mod headset;
 pub mod mice;
+pub mod status;
 pub mod updates;
 #[cfg(windows)]
 pub mod window;
@@ -22,6 +24,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// The welcome page was seen. Files from before there was one don't say.
+    #[serde(default = "yes")]
+    pub welcomed: bool,
     /// Notify once per discharge when a device drops to this level or below.
     pub low_battery_percent: u8,
     /// Look for new versions on GitHub and download them.
@@ -42,6 +47,10 @@ pub struct Config {
     pub stand_lighting: LightingConfig,
     pub headset_lighting: LightingConfig,
     pub headset: HeadsetConfig,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Headset settings; a missing one is left as it is in the headset.
@@ -170,7 +179,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { welcomed: false, low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 

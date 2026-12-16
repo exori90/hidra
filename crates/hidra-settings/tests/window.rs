@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use hidra_config::headset::HeadsetState;
+use hidra_config::status::{Paused, Status};
 use hidra_config::{load_from, Effect, HeadsetConfig};
 use hidra_core::HeadsetInfo;
 use hidra_settings::{theme, SettingsApp};
@@ -28,6 +29,16 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
 }
 
 fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) -> Window {
+    let mice = mice.iter().map(|n| corsair_devices::MODELS.iter().find(|m| m.name == *n).unwrap()).collect();
+    let headset = HeadsetState {
+        name: "Arctis Pro Wireless".into(),
+        info: HeadsetInfo { sidetone_max: 9, auto_off: (0..=90).step_by(10).collect() },
+        set: HeadsetConfig::default(),
+    };
+    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_headset(headset))
+}
+
+fn run(builder: HarnessBuilder<SettingsApp>, app: SettingsApp) -> Window {
     let mut themed = false;
     let mut w = builder.with_size([980.0, 720.0]).build_ui_state(
         move |ui, app: &mut SettingsApp| {
@@ -38,11 +49,7 @@ fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) 
             }
             app.show(ui)
         },
-        SettingsApp::open(path.into()).with_mice(mice.iter().map(|n| corsair_devices::MODELS.iter().find(|m| m.name == *n).unwrap()).collect()).with_headset(HeadsetState {
-            name: "Arctis Pro Wireless".into(),
-            info: HeadsetInfo { sidetone_max: 9, auto_off: (0..=90).step_by(10).collect() },
-            set: HeadsetConfig::default(),
-        }),
+        app,
     );
     w.run_steps(3);
     w
@@ -90,6 +97,45 @@ fn record_a_key_and_undo() {
     click(&mut w, "Undo changes");
     wait(&mut w);
     assert!(load_from(&path).unwrap().profiles[0].binds.is_empty());
+    clean(&path);
+}
+
+fn new_user(builder: HarnessBuilder<SettingsApp>, path: &Path, status: Status) -> Window {
+    run(builder, SettingsApp::open(path.into()).with_welcome().with_status(status))
+}
+
+#[test]
+fn the_welcome_page_is_shown_once() {
+    let path = temp_config("welcome");
+    let status = Status { devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }] };
+    let mut w = new_user(Harness::builder(), &path, status);
+    w.get_by_label_contains("Basilisk V3 Pro");
+    w.get_by_label_contains("Corsair devices are left alone while its.exe is running");
+    click(&mut w, "Look for new versions by itself");
+    click(&mut w, "Get started");
+    wait(&mut w);
+    assert!(w.query_by_label("Get started").is_none());
+    let c = load_from(&path).unwrap();
+    assert!(c.welcomed && !c.check_updates);
+    let w = new_user(Harness::builder(), &path, Status::default());
+    assert!(w.query_by_label("Get started").is_none());
+    // Someone who had the app before there was a welcome page.
+    std::fs::write(&path, "check_updates = true\n").unwrap();
+    let w = new_user(Harness::builder(), &path, Status::default());
+    assert!(w.query_by_label("Get started").is_none());
+    clean(&path);
+}
+
+#[test]
+fn a_crash_is_shown_until_it_is_closed() {
+    let path = temp_config("crash");
+    let dir = path.parent().unwrap();
+    let report = dir.join("crash-2026-12-16-120000.txt");
+    std::fs::write(&report, "x").unwrap();
+    let mut w = run(Harness::builder(), SettingsApp::open(path.clone()).with_crash(report.clone()));
+    click(&mut w, "Close");
+    assert!(w.query_by_label("Close").is_none());
+    assert!(!report.exists() && dir.join("seen-2026-12-16-120000.txt").exists());
     clean(&path);
 }
 
@@ -249,7 +295,14 @@ fn pictures() {
         let shot = |w: &mut Window, name: &str| {
             w.remove_cursor();
             w.run_steps(3);
-            w.render().unwrap().save(format!("{}/../../target/ui-{name}{suffix}.png", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+            let picture = w.render().unwrap();
+            picture.save(format!("{root}/target/ui-{name}{suffix}.png")).unwrap();
+            // The ones in the README.
+            let file = [("profile", "buttons"), ("key-colours", "keyboard")].iter().find(|(n, _)| *n == name && suffix.is_empty());
+            if let Some((_, file)) = file {
+                picture.save(format!("{root}/docs/images/{file}.png")).unwrap();
+            }
         };
         shot(&mut w, "start");
         click_containing(&mut w, "Side 1: ");
@@ -275,6 +328,10 @@ fn pictures() {
         shot(&mut w, "headset");
         click(&mut w, "General");
         shot(&mut w, "general");
+        let found = ["Basilisk V3 Pro", "K95 Platinum XT", "Arctis Pro Wireless"].map(String::from).to_vec();
+        shot(&mut new_user(Harness::builder().with_theme(theme).wgpu(), &temp_config("new"), Status { devices: found, paused: vec![] }), "welcome");
+        let mut c = run(Harness::builder().with_theme(theme).wgpu(), SettingsApp::open(path.clone()).with_crash("crash-1.txt".into()));
+        shot(&mut c, "crash");
         let mut k = start_with(Harness::builder().with_theme(theme).wgpu(), &path, &["K95 Platinum XT", "Scimitar RGB Elite (Bragi)"]);
         click_containing(&mut k, "G1: ");
         shot(&mut k, "keys");

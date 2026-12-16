@@ -39,8 +39,10 @@ fn main() {
     // Windows starts us this way at login. Started by hand, from the Start menu,
     // the app also opens the settings, so that something is seen to happen.
     let background = std::env::args().any(|a| a == "--background");
+    // Started by ourselves after a crash.
+    let after_crash = std::env::args().any(|a| a == AFTER_CRASH);
     init_logging();
-    if !win::single_instance() {
+    if !win::single_instance(after_crash) {
         tracing::info!("already running");
         if !background {
             open_settings();
@@ -48,12 +50,12 @@ fn main() {
         return;
     }
     tracing::info!("Hidra {} starting, uiAccess: {}", env!("CARGO_PKG_VERSION"), win::has_ui_access());
+    config::crash::install("hidra.exe", env!("CARGO_PKG_VERSION"), recover(after_crash));
     config::migrate();
     let mut cfg = config::load();
-    std::panic::set_hook(Box::new(|info| {
-        tracing::error!("panic: {info}; restoring devices");
-        brands::restore_all();
-    }));
+    if after_crash {
+        win::toast("Hidra had a problem and restarted", "The settings window can show you a report.");
+    }
     win::watch_session_end();
 
     let ui_thread = win::current_thread_id();
@@ -147,7 +149,8 @@ fn main() {
         }
     };
 
-    if !background {
+    // The installer starts us in the background too, so a new user would see nothing.
+    if !background || !cfg.welcomed {
         open_settings();
     }
 
@@ -243,6 +246,36 @@ fn main() {
     let _ = worker.join();
     if !config::window::close() {
         tracing::warn!("the settings window did not close");
+    }
+}
+
+#[cfg(windows)]
+const AFTER_CRASH: &str = "--after-crash";
+
+/// What to do when the app crashes: give the devices back and start again, but
+/// not forever.
+#[cfg(windows)]
+fn recover(after_crash: bool) -> impl Fn() + Send + Sync {
+    use std::time::{Duration, Instant};
+    let started = Instant::now();
+    move || {
+        // On a thread, because the one that crashed may hold something this needs.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            brands::restore_all();
+            let _ = tx.send(());
+        });
+        if rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            tracing::error!("could not give all devices back");
+        }
+        if after_crash && started.elapsed() < Duration::from_secs(600) {
+            tracing::error!("crashed again; not restarting");
+            return;
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string());
+        if let Err(e) = exe.and_then(|exe| config::window::open(&exe.to_string_lossy(), &format!("--background {AFTER_CRASH}"))) {
+            tracing::error!("not restarted: {e}");
+        }
     }
 }
 
