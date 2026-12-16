@@ -1,0 +1,79 @@
+name: My device works, or doesn't
+description: Tell us how Hidra does with your mouse, keyboard, headset or mousepad. "Everything works" helps as much as a problem.
+title: "[Device] "
+body:
+  - type: markdown
+    attributes:
+      value: Most devices have never been tried with Hidra, so thank you for this. Everything here is public.
+  - type: input
+    id: device
+    attributes:
+      label: Which device?
+      description: Brand and full name, as on the box or the underside.
+      placeholder: Logitech G502 X Plus
+    validations:
+      required: true
+  - type: input
+    id: ids
+    attributes:
+      label: Its USB numbers, if you can find them
+      description: "In Windows' Device Manager: the device, Properties, Details, Hardware Ids. It looks like VID_046D&PID_C098."
+      placeholder: VID_046D&PID_C098
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How is it connected?
+      options:
+        - Cable
+        - Wireless, with its USB receiver
+        - Bluetooth
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Does it work?
+      options:
+        - Everything I tried works
+        - Some things work
+        - Hidra finds it, but nothing works
+        - Hidra doesn't find it
+        - It behaved oddly, also after I quit Hidra
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      description: Tick what you tried and what worked.
+      options:
+        - label: Own actions for buttons
+        - label: Lighting
+        - label: DPI
+        - label: Battery
+        - label: Sidetone or switch-off time
+        - label: After quitting Hidra, everything is as it was
+  - type: textarea
+    id: problem
+    attributes:
+      label: What doesn't work?
+      description: What did you do, what happened, and what did you expect? Leave it empty if all is well.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Hidra
+      description: The number in the name of the installer.
+      placeholder: 0.8.0
+    validations:
+      required: true
+  - type: input
+    id: others
+    attributes:
+      label: Were other programs for this device running?
+      placeholder: iCUE, G HUB, Synapse, SteelSeries GG, or none
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "If something doesn't work: the last lines of %LOCALAPPDATA%\\Hidra\\hidra.log. Please read them first, and remove what you don't want to share."
+      render: text
