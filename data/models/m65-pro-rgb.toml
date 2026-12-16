@@ -1,0 +1,20 @@
+# Not tried on a real mouse. Button and light numbers from OpenLinkHub (olh).
+
+name = "M65 PRO RGB"
+pids = [0x1B2E]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI +", "DPI -", "Sniper"]
+button_ids = [1, 2, 3, 4, 5, 6, 7, 8]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI +", "DPI -"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back", "Sniper"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 12000]
+
+leds = ["Front", "Logo", "DPI"]
+led_ids = [1, 2, 3]
+
+protected = [0]

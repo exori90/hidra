@@ -1,0 +1,19 @@
+# Not tried on a real mouse. Button and light numbers from OpenLinkHub (olh).
+
+name = "Ironclaw RGB"
+pids = [0x1B5D]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI", "Profile switch"]
+button_ids = [1, 2, 3, 4, 5, 6, 25]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI", "Profile switch"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [200, 18000]
+
+leds = ["Logo", "Scroll wheel"]
+led_ids = [2, 4]
+
+protected = [0]

@@ -211,5 +211,6 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Done, untested:** the Arctis headsets except the 9 and the Nova 3, from `hsc`.
 - **Done, untested:** Corsair's wireless Bragi mice, by cable and receiver, and the
   M65 RGB Ultra, from `olh`. Their tilt gestures are left out.
+- **Done, untested:** ten older (NXP) mice, from the Scimitar RGB to the Nightsword.
 - **Next,** by how many devices it adds for the work:
-  1. The older NXP mice, then Corsair keyboards.
+  1. Corsair keyboards.

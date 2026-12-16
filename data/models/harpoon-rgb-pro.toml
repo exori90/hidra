@@ -1,0 +1,21 @@
+# Not tried on a real mouse. Button and light numbers from OpenLinkHub (olh).
+# olh is unclear about which number is right and which is middle, so those two are
+# left alone.
+
+name = "Harpoon RGB PRO"
+pids = [0x1B75]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI"]
+button_ids = [1, 2, 3, 4, 5, 6]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["DPI"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [200, 12000]
+
+leds = ["Logo"]
+led_ids = [3]
+
+protected = [0, 1, 2]

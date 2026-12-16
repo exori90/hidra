@@ -16,6 +16,9 @@ pub struct ModelInfo {
     pub pids: &'static [u16],
     /// Button names; index = key-map byte = event bit.
     pub buttons: &'static [&'static str],
+    /// Older mice number their buttons and lights; empty on the others.
+    pub button_ids: &'static [u8],
+    pub led_ids: &'static [u8],
     /// Button indices that must never be disabled.
     pub protected: &'static [u8],
     pub groups: &'static [ButtonGroup],

@@ -126,10 +126,15 @@ fn models(dir: &std::path::Path) -> String {
             _ => panic!("{}: dpi_range", f.display()),
         };
         let leds = strs("leds");
+        let (button_ids, led_ids) = (ints("button_ids"), ints("led_ids"));
+        if !button_ids.is_empty() {
+            assert!(button_ids.len() == buttons.len() && led_ids.len() == leds.len(), "{}: one ID per button and light", f.display());
+            assert!(button_ids.iter().all(|i| (1..=32).contains(i)), "{}: button_ids", f.display());
+        }
         let is_receiver = v.get("is_receiver").and_then(|t| t.as_bool()).unwrap_or(false);
         let tested = v.get("tested").and_then(|t| t.as_bool()).unwrap_or(false);
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, leds: &{leds:?}, tested: {tested} }},\n"
+            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, button_ids: &{button_ids:?}, led_ids: &{led_ids:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, leds: &{leds:?}, tested: {tested} }},\n"
         ));
     }
     out.push_str("];\n");

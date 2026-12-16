@@ -42,6 +42,11 @@ pub trait Transport: Send {
         payload: &[u8],
         is_reply: &dyn Fn(&[u8]) -> bool,
     ) -> Result<Option<Vec<u8>>, TransportError>;
+
+    /// Send `payload` to a device that doesn't answer it.
+    fn send(&mut self, payload: &[u8]) -> Result<(), TransportError> {
+        self.request(payload, &|_| true).map(|_| ())
+    }
 }
 
 /// A transport shared by a receiver and its paired devices.

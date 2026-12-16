@@ -222,6 +222,11 @@ impl hidra_core::Transport for Channel {
             .map(|ex| ex.reply)
             .map_err(|e| hidra_core::TransportError(e.to_string()))
     }
+
+    fn send(&mut self, payload: &[u8]) -> Result<(), hidra_core::TransportError> {
+        let framed = self.framing.frame(payload).ok_or(Error::PayloadTooLong);
+        framed.and_then(|f| self.handle.write(&f)).map_err(|e| hidra_core::TransportError(e.to_string()))
+    }
 }
 
 /// Why a device the system lists produced no [`Device`].

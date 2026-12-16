@@ -23,7 +23,7 @@ Not confirmed on the tested devices yet:
 
 - **Scimitar RGB Elite:** binds on right, middle and profile switch, the sniper
   button, and which light is which. There is an older version of this mouse with
-  another protocol (`1B1C:1B8B`); that one is planned.
+  another protocol (`1B1C:1B8B`); that one has not been tried.
 - **Arctis Pro Wireless:** sidetone and automatic switch-off.
 
 ## Should work
@@ -55,8 +55,12 @@ Not confirmed on the tested devices yet:
 | Corsair | mouse | Dark Core RGB PRO SE | buttons, DPI, lighting, battery |
 | Corsair | mouse | Dark Core RGB SE | battery |
 | Corsair | mouse | Darkstar RGB Wireless | buttons, DPI, lighting, battery |
+| Corsair | mouse | Glaive RGB | buttons, DPI, lighting |
+| Corsair | mouse | Glaive RGB PRO | buttons, DPI, lighting |
+| Corsair | mouse | Harpoon RGB PRO | buttons, DPI, lighting |
 | Corsair | mouse | Harpoon V2 | buttons, DPI, lighting, battery |
 | Corsair | mouse | Harpoon Wireless | buttons, DPI, lighting, battery |
+| Corsair | mouse | Ironclaw RGB | buttons, DPI, lighting |
 | Corsair | mouse | Ironclaw RGB Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Ironclaw Wireless SE | buttons, DPI, lighting, battery |
 | Corsair | mouse | Katar PRO | buttons, DPI, lighting |
@@ -65,17 +69,22 @@ Not confirmed on the tested devices yet:
 | Corsair | mouse | M55 | buttons, DPI |
 | Corsair | mouse | M55 RGB PRO | buttons, DPI, lighting |
 | Corsair | mouse | M55 Wireless | buttons, DPI, lighting, battery |
+| Corsair | mouse | M65 PRO RGB | buttons, DPI, lighting |
+| Corsair | mouse | M65 RGB Elite | buttons, DPI, lighting |
 | Corsair | mouse | M65 RGB Ultra | buttons, DPI, lighting |
 | Corsair | mouse | M65 RGB Ultra Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | M75 | buttons, DPI, lighting |
 | Corsair | mouse | M75 AIR Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | M75 Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Nightsabre Wireless | buttons, DPI, lighting, battery |
+| Corsair | mouse | Nightsword RGB | buttons, DPI, lighting |
 | Corsair | mouse | Nightsword V2 | buttons, DPI, lighting, battery |
 | Corsair | mouse | Sabre PRO CS | buttons, DPI, lighting |
 | Corsair | mouse | Sabre RGB PRO | buttons, DPI, lighting |
 | Corsair | mouse | Sabre RGB PRO Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Scimitar Elite Wireless SE | buttons, DPI, lighting, battery |
+| Corsair | mouse | Scimitar PRO RGB | buttons, DPI, lighting |
+| Corsair | mouse | Scimitar RGB | buttons, DPI, lighting |
 | Corsair | mouse | Scimitar RGB Elite Wireless | buttons, DPI, lighting, battery |
 | SteelSeries | headset | Arctis 1 Wireless | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7 | battery, sidetone, automatic switch-off |
@@ -101,6 +110,6 @@ Not confirmed on the tested devices yet:
 - **Corsair, headset:** HS80 RGB USB
 - **Corsair, headset stand:** ST100
 - **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K100, K55 Core RGB, K55 Core TKL RGB, K55 PRO RGB, K55 RGB, K55 RGB PRO XT, K60 PRO Mono, K60 PRO RGB SE, K60 PRO TKL, K60 RGB PRO, K60 RGB PRO LP, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB, K65 RGB Mini, K65 RGB Rapidfire, K66, K68 (non-RGB), K68 RGB, K70 Core RGB, K70 Core TKL, K70 LUX, K70 LUX RGB, K70 MAX, K70 PRO, K70 PRO TKL, K70 RGB, K70 RGB MK2, K70 RGB Rapidfire, K70 RGB TKL, K70 RGB TKL CS, K70 Rfire (non-RGB), K95, K95 Platinum, K95 Platinum XT, Strafe (non-RGB), Strafe (non-RGB) 2, Strafe RGB, Strafe RGB MK2, Vanguard 96, Vanguard 96 PRO
-- **Corsair, mouse:** Glaive RGB, Glaive RGB PRO, Harpoon, Harpoon RGB PRO, Ironclaw RGB, Katar, M65, M65 PRO RGB, M65 RGB Elite, Nightsword RGB, Sabre L, Sabre N, Sabre O, Sabre O2, Sabre V2 PRO, Sabre V2 PRO CF, Sabre V2 PRO MG, Sabre V3 PRO, Scimitar PRO RGB, Scimitar RGB
+- **Corsair, mouse:** Harpoon, Katar, M65, Sabre L, Sabre N, Sabre O, Sabre O2, Sabre V2 PRO, Sabre V2 PRO CF, Sabre V2 PRO MG, Sabre V3 PRO
 - **Corsair, mousepad:** MM700 3XL RGB, MM700 RGB, MM800 RGB Polaris
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3

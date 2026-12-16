@@ -16,6 +16,7 @@ use hidra_hid::{enumerate, Channel, Found, Handle, HidApi, Notify, PhysicalDevic
 
 use crate::driver::PairedDevice;
 use crate::mouse::BragiMouse;
+use crate::nxp_mouse::NxpMouse;
 use crate::receiver::{self, Receiver, Watcher};
 use crate::{product_name, title_case, BragiControl, BragiDriver, HeadsetLegacyDriver, NxpDriver};
 
@@ -51,6 +52,14 @@ pub fn event_collection(api: &HidApi, dev: &PhysicalDevice) -> Option<Handle> {
                     && cs.iter().all(|c| c.reports_of(ReportKind::Output).next().is_none())
             })
         })
+}
+
+/// The vendor collection with input report 3, which carries the button events of
+/// older mice. Which interface it is on under Windows is not known.
+fn nxp_events(api: &HidApi, dev: &PhysicalDevice) -> Option<Handle> {
+    dev.collections.iter().filter(|c| c.is_vendor()).filter_map(|c| Handle::open(api, c).ok()).find(|h| {
+        h.collections().is_ok_and(|cs| cs.iter().any(|c| c.is_vendor() && c.reports_of(ReportKind::Input).any(|r| r.id == 3)))
+    })
 }
 
 /// Only models with a file in `data/models` can be taken over.
@@ -151,12 +160,15 @@ pub fn discover(api: &HidApi, notify: &Notify) -> Found {
                     });
                 }
             }
-            Protocol::Nxp => devices.push(Device {
-                key: key(0x08),
-                name,
-                driver: Box::new(NxpDriver::new(share(channel))),
-                mouse: None,
-            }),
+            Protocol::Nxp => {
+                let t = share(channel);
+                devices.push(Device {
+                    key: key(0x08),
+                    name,
+                    driver: Box::new(NxpDriver::new(t.clone())),
+                    mouse: model(dev.pid).map(|m| Box::new(NxpMouse::new(m, t, nxp_events(api, &dev))) as _),
+                });
+            }
             Protocol::HeadsetLegacy => match headset_legacy_framing(&colls) {
                 Some(f) => {
                     channel.framing = f;

@@ -5,6 +5,7 @@ mod discover;
 pub mod driver;
 pub mod icue;
 mod mouse;
+mod nxp_mouse;
 pub mod onboard;
 mod receiver;
 pub mod safety;
@@ -39,6 +40,7 @@ impl Brand for Corsair {
 
     fn restore_all(&self) {
         safety::restore_all();
+        nxp_mouse::restore_all();
     }
 }
 

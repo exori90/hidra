@@ -1,0 +1,20 @@
+# Not tried on a real mouse. Button and light numbers from OpenLinkHub (olh).
+
+name = "Nightsword RGB"
+pids = [0x1B5C]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI +", "DPI -", "Sniper", "Profile up", "Profile down"]
+button_ids = [1, 2, 3, 4, 5, 6, 7, 8, 25, 26]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI +", "DPI -", "Profile up", "Profile down"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back", "Sniper"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 18000]
+
+leds = ["Front", "Logo", "Scroll wheel", "Rear"]
+led_ids = [1, 2, 4, 6]
+
+protected = [0]

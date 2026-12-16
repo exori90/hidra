@@ -43,9 +43,8 @@ never by name.
 | `0x40` | key input mode: HID event vs Corsair event per key | SET |
 | `0x50` | battery | GET, safe |
 
-`olh` switches NXP devices to software mode with `[0x07, 0x04, 0x02]` and back
-with `[0x07, 0x04, 0x01]` (field `0x04`, not `0x05`). Both fields exist; which
-one gates button events vs lighting is to be confirmed before we write.
+`olh` and `ckb` switch NXP mice to software mode with `[0x07, 0x04, 0x02]` and
+back with `[0x07, 0x04, 0x01]` (field `0x04`, not `0x05`), and so do we.
 
 ## Battery (`0x0E 0x50`)
 
@@ -63,3 +62,23 @@ and accept NXP if the reply echoes `0x0E 0x01`. Read-only.
 `ckb` stores NXP mouse/keyboard hardware profiles (`USES_FILE_HWSAVE` list and
 fields `0x15`/`0x16`), so NXP devices do support onboard storage. Not in scope
 until after the Bragi mouse milestone.
+
+## Taking over a mouse
+
+From `olh`, `ckb` and the corsair-protocol notes. Not tried on a real mouse.
+
+- The mouse doesn't answer writes, and there is no known way to ask for its mode.
+  It needs no heartbeat. After the PC has slept the app takes the mouse over again.
+- **Buttons:** `07 40 count 00` and then `number, mode` per button. Mode `80` works
+  normally, `40` only reports an event. Events are input report `03` with 32 bits;
+  bit = button number - 1. The app looks for the vendor collection with that
+  report. If Windows keeps it for itself, the mouse is left alone.
+- **Lights:** `07 22 count 01` and then `number, r, g, b` per light.
+- **DPI:** six stages, 0 is the sniper stage. `0E 13 02 00` asks which one is in
+  use and `0E 13 Dn 00` what it holds: `00, separate axes, x LE, y LE, r, g, b`.
+  We change the stage in use and write the old bytes back at the end. A fourth
+  byte of `01` would mean the stored profile; we never write that.
+- Button and light numbers per model are in `data/models`. On the Harpoon RGB PRO
+  `olh` is unclear about right and middle, so those are left alone.
+- The Dark Core and Dark Core SE have a lighting protocol of their own and the
+  M65 RGB, Sabre and Katar are only in `ckb`; those are not taken over.

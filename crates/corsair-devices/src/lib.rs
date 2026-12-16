@@ -78,6 +78,16 @@ mod tests {
     }
 
     #[test]
+    fn only_nxp_mice_number_their_buttons() {
+        for m in MODELS {
+            for &pid in m.pids {
+                let nxp = lookup(pid).unwrap().protocol == Protocol::Nxp;
+                assert_eq!(!m.button_ids.is_empty(), nxp, "{}", m.name);
+            }
+        }
+    }
+
+    #[test]
     fn sorted_and_sized() {
         assert!(DEVICES.windows(2).all(|w| w[0].pid < w[1].pid));
         assert!(DEVICES.len() > 200);

@@ -38,7 +38,7 @@ Not confirmed on the tested devices yet:
 
 - **Scimitar RGB Elite:** binds on right, middle and profile switch, the sniper
   button, and which light is which. There is an older version of this mouse with
-  another protocol (`1B1C:1B8B`); that one is planned.
+  another protocol (`1B1C:1B8B`); that one has not been tried.
 - **Arctis Pro Wireless:** sidetone and automatic switch-off.
 ";
 

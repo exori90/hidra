@@ -1,0 +1,19 @@
+# Not tried on a real mouse. Button and light numbers from OpenLinkHub (olh).
+
+name = "Scimitar RGB"
+pids = [0x1B1E]
+
+buttons = ["Left", "Right", "Middle", "DPI", "Profile switch", "Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Side 6", "Side 7", "Side 8", "Side 9", "Side 10", "Side 11", "Side 12"]
+button_ids = [1, 2, 3, 7, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI", "Profile switch"] },
+    { name = "Side", columns = 3, buttons = ["Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Side 6", "Side 7", "Side 8", "Side 9", "Side 10", "Side 11", "Side 12"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 12000]
+
+leds = ["Front", "Logo", "DPI", "Scroll wheel", "Side buttons"]
+led_ids = [1, 2, 3, 4, 5]
+
+protected = [0]
