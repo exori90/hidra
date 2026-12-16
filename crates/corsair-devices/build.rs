@@ -148,7 +148,7 @@ fn models(dir: &std::path::Path) -> String {
         let keyboard = opt(keyboard);
         let tested = v.get("tested").and_then(|t| t.as_bool()).unwrap_or(false);
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, kind: Kind::{kind}, pids: &{pids:?}, buttons: &{buttons:?}, button_ids: &{button_ids:?}, led_ids: &{led_ids:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, leds: &{leds:?}, keyboard: {keyboard}, tested: {tested} }},\n"
+            "    ModelInfo {{ name: {name:?}, kind: Kind::{kind}, pids: &{pids:?}, buttons: &{buttons:?}, button_ids: &{button_ids:?}, led_ids: &{led_ids:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, dpi_steps: None, leds: &{leds:?}, keyboard: {keyboard}, tested: {tested} }},\n"
         ));
     }
     out.push_str("];\n");

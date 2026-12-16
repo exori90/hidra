@@ -1,6 +1,6 @@
 [package]
 name = "hidra-steelseries"
-description = "SteelSeries devices: headset battery, sidetone and automatic switch-off."
+description = "SteelSeries devices: headset battery, sidetone and automatic switch-off; mouse DPI, lighting and battery."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

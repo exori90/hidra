@@ -132,6 +132,12 @@ pub trait MouseControl: Send + Sync {
     fn ensure_full_brightness(&self) -> Result<bool, TransportError>;
     /// Set the live DPI on both axes.
     fn set_dpi(&self, value: u16) -> Result<(), TransportError>;
+    /// Give a mouse with [`ModelInfo::dpi_steps`] all steps and the one to use,
+    /// since it goes through them itself. `false`: it doesn't, so set each one
+    /// with [`Self::set_dpi`].
+    fn set_dpi_steps(&self, _steps: &[u16], _at: usize) -> Result<bool, TransportError> {
+        Ok(false)
+    }
     fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError>;
 }
 

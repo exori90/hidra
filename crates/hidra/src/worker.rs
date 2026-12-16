@@ -145,7 +145,10 @@ impl Binder {
         // A problem with DPI or lights must not take the binds down.
         let dpi = model.dpi_range.map(|range| {
             let mut d = DpiControl::new(Arc::clone(&mouse), &cfg.dpi, range);
-            if let Err(e) = d.start() {
+            // A mouse with its own steps can't say what they are, so it keeps
+            // them until someone asks for others.
+            let keep = model.dpi_steps.is_some() && cfg.dpi == DpiConfig::default();
+            if let Err(e) = if keep { Ok(()) } else { d.start() } {
                 tracing::warn!("{name}: DPI: {e}");
             }
             Arc::new(Mutex::new(d))

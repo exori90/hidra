@@ -27,9 +27,10 @@ USB capture kept under `captures/`).
 | `orz` | [openrazer](https://github.com/openrazer/openrazer) | GPL-2.0 | `d2ef627` (2026-12-08) | `driver/`, `daemon/openrazer_daemon/hardware/`: commands, what each product has |
 | `rqd` | [razerqdhid](https://github.com/geezmolycos/razerqdhid) | MIT | `4363a88` (2026-01-10) | `docs/*-en.md`: the Basilisk V3, with buttons and profiles |
 | `rbr` | [razer-battery-report](https://github.com/xzeldon/razer-battery-report) | MIT | `a2dbf9d` (2026-12-16) | `crates/razer-hid`: which collection answers on Windows |
+| `rvl` | [rivalcfg](https://github.com/flozz/rivalcfg) | WTFPL | `189ff05` (2026-11-16) | `rivalcfg/devices/`, `rivalcfg/handlers/`: the commands of SteelSeries mice |
 | `uch` | [uchroma](https://github.com/hyperb1iss/uchroma) | LGPL-3.0 | `ab05c7f` (2026-01-24) | `docs/reference/` |
 
-For Razer, `orgb` gave the lights of each product and the key positions.
+For SteelSeries mice, `orgb` was read too. For Razer, `orgb` gave the lights of each product and the key positions.
 For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.
 
 The full commit hashes of the Corsair sources are pinned in `tools/gen_device_table.py` and printed in

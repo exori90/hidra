@@ -363,8 +363,11 @@ a real keyboard. Numbers per model are in `data/models`.
   The length counts the two bytes as well. `ckb` finds out which one a keyboard
   has by trying `0x01` first; we have it in the model file.
 - **Brightness:** property `0x02` (0 to 1000), or `0x44` (0 to 3) on keyboards without it.
-- Behind a receiver keyboards get their colours in another way (`olh`), which the app
-  doesn't have yet.
+- **Behind a receiver** keyboards get their colours in another way (`olh`: K57, K100 AIR,
+  K70 CORE TKL): mode 6, then a list of keys per colour written to resource `0x6D61` or
+  `0x6D65`. Those numbers are in the range of the onboard files (see Onboard profiles), so
+  this seems to store the colours in the keyboard. The app doesn't do that and leaves
+  these lights alone.
 
 ## Mousepads
 

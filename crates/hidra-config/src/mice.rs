@@ -50,6 +50,7 @@ mod tests {
             dpi_button: None,
             dpi_back_button: None,
             dpi_range: Some((100, 25600)),
+            dpi_steps: Some(5),
             leds: vec!["Keys".into()],
             keys: vec![KeyLight { name: "\\".into(), along: 3 }],
             groups: vec![Group { name: "G-keys".into(), columns: 3, buttons: vec![0] }],

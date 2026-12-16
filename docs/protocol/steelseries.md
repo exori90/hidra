@@ -1,7 +1,8 @@
-# SteelSeries headsets
+# SteelSeries headsets and mice
 
 Evidence: `hsc` = HeadsetControl (GPL-3.0, facts only, see
-[sources](../sources.md)); **observed** = seen on Gustav's headset.
+[sources](../sources.md)); `rvl` = rivalcfg; `orgb` = OpenRGB (GPL-2.0, facts only);
+**observed** = seen on Gustav's headset.
 
 ## Arctis Pro Wireless
 
@@ -67,3 +68,68 @@ offsets; `hsc` doesn't say so.
 
 Where no "keep" command is known, the headset may forget the setting when it is
 switched off; the app sends a setting only once.
+
+## Mice
+
+From `rvl`, the lighting of the Rival 100, 300, 3 and the Aerox mice also from `orgb`. None
+tried by us. Commands are output reports without an ID, padded with zeros.
+
+**Nothing is stored.** Every mouse has a command of its own for that (`09`, `11` or
+`59`), which the app never sends. So what we set lasts until the mouse loses power.
+The Rival 5 is left out: `rvl` has such a command for it, but `orgb` says it stores the
+current state by itself.
+
+**Nothing can be read** but the battery and the firmware version. The app can't put back
+what was set before, nor know which DPI step is in use.
+
+Interface 3, `FFC0:0001`, or interface 0 on older ones. Through the receivers of the Aerox
+and Prime mice, `40` is added to the first byte and every command is answered.
+
+### DPI
+
+The mouse goes through the steps itself, so it gets all of them. `n` = number of steps,
+`at` = the one in use, from 0 or 1.
+
+| Mice | Command | at from | A step is |
+|---|---|---|---|
+| Rival 3 | `0B 00 n at ..` | 1 | Core |
+| Aerox 3 | `2D n at ..` | 1 | Core |
+| Rival 3 Gen 2 | `34 n at ..`, x and y per step | 0 | Core |
+| Aerox 5; Aerox and Prime wireless | `2D n at ..` | 0 | Air |
+| Rival 3 Wireless | `20 n at ..` | 1 | Air, two bytes |
+| Rival 3 Wireless Gen 2 | `2C n at ..`, five x, then five y | 1 | Air |
+| Prime, Prime+ | `61 n at ..` | 0 | DPI / 50, two bytes |
+| Prime Mini | `2D n at ..` | 0 | DPI / 50, two bytes |
+| Sensei TEN | `55 00 bits at ..`, a bit per step | 1 | DPI / 50, two bytes |
+| Rival 100, 105, 95; Kana v2; Kinzu v2 | `03 step value` | | one of 8 (Kinzu: 4) |
+| Rival 106, 110, 300S | `03 step value` | | Core |
+| Rival, Rival 300 | `03 step value` | | DPI / 50 |
+| Sensei RAW | `03 step value` | | DPI / 90 |
+| Rival 310, Sensei 310 | `53 00 step value 00 42` | | DPI / 100 - 1 |
+| Rival 500, 600, 700, 710 | `03 00 step value 00 42` | | DPI / 100 - 1 |
+| Rival 650 | `15 step value` | | DPI / 100 - 1 |
+
+Five steps, or two where the command has a `step` (1 or 2). Core and Air are the sensors'
+own tables, in `mouse_models.rs`. Two bytes are little endian.
+
+### Lighting
+
+| Mice | Colour | Before that |
+|---|---|---|
+| Rival 100, 105, 106, 110, 300S | `05 00 r g b` | `07 00 01` steady |
+| Rival, Rival 300 | `08 light r g b`: 1 logo, 2 wheel | `07 light 01` steady |
+| Rival 3 | `05 00 light r g b 64`: 1 to 3 strip, 4 logo | `06 00 04` steady |
+| Aerox 3, Aerox 5, Rival 3 Gen 2 | `21 bit ..`, each light has its own place for the colour | `23 64` brightness |
+| Aerox wireless | `21 01 light r g b`, from 0 | |
+| Prime Mini / wireless | `21 00 r g b` / `21 01 00 r g b` | |
+| Prime, Prime+ | `62 01 r g b`, 15 zeros, `FF` | `5F 00 01` brightness |
+
+### Battery
+
+| Mice | Ask | Answer |
+|---|---|---|
+| Aerox and Prime wireless | `92` | `[1]`: bit 7 charging, rest (percent / 5) + 1 |
+| Rival 3 Wireless, Gen 2, Rival 650 | `AA 01` | `[0]` percent, `[2]` = 1 charging |
+
+That the answer to `92` starts with `92` is our guess, from how `orgb` reads the firmware
+version. A mouse that doesn't answer counts as off.

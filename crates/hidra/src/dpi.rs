@@ -1,5 +1,6 @@
 //! DPI steps. In software mode the mouse doesn't change DPI by itself, so
-//! the DPI button arrives as an event and the app sets the live value.
+//! the DPI button arrives as an event and the app sets the live value. Some
+//! mice never report their buttons; those get all steps.
 
 use std::sync::Arc;
 
@@ -30,10 +31,14 @@ impl DpiControl {
 
     /// New steps from the settings; applied at once if the step in use changed.
     pub fn reconfigure(&mut self, cfg: &DpiConfig) -> Result<(), TransportError> {
-        let before = self.stages[self.stage];
+        let before = std::mem::take(&mut self.stages);
         self.set(cfg);
+        if self.stages == before {
+            return Ok(());
+        }
+        let same = self.stages.get(self.stage) == before.get(self.stage);
         self.stage = self.stage.min(self.stages.len() - 1);
-        if self.stages[self.stage] == before { Ok(()) } else { self.apply() }
+        if self.mouse.set_dpi_steps(&self.stages, self.stage)? || same { Ok(()) } else { self.apply() }
     }
 
     /// Set the step used last time, or on a first run the one nearest to the
@@ -48,7 +53,9 @@ impl DpiControl {
 
     fn apply(&self) -> Result<(), TransportError> {
         let dpi = self.stages[self.stage];
-        self.mouse.set_dpi(dpi)?;
+        if !self.mouse.set_dpi_steps(&self.stages, self.stage)? {
+            self.mouse.set_dpi(dpi)?;
+        }
         tracing::info!("DPI step {}: {dpi}", self.stage + 1);
         Ok(())
     }
@@ -73,6 +80,61 @@ fn nearest(stages: &[u16], dpi: u16) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    /// A mouse that goes through the steps itself, or not.
+    struct Fake(bool, Mutex<Vec<(Vec<u16>, usize)>>);
+
+    impl MouseControl for Fake {
+        fn heartbeat(&self) -> Result<bool, TransportError> {
+            Ok(true)
+        }
+        fn set_key_map(&self, _: &[u8]) -> Result<(), TransportError> {
+            Ok(())
+        }
+        fn set_lighting(&self, _: &[[u8; 3]]) -> Result<(), TransportError> {
+            Ok(())
+        }
+        fn ensure_full_brightness(&self) -> Result<bool, TransportError> {
+            Ok(false)
+        }
+        fn set_dpi(&self, value: u16) -> Result<(), TransportError> {
+            self.1.lock().unwrap().push((vec![value], 0));
+            Ok(())
+        }
+        fn set_dpi_steps(&self, steps: &[u16], at: usize) -> Result<bool, TransportError> {
+            if self.0 {
+                self.1.lock().unwrap().push((steps.to_vec(), at));
+            }
+            Ok(self.0)
+        }
+        fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError> {
+            Ok(None)
+        }
+    }
+
+    /// What is sent for new steps, when the second is in use.
+    fn sent(own_steps: bool, stages: &[u16]) -> Vec<(Vec<u16>, usize)> {
+        let config = |stages: &[u16]| DpiConfig { stages: stages.to_vec(), ..DpiConfig::default() };
+        let mouse = Arc::new(Fake(own_steps, Mutex::default()));
+        let mut d = DpiControl::new(mouse.clone(), &config(&[800, 1600]), (100, 5000));
+        d.stage = 1;
+        d.reconfigure(&config(stages)).unwrap();
+        let sent = mouse.1.lock().unwrap().clone();
+        sent
+    }
+
+    #[test]
+    fn new_steps() {
+        assert_eq!(sent(false, &[800, 1600]), []);
+        assert_eq!(sent(false, &[400, 1600]), [], "not the one in use");
+        assert_eq!(sent(false, &[800, 9000]), [(vec![5000], 0)]);
+        assert_eq!(sent(true, &[800, 1600]), []);
+        assert_eq!(sent(true, &[400, 1600]), [(vec![400, 1600], 1)]);
+        assert_eq!(sent(true, &[400]), [(vec![400], 0)]);
+    }
+
     #[test]
     fn nearest_stage() {
         assert_eq!(super::nearest(&[800, 1500, 3000], 1500), 1);

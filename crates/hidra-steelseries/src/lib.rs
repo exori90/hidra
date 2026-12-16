@@ -1,13 +1,19 @@
-//! SteelSeries headsets. Protocol notes: docs/protocol/steelseries.md.
+//! SteelSeries headsets and mice. Protocol notes: docs/protocol/steelseries.md.
 
 mod arctis;
 mod arctis_pro;
+mod mouse;
+mod mouse_models;
+
+use std::sync::Arc;
 
 use arctis::{Arctis, Protocol};
 use arctis_pro::ArctisPro;
 use hidra_core::framing::{self, Framing};
 use hidra_core::{Device, TransportError};
 use hidra_hid::{enumerate, Brand, Found, Handle, HidApi, Notify, PhysicalDevice, Skipped, Supported};
+use mouse::{Link as MouseLink, MouseDriver, SteelMouse};
+use mouse_models::{MouseModel, MICE};
 
 const VID: u16 = 0x1038;
 
@@ -79,14 +85,13 @@ const MODELS: &[Model] = &[
 /// curve, the Nova 3 has a cable and takes feature reports.
 const PLANNED: &[&str] = &["Arctis 9", "Arctis Nova 3"];
 
-/// Find the collection that takes this model's commands.
-fn connect(api: &HidApi, dev: &PhysicalDevice, m: &Model) -> Result<Link, String> {
-    let report = match m.speaks {
-        Speaks::ArctisPro => 0,
-        Speaks::Arctis(p) => p.report,
-    };
+/// Known, but not built: the Rival 5 seems to store every change by itself.
+const PLANNED_MICE: &[&str] = &["Rival 5"];
+
+/// Find the collection that takes commands.
+fn connect(api: &HidApi, dev: &PhysicalDevice, interface: i32, usage_page: Option<u16>, report: u8) -> Result<Link, String> {
     let mut reason = "no command collection".to_string();
-    for c in dev.collections.iter().filter(|c| c.interface == m.interface && c.is_vendor() && m.usage_page.is_none_or(|u| u == c.usage_page)) {
+    for c in dev.collections.iter().filter(|c| c.interface == interface && c.is_vendor() && usage_page.is_none_or(|u| u == c.usage_page)) {
         let found = Handle::open(api, c).and_then(|h| Ok((h.collections()?, h)));
         match found {
             Ok((colls, handle)) => {
@@ -101,7 +106,7 @@ fn connect(api: &HidApi, dev: &PhysicalDevice, m: &Model) -> Result<Link, String
     Err(reason)
 }
 
-/// Raw access to a headset or its receiver.
+/// Raw access to a device or its receiver.
 pub trait Wire: Send {
     /// Send a command, without the report ID.
     fn write(&mut self, payload: &[u8]) -> Result<(), TransportError>;
@@ -133,21 +138,41 @@ impl Brand for SteelSeries {
     }
 
     /// SteelSeries' own program may keep running: `arctis_pro` tells its
-    /// replies from ours.
+    /// replies from ours. A mouse shows what was set last.
     fn blocked_by(&self) -> Vec<String> {
         Vec::new()
     }
 
-    fn discover(&self, api: &HidApi, _: &Notify) -> Found {
+    fn discover(&self, api: &HidApi, notify: &Notify) -> Found {
         let (mut devices, mut skipped) = (Vec::new(), Vec::new());
         for dev in enumerate(api, VID) {
+            let key = format!("{:04x}-{}", dev.pid, dev.serial);
+            if let Some(about) = MouseModel::find(dev.pid) {
+                match connect(api, &dev, about.family.interface, about.family.usage_page, 0) {
+                    Ok(wire) => {
+                        let link = MouseLink::new(about, wire);
+                        devices.push(Device {
+                            key,
+                            name: about.name.into(),
+                            driver: Box::new(MouseDriver { link: Arc::clone(&link), notify: Arc::clone(notify) }),
+                            mouse: Some(Box::new(SteelMouse { model: about.model(), link })),
+                        });
+                    }
+                    Err(reason) => skipped.push(Skipped { pid: dev.pid, reason }),
+                }
+                continue;
+            }
             let Some(m) = MODELS.iter().find(|m| m.pid == dev.pid) else {
                 skipped.push(Skipped { pid: dev.pid, reason: "not supported".into() });
                 continue;
             };
-            match connect(api, &dev, m) {
+            let report = match m.speaks {
+                Speaks::ArctisPro => 0,
+                Speaks::Arctis(p) => p.report,
+            };
+            match connect(api, &dev, m.interface, m.usage_page, report) {
                 Ok(link) => devices.push(Device {
-                    key: format!("{:04x}-{}", dev.pid, dev.serial),
+                    key,
                     name: m.name.into(),
                     driver: match m.speaks {
                         Speaks::ArctisPro => Box::new(ArctisPro::new(link)),
@@ -168,9 +193,11 @@ impl Brand for SteelSeries {
         };
         let built = MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features(m), tested: m.tested });
         let planned = PLANNED.iter().map(|n| Supported { kind: "headset".into(), name: n.to_string(), features: Vec::new(), tested: false });
-        built.chain(planned).collect()
+        let mice = MICE.iter().map(|m| Supported { kind: "mouse".into(), name: m.name.into(), features: m.features(), tested: false });
+        let planned_mice = PLANNED_MICE.iter().map(|n| Supported { kind: "mouse".into(), name: n.to_string(), features: Vec::new(), tested: false });
+        built.chain(planned).chain(mice).chain(planned_mice).collect()
     }
 
-    /// Nothing is taken over.
+    /// Nothing can be put back: no device says what it was set to.
     fn restore_all(&self) {}
 }

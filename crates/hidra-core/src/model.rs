@@ -120,6 +120,8 @@ pub struct ModelInfo {
     pub dpi_back_button: Option<u8>,
     /// Lowest and highest DPI the sensor takes; `None` = DPI not supported.
     pub dpi_range: Option<(u16, u16)>,
+    /// The mouse goes through the DPI steps itself, and takes at most this many.
+    pub dpi_steps: Option<u8>,
     /// LED names in the order of the lighting resource; empty = no lighting.
     /// A keyboard has one for all its keys.
     pub leds: &'static [&'static str],
@@ -169,6 +171,8 @@ pub struct Description {
     pub dpi_button: Option<u8>,
     pub dpi_back_button: Option<u8>,
     pub dpi_range: Option<(u16, u16)>,
+    #[serde(default)]
+    pub dpi_steps: Option<u8>,
     pub leds: Vec<String>,
     /// A keyboard's lights, in order.
     pub keys: Vec<KeyLight>,
@@ -202,6 +206,7 @@ impl From<&ModelInfo> for Description {
             dpi_button: m.dpi_button,
             dpi_back_button: m.dpi_back_button,
             dpi_range: m.dpi_range,
+            dpi_steps: m.dpi_steps,
             leds: strings(m.leds),
             keys: keys.map(|(n, &along)| KeyLight { name: n.to_string(), along }).collect(),
             groups: m.groups.iter().map(|g| Group { name: g.name.into(), columns: g.columns, buttons: g.buttons.to_vec() }).collect(),
@@ -252,6 +257,7 @@ impl Description {
             dpi_button: self.dpi_button,
             dpi_back_button: self.dpi_back_button,
             dpi_range: self.dpi_range,
+            dpi_steps: self.dpi_steps,
             leds: list(self.leds.iter().map(|l| text(l))),
             keyboard,
             is_receiver: false,
@@ -276,6 +282,7 @@ mod tests {
         dpi_button: None,
         dpi_back_button: None,
         dpi_range: None,
+        dpi_steps: None,
         leds: &["Keys"],
         keyboard: Some(KeyboardInfo {
             lights: LightFormat::Rgb,

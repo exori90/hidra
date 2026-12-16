@@ -12,7 +12,9 @@ Wireless devices count both with a cable and through their receiver. Corsair's
 wireless keyboards are different: lighting and G-keys need the cable. Logitech
 devices say themselves what they can do, so ones that are not listed may work
 too. Newer Razer mice are asked whether their buttons can be bound, so that may
-work on more than the ones listed with it. Firmware updates and pairing are not planned. Cooling, power supplies,
+work on more than the ones listed with it. SteelSeries mice can't say what they are
+set to: what you set stays until the mouse loses power, and while SteelSeries GG
+runs too, the last change wins. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 
 ## Tested
@@ -364,6 +366,40 @@ Not confirmed on the tested devices yet:
 | SteelSeries | headset | Arctis Nova Pro Wireless | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis Pro (2019) | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis Pro GameDAC | battery, sidetone, automatic switch-off |
+| SteelSeries | mouse | Aerox 3 | DPI, lighting |
+| SteelSeries | mouse | Aerox 3 Wireless | DPI, lighting, battery |
+| SteelSeries | mouse | Aerox 5 | DPI, lighting |
+| SteelSeries | mouse | Aerox 5 Wireless | DPI, lighting, battery |
+| SteelSeries | mouse | Aerox 9 Wireless | DPI, lighting, battery |
+| SteelSeries | mouse | Kana v2 | DPI |
+| SteelSeries | mouse | Kinzu v2 | DPI |
+| SteelSeries | mouse | Prime | DPI, lighting |
+| SteelSeries | mouse | Prime Mini | DPI, lighting |
+| SteelSeries | mouse | Prime Mini Wireless | DPI, lighting, battery |
+| SteelSeries | mouse | Prime Wireless | DPI, lighting, battery |
+| SteelSeries | mouse | Prime+ | DPI, lighting |
+| SteelSeries | mouse | Rival | DPI, lighting |
+| SteelSeries | mouse | Rival 100 | DPI, lighting |
+| SteelSeries | mouse | Rival 100 PC Bang | DPI |
+| SteelSeries | mouse | Rival 105 | DPI, lighting |
+| SteelSeries | mouse | Rival 106 | DPI, lighting |
+| SteelSeries | mouse | Rival 110 | DPI, lighting |
+| SteelSeries | mouse | Rival 3 | DPI, lighting |
+| SteelSeries | mouse | Rival 3 Gen 2 | DPI, lighting |
+| SteelSeries | mouse | Rival 3 Wireless | DPI, battery |
+| SteelSeries | mouse | Rival 3 Wireless Gen 2 | DPI, battery |
+| SteelSeries | mouse | Rival 300 | DPI, lighting |
+| SteelSeries | mouse | Rival 300S | DPI, lighting |
+| SteelSeries | mouse | Rival 310 | DPI |
+| SteelSeries | mouse | Rival 500 | DPI |
+| SteelSeries | mouse | Rival 600 | DPI |
+| SteelSeries | mouse | Rival 650 Wireless | DPI, battery |
+| SteelSeries | mouse | Rival 700 | DPI |
+| SteelSeries | mouse | Rival 710 | DPI |
+| SteelSeries | mouse | Rival 95 | DPI |
+| SteelSeries | mouse | Sensei 310 | DPI |
+| SteelSeries | mouse | Sensei RAW | DPI |
+| SteelSeries | mouse | Sensei TEN | DPI |
 
 ## Planned
 
@@ -376,3 +412,4 @@ Not confirmed on the tested devices yet:
 - **Razer, keyboard:** Anansi, BlackWidow Essential, BlackWidow Lite, BlackWidow Stealth, BlackWidow Stealth Edition, BlackWidow Tournament Edition 2014, BlackWidow Ultimate 2012, BlackWidow Ultimate 2013, BlackWidow Ultimate 2016, BlackWidow V4, BlackWidow V4 Pro, BlackWidow X Ultimate, Cynosa Chroma Pro, Deathstalker (Essential), Deathstalker Expert, Huntsman Mini (JP), Huntsman V3 HE Magnetic Tenkeyless 8KHz, Huntsman V3 Pro 8KHz, Huntsman V3 Pro Mini, Nostromo, Orbweaver, Orbweaver Chroma, Ornata, Reclusa X Mini 65%, Tartarus, Tartarus Chroma
 - **Razer, mouse:** Abyssus 1800, Abyssus 2014, DeathAdder 1800, DeathAdder 2013, DeathAdder 3.5G, DeathAdder 3.5G Black, Naga, Naga 2012, Naga Hex, Naga Hex (Red), Orochi 2011
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3
+- **SteelSeries, mouse:** Rival 5

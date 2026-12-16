@@ -14,6 +14,11 @@ pub fn show(cfg: &mut Config, ui: &mut egui::Ui, model: &ModelInfo) {
         return;
     };
     crate::heading(ui, "DPI", "Higher is faster. Each press of the DPI button goes to the next step.");
+    if let Some(most) = model.dpi_steps {
+        let kept = if cfg.dpi == DpiConfig::default() { " It keeps its own steps until you change these." } else { "" };
+        ui.label(RichText::new(format!("This mouse takes the first {most} steps.{kept}")).weak());
+        ui.add_space(8.0);
+    }
     let dpi = &mut cfg.dpi;
     let slider = |ui: &mut egui::Ui, v: &mut u16, label: egui::Id| {
         ui.add(egui::Slider::new(v, min..=max).logarithmic(true).step_by(50.0)).labelled_by(label);
@@ -43,6 +48,9 @@ pub fn show(cfg: &mut Config, ui: &mut egui::Ui, model: &ModelInfo) {
             *dpi = standard;
         }
     });
+    if model.buttons.is_empty() {
+        return; // none can be bound to it
+    }
     ui.add_space(14.0);
     ui.label(RichText::new("Sniper").family(theme::bold()));
     ui.label(RichText::new("A slower speed for precise aiming, while you hold a button.").weak());

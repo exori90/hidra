@@ -150,8 +150,9 @@ alone, because a mistake there could stop someone from typing.
 - **Done, untested:** effects, a colour per key, G-keys, and what
   the app has to do itself while it holds a keyboard: brightness, Windows lock, the
   media keys on the Fn row and the volume wheel. 31 models, by cable.
-- **Later:** wireless keyboards through their receiver (another way
-  to write colours); the K65 RGB Mini, K65 PRO Mini, K65 Plus, K70 PRO Mini and
+- **Left out:** lighting of wireless keyboards through their receiver, which seems to be
+  stored in the keyboard ([notes](protocol/bragi.md)).
+- **Later:** the K65 RGB Mini, K65 PRO Mini, K65 Plus, K70 PRO Mini and
   MAKR 75, whose key map has values nobody has explained; the Vanguard, Clipper and
   Galleon, whose events look different; remapping typing keys.
 
@@ -232,6 +233,11 @@ as before, so its installer updates version 0.2 and takes over the settings.
   DPI, lighting with a colour per key, and buttons of newer mice
   ([notes](protocol/razer.md)). Left out: macro keys on keyboards, which would cost
   the Fn keys; the oldest models; most headsets, which speak other protocols.
+- **Done, untested:** SteelSeries mice: DPI, lighting and batteries
+  ([notes](protocol/steelseries.md)). Left out: the Rival 5, which seems to store every
+  change; lighting of the Rival 310, 500, 600, 650, 700, 710, the Senseis and the Rival 3
+  Wireless, where the sources differ or are silent; buttons, which only the mouse itself
+  can change.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
   the computer with a restart after a crash, and a README with pictures.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the

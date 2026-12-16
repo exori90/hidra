@@ -59,6 +59,7 @@ impl Parts {
             dpi_button: b.and_then(|b| b.dpi),
             dpi_back_button: b.and_then(|b| b.dpi_back),
             dpi_range: self.dpi.as_ref().map(Dpi::range),
+            dpi_steps: None,
             leds: self.lights.as_ref().map(Lights::zone_names).unwrap_or_default(),
             keys: self.lights.as_ref().filter(|_| kind == Kind::Keyboard).map(Lights::keys).unwrap_or_default(),
             groups: b.map(|b| b.groups(kind)).unwrap_or_default(),

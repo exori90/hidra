@@ -47,6 +47,7 @@ impl Parts {
             dpi_button: b.and_then(|b| b.dpi),
             dpi_back_button: None,
             dpi_range: self.about.dpi_max.filter(|_| self.about.kind == Kind::Mouse).map(|max| (DPI_MIN, max)),
+            dpi_steps: None,
             leds: lights::names(self.about),
             keys: lights::keys(self.about),
             groups: b.map(Buttons::groups).unwrap_or_default(),
