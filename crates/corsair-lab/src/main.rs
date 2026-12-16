@@ -11,9 +11,11 @@
 //!   corsair-lab persist [SECONDS]     disables the side buttons, then switches
 //!                                     back to hardware mode and listens: do the
 //!                                     buttons still report as events?
+//!   corsair-lab profiles              reads the onboard profiles and prints
+//!                                     them; writes nothing, keeps the mode
 //!
-//! Every run ends with an all-enabled key map and hardware mode, also on
-//! Ctrl+C and panic. Refuses to run while iCUE or corsair-tray runs.
+//! Every run that writes ends with an all-enabled key map and hardware mode,
+//! also on Ctrl+C and panic. Refuses to run while iCUE or corsair-tray runs.
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +23,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use corsair_core::safety::{self, SoftwareModeGuard};
-use corsair_core::{icue, share};
+use corsair_core::{icue, onboard, share};
 use corsair_devices::{lookup, model, Protocol};
 use corsair_hid::discover::command_channel;
 use corsair_hid::{enumerate, Handle, HidApi};
@@ -32,7 +34,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
-        eprintln!("usage: corsair-lab buttons|heartbeat|persist [SECONDS]");
+        eprintln!("usage: corsair-lab buttons|heartbeat|silent|persist [SECONDS] | profiles");
         return ExitCode::from(2);
     };
     let secs: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60).clamp(5, 600);
@@ -74,6 +76,9 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
 
     let (channel, _) = command_channel(&api, &dev, info).ok_or("no command collection")?;
     let packet = channel.framing.packet_size();
+    if cmd == "profiles" {
+        return dump_profiles(&share(channel));
+    }
     let events = dev
         .collections
         .iter()
@@ -136,6 +141,28 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
     }
     println!("restored: key map all enabled, hardware mode");
     Ok(())
+}
+
+/// Read-only: no mode change, no writes.
+fn dump_profiles(t: &corsair_core::SharedTransport) -> Result<(), String> {
+    let dump = onboard::dump(t, bragi::TARGET_SELF);
+    for (id, data) in &dump {
+        match data {
+            Ok(d) => {
+                println!("{id:04X} ({} bytes)", d.len());
+                for row in d.chunks(16) {
+                    let hex: Vec<String> = row.iter().map(|b| format!("{b:02x}")).collect();
+                    let text: String = row.iter().map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' }).collect();
+                    println!("  {:<47}  {text}", hex.join(" "));
+                }
+            }
+            Err(e) => println!("{id:04X} failed: {e}"),
+        }
+    }
+    match &dump[&0x000F] {
+        Ok(_) => Ok(()),
+        Err(e) => Err(format!("profile list: {e}")),
+    }
 }
 
 /// Print button events until `duration` passes. Sends a heartbeat every 10 s

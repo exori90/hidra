@@ -3,7 +3,8 @@
 //! Writes are limited to what software binds need, and only through typed
 //! builders: the mode property, the heartbeat, and the key enable map
 //! resource. There is no generic SET, and no way to build firmware, reset,
-//! pairing or lighting writes.
+//! pairing or lighting writes. Onboard profile resources can be opened for
+//! reading only ([`ProfileResource`]); there is no builder that writes them.
 
 use crate::battery::ChargeState;
 
@@ -20,6 +21,8 @@ pub const CMD_SET: u8 = 0x01;
 pub const CMD_GET: u8 = 0x02;
 pub const CMD_CLOSE_HANDLE: u8 = 0x05;
 pub const CMD_WRITE_DATA: u8 = 0x06;
+pub const CMD_READ_DATA: u8 = 0x08;
+pub const CMD_PROBE_HANDLE: u8 = 0x09;
 pub const CMD_OPEN_HANDLE: u8 = 0x0D;
 pub const CMD_HEARTBEAT: u8 = 0x12;
 
@@ -50,6 +53,47 @@ pub enum Resource {
 /// Open `handle` on `resource`: `[target, 0x0D, handle, res_lo, res_hi]`.
 pub fn open_handle_request(target: u8, handle: u8, resource: Resource) -> [u8; 5] {
     [target, CMD_OPEN_HANDLE, handle, resource as u8, 0x00]
+}
+
+/// A resource that belongs to the onboard profiles. The constructor only
+/// accepts the known profile ranges, so pairing (0x05) and encryption key
+/// (0x06) resources can't be opened through it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ProfileResource(u16);
+
+impl ProfileResource {
+    /// Lists the profile headers.
+    pub const LIST: Self = Self(0x000F);
+
+    pub fn new(id: u16) -> Option<Self> {
+        matches!(id, 0x0007..=0x0009 | 0x000F | 0x6D60..=0x6DFF).then_some(Self(id))
+    }
+
+    pub fn id(self) -> u16 {
+        self.0
+    }
+}
+
+/// Open `handle` on an onboard profile resource, for reading.
+pub fn open_profile_request(target: u8, handle: u8, resource: ProfileResource) -> [u8; 5] {
+    let [lo, hi] = resource.0.to_le_bytes();
+    [target, CMD_OPEN_HANDLE, handle, lo, hi]
+}
+
+/// Ask for the size of the resource behind `handle`.
+pub fn probe_handle_request(target: u8, handle: u8) -> [u8; 3] {
+    [target, CMD_PROBE_HANDLE, handle]
+}
+
+/// Size from a probe reply's value (u32 LE after two bytes of unknown
+/// meaning).
+pub fn probed_size(value: &[u8]) -> Option<u32> {
+    Some(u32::from_le_bytes(value.get(2..6)?.try_into().ok()?))
+}
+
+/// Read the next chunk from `handle`. The reply's value is the data.
+pub fn read_handle_request(target: u8, handle: u8) -> [u8; 3] {
+    [target, CMD_READ_DATA, handle]
 }
 
 /// Close `handle`: `[target, 0x05, 0x01, handle]`.
@@ -247,6 +291,19 @@ mod tests {
         assert_eq!(w, vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 0]);
         assert!(write_key_map_request(TARGET_SELF, 1, &[2], 128).is_none());
         assert!(write_key_map_request(TARGET_SELF, 1, &[1; 60], 64).is_none());
+    }
+
+    #[test]
+    fn profile_reads() {
+        assert_eq!(ProfileResource::new(0x05), None);
+        assert_eq!(ProfileResource::new(0x06), None);
+        assert_eq!(ProfileResource::new(0x02), None);
+        let r = ProfileResource::new(0x6D70).unwrap();
+        assert_eq!(open_profile_request(TARGET_SELF, 1, r), [0x08, 0x0D, 0x01, 0x70, 0x6D]);
+        assert_eq!(probe_handle_request(TARGET_SELF, 1), [0x08, 0x09, 0x01]);
+        assert_eq!(read_handle_request(TARGET_SELF, 1), [0x08, 0x08, 0x01]);
+        assert_eq!(probed_size(&[0x08, 0x0E, 0x38, 0, 0, 0]), Some(0x38));
+        assert_eq!(probed_size(&[0x08, 0x0E]), None);
     }
 
     #[test]
