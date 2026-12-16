@@ -1,6 +1,9 @@
 //! `%APPDATA%\corsair-tray\config.toml`, shared by the tray app and the
 //! settings window. Created with defaults on first run.
 
+#[cfg(windows)]
+pub mod autostart;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -184,18 +187,23 @@ pub fn load_from(path: &Path) -> Result<Config, String> {
     }
 }
 
+/// Copy the file to `config.toml.bak`, if there is one.
+pub fn backup(path: &Path) -> Result<(), String> {
+    if path.exists() {
+        std::fs::copy(path, path.with_extension("toml.bak")).map_err(|e| format!("cannot back up {}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// Write the config through a temporary file, so a crash can't leave half a
-/// file. The previous file is kept as `config.toml.bak`. Comments the user
-/// added are not kept; the example block is written again.
+/// file. Comments the user added are not kept; the example block is written
+/// again.
 pub fn save_to(path: &Path, c: &Config) -> Result<(), String> {
     let err = |what: &str, e: &dyn std::fmt::Display| format!("cannot {what} {}: {e}", path.display());
     let body = toml::to_string(&c.clone().sanitized()).map_err(|e| err("encode", &e))?;
-    let text = format!("# corsair-tray settings. The previous version is in config.toml.bak.\n{body}\n{EXAMPLE}");
+    let text = format!("# corsair-tray settings.\n{body}\n{EXAMPLE}");
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| err("create the folder for", &e))?;
-    }
-    if path.exists() {
-        std::fs::copy(path, path.with_extension("toml.bak")).map_err(|e| err("back up", &e))?;
     }
     let tmp = path.with_extension("toml.tmp");
     std::fs::write(&tmp, text).map_err(|e| err("write", &e))?;
@@ -280,6 +288,7 @@ mod tests {
         });
         save_to(&path, &c).unwrap();
         assert_eq!(load_from(&path), Ok(c.clone()));
+        backup(&path).unwrap();
         save_to(&path, &Config::default()).unwrap();
         assert_eq!(load_from(&path.with_extension("toml.bak")), Ok(c));
         std::fs::write(&path, "profiles = 3").unwrap();

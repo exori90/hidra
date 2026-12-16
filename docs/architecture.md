@@ -178,11 +178,21 @@ trait Driver {
 
 ### `corsair-config` and `corsair-settings` (milestone 3)
 
-- `corsair-config` is the settings file: types, load, and a save that goes
-  through a temporary file and keeps `config.toml.bak`.
+- `corsair-config` is the settings file: types, load, a save that goes through
+  a temporary file, a separate backup to `config.toml.bak`, and the Run value.
 - `corsair-settings` is the window (`eframe` with the `glow` renderer). It only
   edits the file and never opens a device. The tray app gets a Windows
   folder-change notification (no polling) and applies the new settings.
+- The window saves by itself 0.3 s after the last change and backs the file up
+  once, before its first save. A file that can't be read is never overwritten
+  unless the user asks for new settings. When the window gets the focus it
+  loads the file again if it was edited elsewhere.
+- `Binder::update` in the tray applies settings without leaving software mode,
+  so the lights don't blink while someone edits. A device is only let go and
+  taken over again when that can't work, such as for the effect `mouse`.
+- The layout of the button tiles comes from `button_groups` in `data/models/`.
+- The program list shows programs with an open window (`EnumWindows`), read once
+  when the dialog opens. Programs are stored by file name.
 - A save from the window drops comments the user wrote in the file.
 
 ## Portability
@@ -194,7 +204,6 @@ write that doc when a Linux user exists.
 
 ## What we deliberately don't do
 
-- No lighting effects engine (the device's hardware lighting stays on).
 - No firmware updates, pairing, or receiver re-pairing.
 - No cooling, PSU, memory, display or SCUF support.
 - No background service, no driver, no sensor polling.

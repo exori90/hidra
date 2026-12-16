@@ -8,23 +8,59 @@ whole peripheral range. Rust, Windows first, portable design.
 No kernel driver, no service, no CPU or sensor monitoring: one tray app
 started from the user's Run key.
 
-Status: read-only probe works (milestone 1). See the [plan](docs/plan.md).
+Status: mouse binds, per-program profiles, lighting and DPI work on the
+Scimitar RGB Elite. Battery is built but untested, for lack of a wireless
+device. See the [plan](docs/plan.md).
+
+## Install
+
+```powershell
+cargo build --release -p corsair-tray -p corsair-settings
+.\tools\install-local.ps1
+```
+
+This copies both programs to `%LOCALAPPDATA%\Programs\corsair-tray`, starts
+the app and, the first time, makes it start with Windows. Run it again to
+update. Use a normal
+terminal: what a packaged (MSIX) app starts gets private copies of the settings
+folder and the Run key, which are gone after a restart.
+
+## Use
+
+Click the tray icon to open the settings. Changes are saved and applied as you
+make them; *Undo changes* goes back to how things were when the window opened.
+
+- **Buttons:** click a button, then choose what it does. *Add a program* gives
+  a game or program its own buttons, starting as a copy of *All programs*.
+- **Lighting:** effects, brightness, one colour or one per light.
+- **DPI:** the steps of the DPI button, and the sniper speed.
+
+Buttons with their own action stop sending their normal input and the app
+performs the action instead. The mouse is put back in hardware mode when the app
+quits (right-click the icon, *Quit*, or `corsair-tray.exe --quit`).
+
+The settings are in `%APPDATA%\corsair-tray\config.toml` and can be edited by
+hand. The version from before the window last changed it is `config.toml.bak`.
+Log: `%LOCALAPPDATA%\corsair-tray\corsair-tray.log`.
+
+```toml
+[[profiles]]
+name = "Default"
+[profiles.binds]
+"Side 1" = "F13"
+"Side 2" = "media:play_pause"
+```
+
+Button names come from `data/models/`.
+
+## Probe
 
 ```powershell
 cargo run -p corsair-probe -- --raw
 ```
 
-The probe sends only GET requests and refuses to run while iCUE is running.
-
-The tray app (milestone 2) shows battery for wireless devices:
-
-```powershell
-cargo build --release -p corsair-tray
-.\target\release\corsair-tray.exe
-```
-
-Settings: `%APPDATA%\corsair-tray\config.toml`. Log:
-`%LOCALAPPDATA%\corsair-tray\corsair-tray.log`. It pauses while iCUE runs.
+The probe sends only GET requests. The probe and the app don't touch devices
+while iCUE is running.
 
 ## Docs
 
@@ -43,30 +79,3 @@ Settings: `%APPDATA%\corsair-tray\config.toml`. Log:
 ```powershell
 python -I tools/gen_device_table.py --fetch $env:TEMP\corsair-refs
 ```
-
-### Mouse binds (milestone 3, in testing)
-
-Build both programs, then pick *Mouse buttons and settings...* from the tray
-menu. Saving applies the change at once.
-
-```powershell
-cargo build --release -p corsair-tray -p corsair-settings
-```
-
-You can also edit `config.toml` by hand:
-
-```toml
-[[profiles]]
-name = "Default"
-[profiles.binds]
-"Side 1" = "F13"
-"Side 2" = "media:play_pause"
-```
-
-Lighting and DPI have their own tabs in the settings window (`[lighting]` and
-`[dpi]` in the file). To replace the exe while the app runs, first run
-`corsair-tray.exe --quit`.
-
-Button names come from `data/models/`. Bound buttons stop sending their
-normal input and the app performs the action instead. The mouse is put back
-in hardware mode when the app quits.

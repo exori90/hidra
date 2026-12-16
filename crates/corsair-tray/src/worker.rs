@@ -50,7 +50,29 @@ struct Binder {
     map: Vec<u8>,
     active: Arc<Mutex<BTreeMap<usize, Action>>>,
     stop: Arc<AtomicBool>,
-    threads: Vec<JoinHandle<()>>,
+    thread: Option<JoinHandle<()>>,
+    dpi: Option<Arc<Mutex<DpiControl>>>,
+    lighting: LightingConfig,
+    light_stop: Arc<AtomicBool>,
+    light_thread: Option<JoinHandle<()>>,
+}
+
+/// What the config asks of one model.
+struct Wanted {
+    profiles: Vec<Profile>,
+}
+
+/// `None` when the config leaves this model alone, so it can stay in hardware
+/// mode.
+fn wanted(cfg: &Config, m: &ModelInfo) -> Option<Wanted> {
+    let mut profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons)).collect();
+    let has_binds = profiles.iter().any(|p| !p.binds.is_empty());
+    let has_lighting = cfg.lighting.effect != Effect::Mouse && !m.leds.is_empty();
+    let has_dpi = cfg.dpi != DpiConfig::default() && m.dpi_range.is_some();
+    if let (Some(b), Some(_)) = (m.dpi_button, m.dpi_range) {
+        binds::add_dpi_button(&mut profiles, usize::from(b));
+    }
+    (has_binds || has_lighting || has_dpi).then_some(Wanted { profiles })
 }
 
 impl Binder {
@@ -61,30 +83,74 @@ impl Binder {
         let active = Arc::new(Mutex::new(BTreeMap::new()));
         let stop = Arc::new(AtomicBool::new(false));
         // A problem with DPI or lights must not take the binds down.
-        let mut dpi = model.dpi_range.map(|range| DpiControl::new(Arc::clone(&guard), &cfg.dpi, range));
-        if let Some(Err(e)) = dpi.as_mut().map(DpiControl::start) {
-            tracing::warn!("{}: DPI: {e}", dev.name);
-        }
+        let dpi = model.dpi_range.map(|range| {
+            let mut d = DpiControl::new(Arc::clone(&guard), &cfg.dpi, range);
+            if let Err(e) = d.start() {
+                tracing::warn!("{}: DPI: {e}", dev.name);
+            }
+            Arc::new(Mutex::new(d))
+        });
+        let dpi_events = dpi.clone();
         let (a, s, name) = (Arc::clone(&active), Arc::clone(&stop), dev.name.clone());
-        let threads = vec![std::thread::spawn(move || {
-            let mut perform = |action: &Action, down: bool| match (action, dpi.as_mut()) {
+        let thread = std::thread::spawn(move || {
+            let mut perform = |action: &Action, down: bool| match (action, dpi_events.as_ref()) {
                 (Action::Dpi(d), Some(dpi)) => {
-                    if let Err(e) = dpi.perform(*d, down) {
+                    if let Err(e) = dpi.lock().unwrap().perform(*d, down) {
                         tracing::warn!("{name}: DPI: {e}");
                     }
                 }
                 _ => inject(action, down),
             };
             event_loop(&mut *events, &a, &s, &mut perform, &name);
-        })];
-        let mut b = Self { name: dev.name.clone(), model, guard, still_frame: None, profiles, map: Vec::new(), active, stop, threads };
+        });
+        let mut b = Self {
+            name: dev.name.clone(),
+            model,
+            guard,
+            still_frame: None,
+            profiles,
+            map: Vec::new(),
+            active,
+            stop,
+            thread: Some(thread),
+            dpi,
+            lighting: cfg.lighting.clone(),
+            light_stop: Arc::default(),
+            light_thread: None,
+        };
         b.apply(fg)?;
-        b.light(&cfg.lighting);
+        b.light();
         Ok(b)
     }
 
+    /// Take new settings without leaving software mode, so the lights don't
+    /// blink and the binds keep working while someone edits.
+    fn update(&mut self, w: Wanted, cfg: &Config, fg: Option<&str>) -> Result<(), String> {
+        self.profiles = w.profiles;
+        self.apply(fg)?;
+        if let Some(dpi) = &self.dpi {
+            dpi.lock().unwrap().reconfigure(&cfg.dpi).map_err(|e| e.to_string())?;
+        }
+        if self.lighting != cfg.lighting {
+            self.stop_lights();
+            self.lighting = cfg.lighting.clone();
+            self.light();
+        }
+        Ok(())
+    }
+
+    fn stop_lights(&mut self) {
+        self.light_stop.store(true, Ordering::SeqCst);
+        if let Some(t) = self.light_thread.take() {
+            let _ = t.join();
+        }
+        self.light_stop = Arc::default();
+        self.still_frame = None;
+    }
+
     /// Start the lighting effect: one write, or a thread for an animation.
-    fn light(&mut self, cfg: &LightingConfig) {
+    fn light(&mut self) {
+        let cfg = &self.lighting;
         if self.model.leds.is_empty() {
             return;
         }
@@ -101,8 +167,8 @@ impl Binder {
             self.refresh_lights();
             return;
         }
-        let (guard, stop, name) = (Arc::clone(&self.guard), Arc::clone(&self.stop), self.name.clone());
-        self.threads.push(std::thread::spawn(move || {
+        let (guard, stop, name) = (Arc::clone(&self.guard), Arc::clone(&self.light_stop), self.name.clone());
+        self.light_thread = Some(std::thread::spawn(move || {
             let start = Instant::now();
             let mut last = None;
             while !stop.load(Ordering::SeqCst) {
@@ -142,7 +208,8 @@ impl Binder {
 impl Drop for Binder {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        for t in self.threads.drain(..) {
+        self.stop_lights();
+        if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
         // With the threads gone this holds the last reference to the guard,
@@ -218,7 +285,10 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             }
             Ok(Cmd::Config(c)) => {
                 cfg = c;
-                need_discover = true; // rebuild binders with the new profiles
+                if update_binders(&mut binders, &devices, &cfg, foreground.as_deref()) {
+                    continue;
+                }
+                need_discover = true;
             }
             Ok(Cmd::Foreground(f)) => {
                 if foreground.as_deref() != Some(f.as_str()) {
@@ -300,21 +370,29 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     safety::restore_all();
 }
 
+/// Apply a new config to the devices we hold. False if that isn't enough: a
+/// device has to be taken over or let go, or an update failed.
+fn update_binders(binders: &mut [Binder], devices: &[Device], cfg: &Config, fg: Option<&str>) -> bool {
+    let held_before = devices.iter().filter(|d| model(d.pid).is_some()).count();
+    if binders.is_empty() || binders.len() != held_before {
+        return false;
+    }
+    binders.iter_mut().all(|b| {
+        // "Leave the lights alone" needs the mouse's own lighting back.
+        let lights_off_hand = cfg.lighting.effect == Effect::Mouse && b.lighting.effect != Effect::Mouse;
+        let Some(w) = wanted(cfg, b.model).filter(|_| !lights_off_hand) else { return false };
+        b.update(w, cfg, fg).map_err(|e| tracing::warn!("{}: {e}", b.name)).is_ok()
+    })
+}
+
 /// Take over a device that has a model file when the config asks for binds,
 /// lighting or other DPI steps than its own. If there is nothing to do but it was left in software mode (a crash, another program),
 /// put it back in hardware mode.
 fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injector, binders: &mut Vec<Binder>) {
     let Some(ctl) = d.bragi.clone() else { return };
     let Some(m) = model(d.pid) else { return };
-    let mut profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons)).collect();
-    let has_binds = profiles.iter().any(|p| !p.binds.is_empty());
-    let has_lighting = cfg.lighting.effect != Effect::Mouse && !m.leds.is_empty();
-    let has_dpi = cfg.dpi != DpiConfig::default() && m.dpi_range.is_some();
-    if (has_binds || has_lighting || has_dpi) && d.events.is_some() {
-        if let (Some(b), Some(_)) = (m.dpi_button, m.dpi_range) {
-            binds::add_dpi_button(&mut profiles, usize::from(b));
-        }
-        match Binder::start(d, m, profiles, cfg, fg, Arc::clone(inject)) {
+    if let Some(w) = wanted(cfg, m).filter(|_| d.events.is_some()) {
+        match Binder::start(d, m, w.profiles, cfg, fg, Arc::clone(inject)) {
             Ok(b) => binders.push(b),
             Err(e) => tracing::warn!("{}: not taken over: {e}", d.name),
         }

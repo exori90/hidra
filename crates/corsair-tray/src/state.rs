@@ -21,7 +21,7 @@ pub struct Snapshot {
 impl DeviceState {
     pub fn line(&self) -> String {
         match &self.battery {
-            None => format!("{}: no battery", self.name),
+            None => format!("{}: connected", self.name),
             Some(b) => match (b.percent, b.state) {
                 (_, ChargeState::Disconnected) => format!("{}: disconnected", self.name),
                 (Some(p), ChargeState::Charging) => format!("{}: {p}% charging", self.name),

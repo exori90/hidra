@@ -13,12 +13,28 @@ pub struct DpiControl {
     stages: Vec<u16>,
     sniper: u16,
     stage: usize,
+    range: (u16, u16),
 }
 
 impl DpiControl {
-    pub fn new(guard: Arc<SoftwareModeGuard>, cfg: &DpiConfig, (min, max): (u16, u16)) -> Self {
-        let stages = cfg.stages.iter().map(|s| (*s).clamp(min, max)).collect();
-        Self { guard, stages, sniper: cfg.sniper.clamp(min, max), stage: 0 }
+    pub fn new(guard: Arc<SoftwareModeGuard>, cfg: &DpiConfig, range: (u16, u16)) -> Self {
+        let mut d = Self { guard, stages: Vec::new(), sniper: 0, stage: 0, range };
+        d.set(cfg);
+        d
+    }
+
+    fn set(&mut self, cfg: &DpiConfig) {
+        let (min, max) = self.range;
+        self.stages = cfg.stages.iter().map(|s| (*s).clamp(min, max)).collect();
+        self.sniper = cfg.sniper.clamp(min, max);
+    }
+
+    /// New steps from the settings; applied at once if the step in use changed.
+    pub fn reconfigure(&mut self, cfg: &DpiConfig) -> Result<(), TransportError> {
+        let before = self.stages[self.stage];
+        self.set(cfg);
+        self.stage = self.stage.min(self.stages.len() - 1);
+        if self.stages[self.stage] == before { Ok(()) } else { self.apply() }
     }
 
     /// Set the step used last time, or on a first run the one nearest to the

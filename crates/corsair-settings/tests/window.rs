@@ -1,101 +1,161 @@
 //! Drives the window off-screen; nothing opens on the desktop.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use corsair_settings::SettingsApp;
+use corsair_config::{load_from, Effect};
+use corsair_settings::{theme, SettingsApp};
+use eframe::egui::{Key, Modifiers, Theme};
 use egui_kittest::kittest::Queryable;
-use egui_kittest::Harness;
+use egui_kittest::{Harness, HarnessBuilder};
+
+type Window = Harness<'static, SettingsApp>;
 
 fn temp_config(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("corsair-settings-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
     dir.join("config.toml")
 }
 
-fn window(path: PathBuf) -> Harness<'static, SettingsApp> {
-    Harness::builder()
-        .with_size([780.0, 640.0])
-        .build_ui_state(|ui, app: &mut SettingsApp| app.show(ui), SettingsApp::open(path))
+fn clean(path: &Path) {
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
+    let mut themed = false;
+    let mut w = builder.with_size([980.0, 720.0]).build_ui_state(
+        move |ui, app: &mut SettingsApp| {
+            // Fonts apply from the next frame on.
+            if !std::mem::replace(&mut themed, true) {
+                theme::apply(ui.ctx());
+                return;
+            }
+            app.show(ui)
+        },
+        SettingsApp::open(path.into()),
+    );
+    w.run_steps(3);
+    w
+}
+
+fn window(path: &Path) -> Window {
+    start(Harness::builder(), path)
+}
+
+fn click(w: &mut Window, label: &str) {
+    w.get_by_label(label).click();
+    w.run_steps(3);
+}
+
+fn click_containing(w: &mut Window, label: &str) {
+    w.get_by_label_contains(label).click();
+    w.run_steps(3);
+}
+
+/// Long enough for the automatic save.
+fn wait(w: &mut Window) {
+    w.run_steps(20);
 }
 
 #[test]
-fn record_a_key_and_save() {
+fn record_a_key_and_undo() {
     let path = temp_config("record");
-    let mut w = window(path.clone());
-    w.run();
+    let mut w = window(&path);
+    wait(&mut w);
     assert!(!path.exists(), "opening must not write the file");
-    let side1 = corsair_devices::MODELS[0].buttons.iter().position(|b| *b == "Side 1").unwrap() - 1; // Left is hidden
-    w.get_all_by_label("Record key").nth(side1).unwrap().click();
-    w.run();
-    w.key_press_modifiers(eframe::egui::Modifiers::CTRL, eframe::egui::Key::Z);
-    w.run();
-    assert_eq!(w.state().config().profiles[0].binds.get("Side 1").map(String::as_str), Some("ctrl+z"));
-    w.get_by_label("Save").click();
-    w.run();
-    let on_disk = corsair_config::load_from(&path).unwrap();
-    assert_eq!(&on_disk, w.state().config());
-    w.get_by_label("Saved");
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
-}
+    click_containing(&mut w, "Side 1: ");
+    click(&mut w, "Key or shortcut");
+    w.key_press_modifiers(Modifiers::CTRL, Key::Z);
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.profiles[0].binds["Side 1"], "ctrl+z");
+    w.get_by_label_contains("Ctrl + Z   (click to change)");
 
-#[test]
-fn a_bad_action_cannot_be_saved() {
-    let path = temp_config("bad");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let text = "[[profiles]]\nname = \"P\"\n[profiles.binds]\n\"side 1\" = \"nonsense\"\n";
-    std::fs::write(&path, text).unwrap();
-    let mut w = window(path.clone());
-    w.run();
-    w.get_by_label("Add profile").click();
-    w.run();
-    w.get_by_label("Save").click();
-    w.run();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    click(&mut w, "Media and volume");
+    assert_eq!(w.state().config(), &c, "nothing changes until something is chosen");
+    click(&mut w, "Mute");
+    wait(&mut w);
+    assert_eq!(load_from(&path).unwrap().profiles[0].binds["Side 1"], "media:mute");
+
+    click(&mut w, "Undo changes");
+    wait(&mut w);
+    assert!(load_from(&path).unwrap().profiles[0].binds.is_empty());
+    clean(&path);
 }
 
 #[test]
 fn lighting_and_dpi_are_saved() {
     let path = temp_config("light");
-    let mut w = window(path.clone());
-    w.run();
-    w.get_by_label("Lighting").click();
-    w.run();
-    w.get_by_label("Rainbow").click();
-    w.run();
-    w.get_by_label("DPI").click();
-    w.run();
-    w.get_by_label("Add step").click();
-    w.run();
-    w.get_by_label("Save").click();
-    w.run();
-    let c = corsair_config::load_from(&path).unwrap();
-    assert_eq!(c.lighting.effect, corsair_config::Effect::Rainbow);
-    assert_eq!(c.dpi.stages, [800, 1500, 3000, 6000, 9000, 18000]);
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    let mut w = window(&path);
+    click(&mut w, "Lighting");
+    click(&mut w, "Steady colour");
+    click(&mut w, "All lights: Red");
+    click(&mut w, "Use a different colour for each light");
+    click(&mut w, "Logo: Green");
+    click(&mut w, "DPI");
+    click(&mut w, "+ Add a step");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.lighting.effect, Effect::Static);
+    assert_eq!(c.lighting.colors(&["Logo", "Scroll wheel"]), [[0, 255, 0], [255, 0, 0]]);
+    assert_eq!(c.dpi.stages, [800, 1500, 3000, 6000, 9000, 13500]);
+    clean(&path);
+}
+
+#[test]
+fn an_unreadable_file_is_kept_until_the_user_agrees() {
+    let path = temp_config("bad");
+    std::fs::write(&path, "profiles = 3").unwrap();
+    let mut w = window(&path);
+    click_containing(&mut w, "Side 2: ");
+    click(&mut w, "Do nothing");
+    wait(&mut w);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "profiles = 3");
+    click(&mut w, "Start over with new settings");
+    assert_eq!(load_from(&path).unwrap().profiles[0].binds["Side 2"], "disabled");
+    assert_eq!(std::fs::read_to_string(path.with_extension("toml.bak")).unwrap(), "profiles = 3");
+    clean(&path);
 }
 
 /// Writes pictures for a human to look at:
 /// `cargo test -p corsair-settings -- --ignored pictures`
 #[test]
-#[ignore = "needs a GPU adapter; writes target/settings-*.png"]
+#[ignore = "needs a GPU adapter; writes target/ui-*.png"]
 fn pictures() {
-    let path = temp_config("picture");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(
-        &path,
-        "[lighting]\neffect = \"static\"\ncolor = \"#0080ff\"\n[lighting.zones]\nLogo = \"#ff4000\"\n[[profiles]]\nname = \"Default\"\n[profiles.binds]\n\"Side 1\" = \"F1\"\n\"Side 2\" = \"media:play_pause\"\n[[profiles]]\nname = \"Game\"\napps = [\"game.exe\"]\n",
-    )
-    .unwrap();
-    let mut w = Harness::builder()
-        .with_size([780.0, 660.0])
-        .wgpu()
-        .build_ui_state(|ui, app: &mut SettingsApp| app.show(ui), SettingsApp::open(path.clone()));
-    for tab in ["Buttons", "DPI", "Lighting"] {
-        w.run();
-        w.get_all_by_label(tab).next().unwrap().click();
-        w.run();
-        w.render().unwrap().save(format!("{}/../../target/settings-{}.png", env!("CARGO_MANIFEST_DIR"), tab.to_lowercase())).unwrap();
+    let path = temp_config("pictures");
+    let mut text = String::from("[lighting]\neffect = \"rainbow\"\n[[profiles]]\nname = \"Default\"\n[profiles.binds]\n");
+    for i in 1..=12 {
+        text += &format!("\"Side {i}\" = \"F{i}\"\n");
     }
-    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    text += "[[profiles]]\nname = \"Game\"\napps = [\"game.exe\"]\n[profiles.binds]\n\"Side 1\" = \"ctrl+shift+s\"\n\"Side 2\" = \"media:play_pause\"\n\"Side 3\" = \"launch:C:\\\\Program Files\\\\Some Long Program Name.exe\"\n\"Side 4\" = \"dpi:sniper\"\n";
+    std::fs::write(&path, text).unwrap();
+    for (theme, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
+        let mut w = start(Harness::builder().with_theme(theme).wgpu(), &path);
+        let shot = |w: &mut Window, name: &str| {
+            w.remove_cursor();
+            w.run_steps(3);
+            w.render().unwrap().save(format!("{}/../../target/ui-{name}{suffix}.png", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        };
+        shot(&mut w, "start");
+        click_containing(&mut w, "Side 1: ");
+        shot(&mut w, "buttons");
+        click(&mut w, "Game");
+        click_containing(&mut w, "Side 2: ");
+        shot(&mut w, "profile");
+        click(&mut w, "+ Add a program");
+        shot(&mut w, "add-program");
+        click(&mut w, "Cancel");
+        click(&mut w, "Lighting");
+        shot(&mut w, "lighting");
+        click(&mut w, "Steady colour");
+        click(&mut w, "Use a different colour for each light");
+        shot(&mut w, "colours");
+        click(&mut w, "DPI");
+        shot(&mut w, "dpi");
+        click(&mut w, "General");
+        shot(&mut w, "general");
+        click(&mut w, "Undo changes");
+        wait(&mut w);
+    }
+    clean(&path);
 }

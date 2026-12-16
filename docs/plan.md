@@ -112,8 +112,9 @@ Goal: see the real devices before building on assumptions.
   whether the key map survives hardware mode (`corsair-lab persist`, which
   could let us keep hardware lighting), check what software mode does to the
   LEDs, and test the settings window with the tray app running.
-- **Settings window built:** `corsair-settings`, a separate program opened from
-  the tray menu. Tested off-screen only (`egui_kittest`).
+- **Settings window redesigned (2026-12-16):** button tiles with an editor,
+  a program list, effect and colour choices, saving by itself, a shorter tray
+  menu. Tested off-screen (`egui_kittest`).
 - **Onboard binds are parked.** We can read the profile files, but the layout
   of a keystroke action is unknown and finding it needs binds saved by iCUE.
   Standing rule from Gustav (2026-12-16): never ask for iCUE to be opened or

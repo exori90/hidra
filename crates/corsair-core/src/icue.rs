@@ -44,10 +44,10 @@ pub fn running() -> Vec<String> {
 
 /// iCUE's UI (`iCUE.exe`), its plugin hosts, and Corsair's services
 /// (`Corsair.Service.exe`, `CorsairCpuIdService.exe`, ...). Our own tools are
-/// named `corsair-*` and are excluded.
+/// named `corsair-*` (test programs `corsair_*`) and are excluded.
 pub fn is_icue(exe: &str) -> bool {
     let n = exe.to_ascii_lowercase();
-    if n.starts_with("corsair-") {
+    if n.starts_with("corsair-") || n.starts_with("corsair_") {
         return false;
     }
     n.starts_with("icue") || n.starts_with("corsair") || n.starts_with("cuell")
@@ -63,6 +63,7 @@ mod tests {
         assert!(is_icue("Corsair.Service.exe"));
         assert!(is_icue("CorsairCpuIdService.exe"));
         assert!(!is_icue("corsair-probe.exe"));
+        assert!(!is_icue("corsair_tray-8f0b30ddac475427.exe"));
         assert!(!is_icue("explorer.exe"));
     }
 }

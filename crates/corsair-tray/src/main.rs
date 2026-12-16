@@ -28,8 +28,8 @@ use corsair_config as config;
 fn main() {
     use std::sync::atomic::Ordering;
     use std::sync::mpsc;
-    use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{Icon, TrayIconBuilder};
+    use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     if std::env::args().any(|a| a == "--quit") {
         std::process::exit(i32::from(!win::quit_running_instance()));
@@ -53,6 +53,13 @@ fn main() {
         win::post_wake(ui_thread);
     })));
 
+    // A left click opens the settings; the right click is for the menu.
+    TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+            open_settings();
+        }
+    }));
+
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (snap_tx, snap_rx) = mpsc::channel();
     let worker_cfg = cfg.clone();
@@ -68,24 +75,27 @@ fn main() {
     });
 
     let menu = Menu::new();
-    let refresh = MenuItem::new("Refresh now", true, None);
-    let autostart = CheckMenuItem::new("Start with Windows", true, win::autostart_enabled(), None);
-    let settings = MenuItem::new("Mouse buttons and settings...", true, None);
+    let refresh = MenuItem::new("Look for devices again", true, None);
+    let autostart = CheckMenuItem::new("Start with Windows", true, config::autostart::enabled(), None);
+    let settings = MenuItem::new("Settings", true, None);
     let open_cfg = MenuItem::new("Open settings file", true, None);
     let open_log = MenuItem::new("Open log folder", true, None);
     let quit = MenuItem::new("Quit", true, None);
     let status = MenuItem::new("Starting...", false, None);
     let _ = menu.append(&status);
     let _ = menu.append(&PredefinedMenuItem::separator());
-    for item in [&settings as &dyn tray_icon::menu::IsMenuItem, &refresh, &autostart, &open_cfg, &open_log] {
+    let more = Submenu::new("More", true);
+    for item in [&refresh, &open_cfg, &open_log] {
+        let _ = more.append(item);
+    }
+    for item in [&settings as &dyn tray_icon::menu::IsMenuItem, &autostart, &more, &PredefinedMenuItem::separator(), &quit] {
         let _ = menu.append(item);
     }
-    let _ = menu.append(&PredefinedMenuItem::separator());
-    let _ = menu.append(&quit);
 
     let make_icon = |p, s, t| Icon::from_rgba(icon::battery_rgba(p, s, t), icon::SIZE, icon::SIZE).ok();
     let tray = match TrayIconBuilder::new()
         .with_menu(Box::new(menu.clone()))
+        .with_menu_on_left_click(false)
         .with_tooltip("Corsair: starting")
         .with_icon(make_icon(None, None, cfg.low_battery_percent).expect("icon"))
         .build()
@@ -103,6 +113,7 @@ fn main() {
     win::message_loop(|| {
         // Snapshots from the worker.
         while let Ok(snap) = snap_rx.try_recv() {
+            autostart.set_checked(config::autostart::enabled());
             let _ = tray.set_tooltip(Some(snap.tooltip()));
             let (p, s) = snap.lowest().map_or((None, None), |(p, s)| (Some(p), Some(s)));
             let _ = tray.set_icon(make_icon(p, s, cfg.low_battery_percent));
@@ -150,16 +161,16 @@ fn main() {
                 let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
                 let _ = cmd_tx.send(worker::Cmd::Rediscover);
             } else if e.id == autostart.id() {
-                let want = autostart.is_checked();
-                if let Err(err) = win::set_autostart(want) {
+                // The settings window can change this too, so go by the real
+                // state rather than the tick.
+                let want = !config::autostart::enabled();
+                let done = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| config::autostart::set(&exe, want));
+                if let Err(err) = done {
                     tracing::warn!("autostart: {err}");
                 }
-                autostart.set_checked(win::autostart_enabled());
+                autostart.set_checked(config::autostart::enabled());
             } else if e.id == settings.id() {
-                let exe = std::env::current_exe().map(|p| p.with_file_name("corsair-settings.exe"));
-                if let Err(err) = exe.and_then(|p| std::process::Command::new(p).spawn()) {
-                    tracing::warn!("cannot open the settings window: {err}");
-                }
+                open_settings();
             } else if e.id == open_cfg.id() {
                 let _ = std::process::Command::new("notepad.exe").arg(config::config_path()).spawn();
             } else if e.id == open_log.id() {
@@ -180,6 +191,16 @@ static CONFIG_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 
 #[cfg(windows)]
 static MENU_EVENTS: std::sync::Mutex<Vec<tray_icon::menu::MenuEvent>> = std::sync::Mutex::new(Vec::new());
+
+/// The settings window is its own program next to this one; if it is already
+/// open it comes to the front.
+#[cfg(windows)]
+fn open_settings() {
+    let exe = std::env::current_exe().map(|p| p.with_file_name("corsair-settings.exe"));
+    if let Err(err) = exe.and_then(|p| std::process::Command::new(p).spawn()) {
+        tracing::warn!("cannot open the settings window: {err}");
+    }
+}
 
 /// Log to `%LOCALAPPDATA%\corsair-tray\corsair-tray.log`, keeping one old
 /// file once it passes 1 MB.

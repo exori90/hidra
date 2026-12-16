@@ -107,6 +107,20 @@ fn models(dir: &std::path::Path) -> String {
             let b = b.as_str().unwrap();
             buttons.iter().position(|x| x == b).unwrap_or_else(|| panic!("{}: dpi_button {b}", f.display()))
         });
+        let index = |b: &toml::Value| {
+            let b = b.as_str().unwrap();
+            buttons.iter().position(|x| x == b).unwrap_or_else(|| panic!("{}: button {b}", f.display()))
+        };
+        let mut grouped = Vec::new();
+        let mut groups = String::new();
+        for g in v.get("button_groups").and_then(|g| g.as_array()).into_iter().flatten() {
+            let ids: Vec<usize> = g["buttons"].as_array().unwrap().iter().map(index).collect();
+            groups.push_str(&format!("ButtonGroup {{ name: {:?}, columns: {}, buttons: &{ids:?} }}, ", g["name"].as_str().unwrap(), g["columns"].as_integer().unwrap()));
+            grouped.extend(ids);
+        }
+        grouped.extend(protected.iter().map(|&p| p as usize));
+        grouped.sort_unstable();
+        assert!(grouped.iter().copied().eq(0..buttons.len()), "{}: every unprotected button must be in one button group", f.display());
         let range = ints("dpi_range");
         let dpi_range = match range[..] {
             [] => None,
@@ -115,7 +129,7 @@ fn models(dir: &std::path::Path) -> String {
         };
         let leds = strs("leds");
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, dpi_button: {dpi_button:?}, dpi_range: {dpi_range:?}, leds: &{leds:?} }},\n"
+            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_range: {dpi_range:?}, leds: &{leds:?} }},\n"
         ));
     }
     out.push_str("];\n");

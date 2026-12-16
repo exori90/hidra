@@ -34,6 +34,15 @@ pub struct DeviceInfo {
     pub notes: &'static str,
 }
 
+/// Buttons shown together in the settings window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ButtonGroup {
+    pub name: &'static str,
+    pub columns: u8,
+    /// Indices into [`ModelInfo::buttons`].
+    pub buttons: &'static [u8],
+}
+
 /// Hand-maintained per-model facts from `data/models/*.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelInfo {
@@ -43,6 +52,7 @@ pub struct ModelInfo {
     pub buttons: &'static [&'static str],
     /// Button indices that must never be disabled.
     pub protected: &'static [u8],
+    pub groups: &'static [ButtonGroup],
     /// The button that steps through DPI stages, if the model has one.
     pub dpi_button: Option<u8>,
     /// Lowest and highest DPI the sensor takes; `None` = DPI not supported.
@@ -86,6 +96,7 @@ mod tests {
         let m = model(0x1BE3).unwrap();
         assert_eq!(m.buttons.len(), 17);
         assert_eq!(m.protected, &[0]);
+        assert_eq!(m.groups.iter().map(|g| g.buttons.len()).sum::<usize>(), 16);
         assert_eq!(m.dpi_button, Some(3));
         assert_eq!(m.dpi_range, Some((100, 18000)));
         assert_eq!(m.leds.len(), 5);
