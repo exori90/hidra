@@ -202,6 +202,8 @@ fn an_unreadable_file_is_kept_until_the_user_agrees() {
     std::fs::write(&path, "profiles = 3").unwrap();
     let mut w = window(&path);
     click_containing(&mut w, "Side 2: ");
+    w.get_by_label("Do nothing").scroll_to_me();
+    w.run_steps(5);
     click(&mut w, "Do nothing");
     wait(&mut w);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "profiles = 3");
