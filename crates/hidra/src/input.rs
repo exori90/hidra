@@ -138,7 +138,7 @@ pub fn perform(action: &Action, down: bool) {
             }
         }
         // The worker handles DPI; it needs the device.
-        Action::Dpi(_) | Action::Launch(_) | Action::Disabled => {}
+        Action::Dpi(_) | Action::Keyboard(_) | Action::Launch(_) | Action::Disabled => {}
     }
 }
 

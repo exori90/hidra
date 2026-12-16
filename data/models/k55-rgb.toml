@@ -1,0 +1,24 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K55 RGB"
+pids = [0x1B3D]
+
+buttons = ["G1", "G2", "G3", "G4", "G5", "G6", "MR"]
+button_ids = [120, 121, 122, 123, 124, 125, 132]
+button_groups = [
+    { name = "G-keys", columns = 3, buttons = ["G1", "G2", "G3", "G4", "G5", "G6"] },
+    { name = "Other keys", columns = 3, buttons = ["MR"] },
+]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "zones"
+light_count = 3
+light_positions = "even"
+windows_keys = [61, 68]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "96 keyboard:lock",
+    "71 keyboard:brightness",
+]

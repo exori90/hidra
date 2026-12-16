@@ -335,3 +335,33 @@ From `olh` (slipstream, katarproW) and not tried by us.
   the mouse is target `0x09`.
 - The tilt "buttons" of the M65 Ultra and Darkstar report as event `09` and need
   their own commands; the app leaves them alone.
+
+## Keyboards
+
+Used by the tray app on keyboards with a cable. From `olh` and `ckb`; not tried on
+a real keyboard. Numbers per model are in `data/models`.
+
+- A keyboard is taken over like a mouse: software mode, heartbeat, key map on
+  resource `0x02`, events on MI_02.
+- **Keys** are numbered by their HID usage (A = 4) up to 101. After that: 102-104 mute
+  and volume, 105-112 modifiers (108 and 112 are the Windows keys), 113 brightness,
+  114 Windows lock, 122 Fn, 123-126 media, 127 MR, 131-136 G1-G6.
+- **Key map:** one byte per key. On most keyboards 1 is normal and 0 only reports an
+  event. Newer ones use 57 for a normal key and 63 for a modifier; without the
+  lowest bit the key no longer types. The app only clears that bit for bound
+  G-keys and for the Windows keys while they are locked.
+- **Long writes:** what doesn't fit in the `0x06` packet follows in
+  `[target, 0x07, handle, data]` packets. Each is answered.
+- **Events:** `payload[1] = 0x02`, then a bit per key, also for keys that work
+  normally. `payload[1] = 0x05` is the volume wheel: `payload[4]` is 1 for up and
+  255 for down.
+- **In software mode** the keyboard no longer does brightness, Windows lock, the
+  media keys on the Fn row or the wheel by itself. The app does them.
+- **Lights, older:** resource `0x01`, all reds, greens and blues as on mice. `olh`
+  writes 137 lights to the K60 RGB PRO and `ckb` 123; we write 123.
+- **Lights, newer:** resource `0x22`, `12 00` and then red, green and blue per light.
+  The length counts the two bytes as well. `ckb` finds out which one a keyboard
+  has by trying `0x01` first; we have it in the model file.
+- **Brightness:** property `0x02` (0 to 1000), or `0x44` (0 to 3) on keyboards without it.
+- Behind a receiver keyboards get their colours in another way (`olh`), which the app
+  doesn't have yet.

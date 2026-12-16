@@ -54,7 +54,7 @@ pub struct SettingsApp {
     load_error: Option<String>,
     save_error: Option<String>,
     page: Page,
-    /// The mice the tray app has seen, and the one shown.
+    /// The mice and keyboards the tray app has seen, and the one shown.
     mice: Vec<&'static ModelInfo>,
     mouse: usize,
     buttons: buttons::State,
@@ -113,7 +113,7 @@ impl SettingsApp {
         }
     }
 
-    /// Show the pages for these mice.
+    /// Show the pages for these mice and keyboards.
     pub fn with_mice(mut self, names: &[&str]) -> Self {
         self.set_mice(names);
         self
@@ -121,7 +121,7 @@ impl SettingsApp {
 
     fn shown(&self, page: Page) -> bool {
         match page {
-            Page::Buttons => !self.mice.is_empty(),
+            Page::Buttons => self.mice.get(self.mouse).is_some_and(|m| !m.buttons.is_empty()),
             Page::Lighting => self.mice.get(self.mouse).is_some_and(|m| !m.leds.is_empty()),
             Page::Dpi => self.mice.get(self.mouse).is_some_and(|m| m.dpi_range.is_some()),
             Page::Headset => self.headset.is_some(),
@@ -202,7 +202,10 @@ impl SettingsApp {
             self.banners(ui);
             match (self.page, self.mice.get(self.mouse).copied()) {
                 (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
-                (Page::Lighting, Some(model)) => lighting::show(&mut self.cfg.lighting, ui, model),
+                (Page::Lighting, Some(model)) => {
+                    let light = if model.keyboard.is_some() { &mut self.cfg.keyboard_lighting } else { &mut self.cfg.lighting };
+                    lighting::show(light, ui, model)
+                }
                 (Page::Dpi, Some(model)) => dpi::show(&mut self.cfg, ui, model),
                 (Page::Headset, _) => {
                     if let Some(h) = &self.headset {
@@ -232,11 +235,13 @@ impl SettingsApp {
         ui.add_space(14.0);
         if self.mice.len() > 1 {
             let before = self.mouse;
-            egui::ComboBox::from_id_salt("mouse").width(ui.available_width()).selected_text(self.mice[self.mouse].name).show_ui(ui, |ui| {
+            let l = ui.label(RichText::new("Device").small().weak());
+            let combo = egui::ComboBox::from_id_salt("mouse").width(ui.available_width()).selected_text(self.mice[self.mouse].name).show_ui(ui, |ui| {
                 for (i, m) in self.mice.iter().enumerate() {
                     ui.selectable_value(&mut self.mouse, i, m.name);
                 }
             });
+            combo.response.labelled_by(l.id);
             if self.mouse != before {
                 self.buttons = buttons::State::default();
             }
@@ -249,6 +254,8 @@ impl SettingsApp {
             if !self.shown(*page) {
                 continue;
             }
+            let keys = *page == Page::Buttons && self.mice.get(self.mouse).is_some_and(|m| m.keyboard.is_some());
+            let text = if keys { "Keys" } else { *text };
             let b = row_button(ui, self.page == *page, text, 38.0);
             if ui.add(b).clicked() {
                 self.page = *page;

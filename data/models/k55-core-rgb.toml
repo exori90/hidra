@@ -1,0 +1,20 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K55 CORE RGB"
+pids = [0x1BFE, 0x2B05]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "rgb"
+light_count = 11
+light_positions = "even"
+lock_light = 0
+# Keys in the key map, and what a normal and a modifier key have in it.
+key_map = [125, 1, 1]
+windows_keys = [108, 112]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "114 keyboard:lock",
+    "113 keyboard:brightness",
+]

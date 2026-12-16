@@ -21,6 +21,7 @@ pub const CMD_SET: u8 = 0x01;
 pub const CMD_GET: u8 = 0x02;
 pub const CMD_CLOSE_HANDLE: u8 = 0x05;
 pub const CMD_WRITE_DATA: u8 = 0x06;
+pub const CMD_CONTINUE_WRITE: u8 = 0x07;
 pub const CMD_READ_DATA: u8 = 0x08;
 pub const CMD_PROBE_HANDLE: u8 = 0x09;
 pub const CMD_OPEN_HANDLE: u8 = 0x0D;
@@ -51,7 +52,11 @@ pub fn heartbeat_request(target: u8) -> [u8; 2] {
 pub enum Resource {
     /// Live LED colours: all reds, then all greens, then all blues.
     Lighting = 0x01,
+    /// One byte per button or key: 1 = normal HID behaviour, 0 = only reported
+    /// as an event. Newer keyboards have more bits in it.
     KeyEnableMap = 0x02,
+    /// Live LED colours of newer keyboards: red, green and blue in turn.
+    KeyLighting = 0x22,
 }
 
 /// Open `handle` on `resource`: `[target, 0x0D, handle, res_lo, res_hi]`.
@@ -105,32 +110,27 @@ pub fn close_handle_request(target: u8, handle: u8) -> [u8; 4] {
     [target, CMD_CLOSE_HANDLE, 0x01, handle]
 }
 
-/// Write a key enable map in one packet:
-/// `[target, 0x06, handle, len_lo, len_hi, 0, 0, data...]`, one byte per
-/// button, 1 = normal HID behaviour, 0 = disabled (reported as an event).
-/// `None` if it doesn't fit in one packet or a byte isn't 0/1.
-pub fn write_key_map_request(target: u8, handle: u8, map: &[u8], packet_size: usize) -> Option<Vec<u8>> {
-    if map.iter().any(|&b| b > 1) {
-        return None;
-    }
-    write_data(target, handle, map, packet_size)
-}
-
-fn write_data(target: u8, handle: u8, data: &[u8], packet_size: usize) -> Option<Vec<u8>> {
-    if 7 + data.len() > packet_size {
-        return None;
-    }
+/// Write to an open handle:
+/// `[target, 0x06, handle, len_lo, len_hi, 0, 0, data...]`, and what doesn't
+/// fit in `[target, 0x07, handle, data...]` packets after it.
+pub fn write_requests(target: u8, handle: u8, data: &[u8], packet_size: usize) -> Vec<Vec<u8>> {
     let [lo, hi] = (data.len() as u16).to_le_bytes();
-    let mut v = vec![target, CMD_WRITE_DATA, handle, lo, hi, 0, 0];
-    v.extend_from_slice(data);
-    Some(v)
+    let (first, rest) = data.split_at(data.len().min(packet_size - 7));
+    let mut first_packet = vec![target, CMD_WRITE_DATA, handle, lo, hi, 0, 0];
+    first_packet.extend(first);
+    let more = rest.chunks(packet_size - 3).map(|c| [&[target, CMD_CONTINUE_WRITE, handle], c].concat());
+    std::iter::once(first_packet).chain(more).collect()
 }
 
-/// Write live LED colours to a handle opened on [`Resource::Lighting`].
-/// `None` if they don't fit in one packet.
-pub fn write_lighting_request(target: u8, handle: u8, leds: &[[u8; 3]], packet_size: usize) -> Option<Vec<u8>> {
-    let planes: Vec<u8> = (0..3).flat_map(|c| leds.iter().map(move |l| l[c])).collect();
-    write_data(target, handle, &planes, packet_size)
+/// Live colours for [`Resource::Lighting`].
+pub fn planar_colors(leds: &[[u8; 3]]) -> Vec<u8> {
+    (0..3).flat_map(|c| leds.iter().map(move |l| l[c])).collect()
+}
+
+/// Live colours for [`Resource::KeyLighting`]; the first two bytes are the
+/// kind of data.
+pub fn rgb_colors(leds: &[[u8; 3]]) -> Vec<u8> {
+    [0x12, 0x00].into_iter().chain(leds.iter().flatten().copied()).collect()
 }
 
 /// Full value of the brightness property.
@@ -140,6 +140,14 @@ pub const BRIGHTNESS_MAX: u16 = 1000;
 /// stays dark. The device keeps it without power.
 pub fn set_full_brightness_request(target: u8) -> [u8; 6] {
     let ([p0, p1], [v0, v1]) = (Property::BRIGHTNESS.0.to_le_bytes(), BRIGHTNESS_MAX.to_le_bytes());
+    [target, CMD_SET, p0, p1, v0, v1]
+}
+
+/// The same for keyboards with four steps of brightness.
+pub const COARSE_BRIGHTNESS_MAX: u16 = 3;
+
+pub fn set_full_coarse_brightness_request(target: u8) -> [u8; 6] {
+    let ([p0, p1], [v0, v1]) = (Property::COARSE_BRIGHTNESS.0.to_le_bytes(), COARSE_BRIGHTNESS_MAX.to_le_bytes());
     [target, CMD_SET, p0, p1, v0, v1]
 }
 
@@ -155,6 +163,8 @@ pub enum Event {
     /// Bitfield of pressed buttons that are disabled in the key map.
     Buttons(u32),
     Notification { id: u8, value: u8 },
+    /// One step of the volume wheel.
+    Wheel { up: bool },
     Other(u8),
 }
 
@@ -162,8 +172,15 @@ pub fn parse_event(payload: &[u8]) -> Option<Event> {
     match *payload.get(1)? {
         0x02 => Some(Event::Buttons(u32::from_le_bytes(payload.get(2..6)?.try_into().ok()?))),
         0x01 => Some(Event::Notification { id: *payload.get(2)?, value: *payload.get(3)? }),
+        0x05 if matches!(payload.get(4), Some(1 | 255)) => Some(Event::Wheel { up: payload[4] == 1 }),
         k => Some(Event::Other(k)),
     }
+}
+
+/// Whether a key of a keyboard is down, from a [`Event::Buttons`] packet. It
+/// has a bit for every key, also for those that work normally.
+pub fn key_down(payload: &[u8], key: u8) -> bool {
+    payload.get(2 + usize::from(key / 8)).is_some_and(|b| b >> (key % 8) & 1 != 0)
 }
 
 /// A Bragi property number (16-bit, little endian on the wire).
@@ -195,6 +212,7 @@ impl Property {
     /// Seconds since a wireless device was last used.
     pub const IDLE: Self = Self(0x40);
     pub const HW_LAYOUT: Self = Self(0x41);
+    pub const COARSE_BRIGHTNESS: Self = Self(0x44);
 
     pub fn name(self) -> &'static str {
         match self.0 {
@@ -220,6 +238,7 @@ impl Property {
             0x36 => "sub-device bitfield",
             0x40 => "idle time",
             0x41 => "hardware layout",
+            0x44 => "coarse brightness",
             _ => "unknown",
         }
     }
@@ -327,18 +346,24 @@ mod tests {
         assert_eq!(set_mode_request(TARGET_SELF, Mode::Hardware), [0x08, 0x01, 0x03, 0x00, 0x01]);
         assert_eq!(open_handle_request(TARGET_SELF, 1, Resource::KeyEnableMap), [0x08, 0x0D, 0x01, 0x02, 0x00]);
         assert_eq!(close_handle_request(TARGET_SELF, 1), [0x08, 0x05, 0x01, 0x01]);
-        let w = write_key_map_request(TARGET_SELF, 1, &[1, 1, 0], 128).unwrap();
-        assert_eq!(w, vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 0]);
-        assert!(write_key_map_request(TARGET_SELF, 1, &[2], 128).is_none());
-        assert!(write_key_map_request(TARGET_SELF, 1, &[1; 60], 64).is_none());
+        let w = write_requests(TARGET_SELF, 1, &[1, 1, 0], 128);
+        assert_eq!(w, [[0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 0]]);
+        let data: Vec<u8> = (0..137).collect();
+        let w = write_requests(TARGET_SELF, 1, &data, 64);
+        assert_eq!(w.iter().map(Vec::len).collect::<Vec<_>>(), [64, 64, 3 + 137 - 57 - 61]);
+        assert_eq!(w[0][..8], [0x08, 0x06, 0x01, 137, 0, 0, 0, 0]);
+        assert_eq!(w[1][..4], [0x08, 0x07, 0x01, 57]);
+        assert_eq!(w[2][..4], [0x08, 0x07, 0x01, 118]);
     }
 
     #[test]
     fn lighting_and_dpi() {
         // Same frame layout as the `omp` test vector: planes, not triples.
-        let w = write_lighting_request(TARGET_SELF, 0, &[[255, 0, 0], [0, 128, 1]], 128).unwrap();
-        assert_eq!(w, vec![0x08, 0x06, 0x00, 0x06, 0x00, 0x00, 0x00, 255, 0, 0, 128, 0, 1]);
-        assert!(write_lighting_request(TARGET_SELF, 0, &[[0; 3]; 20], 64).is_none());
+        let leds = [[255, 0, 0], [0, 128, 1]];
+        let w = write_requests(TARGET_SELF, 0, &planar_colors(&leds), 128);
+        assert_eq!(w, [[0x08, 0x06, 0x00, 0x06, 0x00, 0x00, 0x00, 255, 0, 0, 128, 0, 1]]);
+        assert_eq!(rgb_colors(&leds), [0x12, 0, 255, 0, 0, 0, 128, 1]);
+        assert_eq!(set_full_coarse_brightness_request(TARGET_SELF), [0x08, 0x01, 0x44, 0x00, 3, 0]);
         assert_eq!(set_full_brightness_request(TARGET_SELF), [0x08, 0x01, 0x02, 0x00, 0xE8, 0x03]);
         assert_eq!(set_dpi_request(TARGET_SELF, Property::DPI_X, 1500), [0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
         assert_eq!(set_dpi_request(TARGET_SELF, Property::DPI_Y, 800), [0x08, 0x01, 0x22, 0x00, 0x20, 0x03]);
@@ -360,6 +385,9 @@ mod tests {
     #[test]
     fn events() {
         assert_eq!(parse_event(&[0x00, 0x02, 0x20, 0x00, 0x00, 0x00]), Some(Event::Buttons(0x20)));
+        let keys = [0x00, 0x02, 0x20, 0, 0, 0x04];
+        assert_eq!([5, 26, 6, 200].map(|k| key_down(&keys, k)), [true, true, false, false]);
+        assert_eq!(parse_event(&[0x00, 0x05, 0, 0, 255]), Some(Event::Wheel { up: false }));
         assert_eq!(parse_event(&[0x00, 0x01, 0x36, 0x01]), Some(Event::Notification { id: 0x36, value: 1 }));
     }
 

@@ -1440,6 +1440,7 @@ dependencies = [
 name = "hidra"
 version = "0.3.2"
 dependencies = [
+ "corsair-devices",
  "hidra-config",
  "hidra-core",
  "hidra-corsair",

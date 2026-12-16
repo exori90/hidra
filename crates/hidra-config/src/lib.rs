@@ -31,6 +31,7 @@ pub struct Config {
     pub profiles: Vec<ProfileConfig>,
     pub dpi: DpiConfig,
     pub lighting: LightingConfig,
+    pub keyboard_lighting: LightingConfig,
     pub headset: HeadsetConfig,
 }
 
@@ -65,7 +66,7 @@ impl Default for DpiConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LightingConfig {
-    /// "mouse" (leave the lights alone), "off", "static", "breathing",
+    /// "own" (leave the lights alone), "off", "static", "breathing",
     /// "cycle" or "rainbow".
     pub effect: Effect,
     /// "#rrggbb", for static and breathing.
@@ -78,7 +79,7 @@ pub struct LightingConfig {
 
 impl Default for LightingConfig {
     fn default() -> Self {
-        Self { effect: Effect::Mouse, color: "#ffffff".into(), brightness: 100, zones: BTreeMap::new() }
+        Self { effect: Effect::Own, color: "#ffffff".into(), brightness: 100, zones: BTreeMap::new() }
     }
 }
 
@@ -114,13 +115,14 @@ pub struct ProfileConfig {
 }
 
 impl ProfileConfig {
-    /// Resolve against a model's button names. Bad entries are logged and
+    /// Resolve against a model's button names. Buttons it doesn't have are
+    /// skipped: they may be on another device. Bad actions are logged and
     /// skipped so one typo doesn't disable every bind.
     pub fn resolve(&self, buttons: &[&str]) -> hidra_core::binds::Profile {
         let mut binds = BTreeMap::new();
         for (button, action) in &self.binds {
             let Some(i) = hidra_core::binds::button_index(buttons, button) else {
-                tracing::warn!("profile {:?}: unknown button {button:?}", self.name);
+                tracing::debug!("profile {:?}: no button {button:?} here", self.name);
                 continue;
             };
             match hidra_core::binds::parse_action(action) {
@@ -136,17 +138,23 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 
 impl Config {
+    pub fn lighting_for(&self, model: &hidra_core::ModelInfo) -> &LightingConfig {
+        if model.keyboard.is_some() { &self.keyboard_lighting } else { &self.lighting }
+    }
+
     /// Clamp values so a typo can't make the app hammer the devices.
     fn sanitized(mut self) -> Self {
         self.poll_seconds = self.poll_seconds.clamp(30, 3600);
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
-        self.lighting.brightness = self.lighting.brightness.min(100);
+        for l in [&mut self.lighting, &mut self.keyboard_lighting] {
+            l.brightness = l.brightness.min(100);
+        }
         if self.dpi.stages.is_empty() {
             self.dpi.stages = DpiConfig::default().stages;
         }
@@ -268,7 +276,7 @@ pub fn save_dpi_stage(stage: usize) {
     }
 }
 
-const EXAMPLE: &str = r#"# Button binds (mouse buttons are named in data/models, e.g. "Side 1").
+const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/models, e.g. "Side 1", "G1").
 # Bound buttons stop sending their normal input; the app performs the action.
 # Actions: "F13", "ctrl+shift+s", "media:play_pause", "mouse:back",
 #          "launch:C:\\Windows\\notepad.exe", "dpi:next", "dpi:sniper",

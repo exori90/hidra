@@ -16,6 +16,7 @@ use hidra_hid::{enumerate, Channel, Found, Handle, HidApi, Notify, PhysicalDevic
 
 use crate::driver::PairedDevice;
 use crate::mouse::BragiMouse;
+use crate::nxp_keyboard::NxpKeyboard;
 use crate::nxp_mouse::NxpMouse;
 use crate::receiver::{self, Receiver, Watcher};
 use crate::{product_name, title_case, BragiControl, BragiDriver, HeadsetLegacyDriver, NxpDriver};
@@ -55,7 +56,7 @@ pub fn event_collection(api: &HidApi, dev: &PhysicalDevice) -> Option<Handle> {
 }
 
 /// The vendor collection with input report 3, which carries the button events of
-/// older mice. Which interface it is on under Windows is not known.
+/// older mice and keyboards. Which interface it is on under Windows is not known.
 fn nxp_events(api: &HidApi, dev: &PhysicalDevice) -> Option<Handle> {
     dev.collections.iter().filter(|c| c.is_vendor()).filter_map(|c| Handle::open(api, c).ok()).find(|h| {
         h.collections().is_ok_and(|cs| cs.iter().any(|c| c.is_vendor() && c.reports_of(ReportKind::Input).any(|r| r.id == 3)))
@@ -64,7 +65,9 @@ fn nxp_events(api: &HidApi, dev: &PhysicalDevice) -> Option<Handle> {
 
 /// Only models with a file in `data/models` can be taken over.
 fn mouse(pid: u16, ctl: BragiControl, events: Option<Handle>) -> Option<Box<dyn hidra_core::Mouse>> {
-    Some(Box::new(BragiMouse::new(model(pid)?, ctl, events)))
+    // Behind a receiver keyboards want their colours in yet another way (olh).
+    let model = model(pid).filter(|m| m.keyboard.is_none() || ctl.receiver.is_none())?;
+    Some(Box::new(BragiMouse::new(model, ctl, events)))
 }
 
 /// Framing for the VOID battery request: output report 0xC9, input 0x64.
@@ -166,7 +169,12 @@ pub fn discover(api: &HidApi, notify: &Notify) -> Found {
                     key: key(0x08),
                     name,
                     driver: Box::new(NxpDriver::new(t.clone())),
-                    mouse: model(dev.pid).map(|m| Box::new(NxpMouse::new(m, t, nxp_events(api, &dev))) as _),
+                    mouse: model(dev.pid).map(|m| -> Box<dyn hidra_core::Mouse> {
+                        match NxpKeyboard::new(m, t.clone(), m.keyboard.and_then(|_| nxp_events(api, &dev))) {
+                            Some(k) => Box::new(k),
+                            None => Box::new(NxpMouse::new(m, t, nxp_events(api, &dev))),
+                        }
+                    }),
                 });
             }
             Protocol::HeadsetLegacy => match headset_legacy_framing(&colls) {

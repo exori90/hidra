@@ -13,7 +13,7 @@ pub mod fake;
 pub mod framing;
 pub mod icon;
 pub mod lighting;
-mod model;
+pub mod model;
 pub mod processes;
 
 pub use battery::{Battery, ChargeState};
@@ -97,20 +97,25 @@ pub trait Headset {
     fn set_auto_off(&mut self, minutes: u16) -> Result<(), TransportError>;
 }
 
-/// The button states of a mouse we have taken over.
+/// The button states of a mouse or keyboard we have taken over.
 pub trait ButtonSource: Send {
-    /// One bit per button, or `None` if nothing changed within `timeout_ms`.
+    /// One bit per button (keyboards: see [`ModelInfo::key_bits`]), or `None` if nothing changed within `timeout_ms`.
     fn read(&mut self, timeout_ms: i32) -> Result<Option<u32>, TransportError>;
 }
 
-/// A mouse we have taken over. Dropping it gives the mouse back as it was.
+/// A mouse or keyboard we have taken over. Dropping it gives it back as it was.
 pub trait MouseControl: Send + Sync {
     /// Keep the mouse ours; call this at least every 20 s. `false` if
     /// something else took it away.
     fn heartbeat(&self) -> Result<bool, TransportError>;
     /// 1 = the button works as usual, 0 = it only reports to us.
     fn set_key_map(&self, map: &[u8]) -> Result<(), TransportError>;
-    /// Show live colours, one per LED in the model's order.
+    /// Switch the Windows key of a keyboard off or on again.
+    fn set_windows_lock(&self, _on: bool) -> Result<(), TransportError> {
+        Ok(())
+    }
+    /// Show live colours, one per LED in the model's order; keyboards: one per
+    /// key.
     fn set_lighting(&self, leds: &[[u8; 3]]) -> Result<(), TransportError>;
     /// Make sure the device's own brightness doesn't dim our colours. True if
     /// it had to be changed.
@@ -123,7 +128,7 @@ pub trait MouseControl: Send + Sync {
 /// What taking a mouse over gives.
 pub type TakenOver = (Arc<dyn MouseControl>, Box<dyn ButtonSource>);
 
-/// A mouse whose buttons, lights and DPI the app can handle.
+/// A mouse or keyboard whose buttons, lights and DPI the app can handle.
 pub trait Mouse: Send {
     fn model(&self) -> &'static ModelInfo;
     /// Take the mouse over. Works once per discovery.

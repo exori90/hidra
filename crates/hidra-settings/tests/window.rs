@@ -24,6 +24,10 @@ fn clean(path: &Path) {
 }
 
 fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
+    start_with(builder, path, &["Scimitar RGB Elite (Bragi)"])
+}
+
+fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) -> Window {
     let mut themed = false;
     let mut w = builder.with_size([980.0, 720.0]).build_ui_state(
         move |ui, app: &mut SettingsApp| {
@@ -34,7 +38,7 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
             }
             app.show(ui)
         },
-        SettingsApp::open(path.into()).with_mice(&["Scimitar RGB Elite (Bragi)"]).with_headset(HeadsetState {
+        SettingsApp::open(path.into()).with_mice(mice).with_headset(HeadsetState {
             name: "Arctis Pro Wireless".into(),
             info: HeadsetInfo { sidetone_max: 9, auto_off: (0..=90).step_by(10).collect() },
             set: HeadsetConfig::default(),
@@ -106,6 +110,30 @@ fn lighting_and_dpi_are_saved() {
     assert_eq!(c.lighting.colors(&["Logo", "Scroll wheel"]), [[0, 255, 0], [255, 0, 0]]);
     assert_eq!(c.dpi.stages, [800, 1500, 3000, 6000, 9000, 13500]);
     clean(&path);
+}
+
+#[test]
+fn a_keyboard_has_its_own_lighting_and_keys() {
+    let path = temp_config("keyboard");
+    let mut w = start_with(Harness::builder(), &path, &["K95 Platinum XT"]);
+    assert!(w.query_by_label("DPI").is_none());
+    click_containing(&mut w, "G1: ");
+    click(&mut w, "Media and volume");
+    click(&mut w, "Mute");
+    click(&mut w, "Lighting");
+    click(&mut w, "Steady colour");
+    click(&mut w, "All lights: Green");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.profiles[0].binds["G1"], "media:mute");
+    assert_eq!((c.keyboard_lighting.effect, c.keyboard_lighting.color.as_str()), (Effect::Static, "#00ff00"));
+    assert_eq!(c.lighting.effect, Effect::Own, "the mouse keeps its lights");
+    clean(&path);
+
+    // A keyboard without keys to bind starts on its lighting.
+    let w = start_with(Harness::builder(), &temp_config("keyboard2"), &["K70 PRO"]);
+    assert!(w.query_by_label("Keys").is_none());
+    w.get_by_label("Keyboard's own");
 }
 
 #[test]
@@ -181,6 +209,12 @@ fn pictures() {
         shot(&mut w, "headset");
         click(&mut w, "General");
         shot(&mut w, "general");
+        let mut k = start_with(Harness::builder().with_theme(theme).wgpu(), &path, &["K95 Platinum XT", "Scimitar RGB Elite (Bragi)"]);
+        click_containing(&mut k, "G1: ");
+        shot(&mut k, "keys");
+        click(&mut k, "Lighting");
+        click(&mut k, "Rainbow");
+        shot(&mut k, "keyboard-lighting");
         click(&mut w, "Undo changes");
         wait(&mut w);
     }

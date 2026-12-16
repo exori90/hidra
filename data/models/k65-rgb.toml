@@ -1,0 +1,18 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K65 RGB"
+pids = [0x1B17]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "nxp9"
+light_count = 144
+light_positions = "nxp"
+lock_light = 8
+windows_keys = [61, 68]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "96 keyboard:lock",
+    "71 keyboard:brightness",
+]

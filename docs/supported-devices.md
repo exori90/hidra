@@ -8,7 +8,8 @@
   it with this app. Please expect surprises.
 - **Planned:** not supported yet. The app leaves these devices alone.
 
-Wireless devices count both with a cable and through their receiver. Firmware
+Wireless devices count both with a cable and through their receiver. Wireless
+keyboards are different: lighting and G-keys need the cable. Firmware
 updates and pairing are not planned. Cooling, power supplies, memory and
 displays are out of scope.
 
@@ -41,13 +42,42 @@ Not confirmed on the tested devices yet:
 | Corsair | headset | Virtuoso MAX Wireless | battery |
 | Corsair | headset | Virtuoso RGB Wireless XT | battery |
 | Corsair | headset | Virtuoso SE | battery |
-| Corsair | keyboard | K100 AIR | battery |
-| Corsair | keyboard | K57 RGB Wireless | battery |
+| Corsair | keyboard | K100 | G-keys, lighting |
+| Corsair | keyboard | K100 AIR | G-keys, lighting, battery |
+| Corsair | keyboard | K55 Core RGB | lighting |
+| Corsair | keyboard | K55 Core TKL RGB | lighting |
+| Corsair | keyboard | K55 PRO RGB | G-keys, lighting |
+| Corsair | keyboard | K55 RGB | G-keys, lighting |
+| Corsair | keyboard | K55 RGB PRO XT | G-keys, lighting |
+| Corsair | keyboard | K57 RGB Wireless | G-keys, lighting, battery |
+| Corsair | keyboard | K60 PRO RGB SE | lighting |
+| Corsair | keyboard | K60 PRO TKL | lighting |
+| Corsair | keyboard | K60 RGB PRO | lighting |
+| Corsair | keyboard | K60 RGB PRO LP | lighting |
 | Corsair | keyboard | K63 (non-RGB) Wireless | battery |
 | Corsair | keyboard | K65 Plus Wireless | battery |
+| Corsair | keyboard | K65 RGB | lighting |
+| Corsair | keyboard | K65 RGB Rapidfire | lighting |
+| Corsair | keyboard | K68 RGB | lighting |
+| Corsair | keyboard | K70 Core RGB | lighting |
+| Corsair | keyboard | K70 Core TKL | lighting |
 | Corsair | keyboard | K70 Core TKL Wireless | battery |
+| Corsair | keyboard | K70 LUX RGB | lighting |
+| Corsair | keyboard | K70 MAX | lighting |
 | Corsair | keyboard | K70 PPO Mini | battery |
+| Corsair | keyboard | K70 PRO | lighting |
+| Corsair | keyboard | K70 PRO TKL | lighting |
+| Corsair | keyboard | K70 RGB | lighting |
+| Corsair | keyboard | K70 RGB MK2 | lighting |
+| Corsair | keyboard | K70 RGB Rapidfire | lighting |
+| Corsair | keyboard | K70 RGB TKL | lighting |
+| Corsair | keyboard | K70 RGB TKL CS | lighting |
+| Corsair | keyboard | K95 | G-keys, lighting |
+| Corsair | keyboard | K95 Platinum | G-keys, lighting |
+| Corsair | keyboard | K95 Platinum XT | G-keys, lighting |
 | Corsair | keyboard | MAKR 75 | battery |
+| Corsair | keyboard | Strafe RGB | lighting |
+| Corsair | keyboard | Strafe RGB MK2 | lighting |
 | Corsair | keyboard | Vanguard 96 Wireless | battery |
 | Corsair | keyboard | Vanguard 99 AIR | battery |
 | Corsair | mouse | Dark Core | battery |
@@ -109,7 +139,7 @@ Not confirmed on the tested devices yet:
 
 - **Corsair, headset:** HS80 RGB USB
 - **Corsair, headset stand:** ST100
-- **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K100, K55 Core RGB, K55 Core TKL RGB, K55 PRO RGB, K55 RGB, K55 RGB PRO XT, K60 PRO Mono, K60 PRO RGB SE, K60 PRO TKL, K60 RGB PRO, K60 RGB PRO LP, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB, K65 RGB Mini, K65 RGB Rapidfire, K66, K68 (non-RGB), K68 RGB, K70 Core RGB, K70 Core TKL, K70 LUX, K70 LUX RGB, K70 MAX, K70 PRO, K70 PRO TKL, K70 RGB, K70 RGB MK2, K70 RGB Rapidfire, K70 RGB TKL, K70 RGB TKL CS, K70 Rfire (non-RGB), K95, K95 Platinum, K95 Platinum XT, Strafe (non-RGB), Strafe (non-RGB) 2, Strafe RGB, Strafe RGB MK2, Vanguard 96, Vanguard 96 PRO
+- **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K60 PRO Mono, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB Mini, K66, K68 (non-RGB), K70 LUX, K70 Rfire (non-RGB), Strafe (non-RGB), Strafe (non-RGB) 2, Vanguard 96, Vanguard 96 PRO
 - **Corsair, mouse:** Harpoon, Katar, M65, Sabre L, Sabre N, Sabre O, Sabre O2, Sabre V2 PRO, Sabre V2 PRO CF, Sabre V2 PRO MG, Sabre V3 PRO
 - **Corsair, mousepad:** MM700 3XL RGB, MM700 RGB, MM800 RGB Polaris
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3

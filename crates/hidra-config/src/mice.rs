@@ -1,4 +1,5 @@
-//! The mice the tray app saw last, so the settings window shows their buttons.
+//! The mice and keyboards the tray app saw last, so the settings window shows
+//! their buttons.
 //! One model name per line. Not edited by the user.
 
 use std::path::{Path, PathBuf};

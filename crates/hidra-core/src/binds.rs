@@ -8,6 +8,8 @@
 //!   `media:volume_up`, `media:volume_down`, `media:mute`
 //!   `mouse:left|right|middle|back|forward`
 //!   `dpi:next`, `dpi:prev`, `dpi:sniper`  DPI stage; sniper while held
+//!   `keyboard:lock`                       Windows key on or off
+//!   `keyboard:brightness|brighter|dimmer` keyboard light: next step, up, down
 //!   `launch:C:\path\to\program.exe`       started on press
 //!   `disabled`                            the button does nothing
 
@@ -33,12 +35,24 @@ pub enum DpiAction {
     Sniper,
 }
 
+/// What the special keys of a keyboard do; the app does it for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyboardAction {
+    /// Switch the Windows key off or on again.
+    Lock,
+    /// The next brightness, and off after the highest.
+    Brightness,
+    Brighter,
+    Dimmer,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Pressed in order on button down, released in reverse on button up.
     Keys(Vec<Vk>),
     Mouse(MouseButton),
     Dpi(DpiAction),
+    Keyboard(KeyboardAction),
     Launch(String),
     Disabled,
 }
@@ -131,6 +145,15 @@ pub fn parse_action(s: &str) -> Result<Action, String> {
             other => return Err(format!("unknown DPI action {other:?}")),
         }));
     }
+    if let Some(k) = lower.strip_prefix("keyboard:") {
+        return Ok(Action::Keyboard(match k {
+            "lock" => KeyboardAction::Lock,
+            "brightness" => KeyboardAction::Brightness,
+            "brighter" => KeyboardAction::Brighter,
+            "dimmer" => KeyboardAction::Dimmer,
+            other => return Err(format!("unknown keyboard action {other:?}")),
+        }));
+    }
     // `media:` names contain no '+', so a whole-string lookup covers them.
     if lower.starts_with("media:") {
         return key_vk(&lower).map(|v| Action::Keys(vec![v])).ok_or_else(|| format!("unknown media key {s:?}"));
@@ -184,12 +207,21 @@ pub fn key_map(profile: Option<&Profile>, buttons: usize, protected: &[u8]) -> V
 /// sure there is a profile for programs no profile names. In software mode
 /// the device no longer does this by itself.
 pub fn add_dpi_buttons(profiles: &mut Vec<Profile>, buttons: &[(usize, DpiAction)]) {
+    let actions: Vec<_> = buttons.iter().map(|&(b, a)| (b, Action::Dpi(a))).collect();
+    add_actions(profiles, &actions);
+}
+
+/// The same for any action, such as those of a keyboard's special keys.
+pub fn add_actions(profiles: &mut Vec<Profile>, actions: &[(usize, Action)]) {
+    if actions.is_empty() {
+        return;
+    }
     if !profiles.iter().any(|p| p.apps.is_empty()) {
         profiles.push(Profile { name: "(none)".into(), apps: Vec::new(), binds: BTreeMap::new() });
     }
     for p in profiles {
-        for &(button, action) in buttons {
-            p.binds.entry(button).or_insert(Action::Dpi(action));
+        for (button, action) in actions {
+            p.binds.entry(*button).or_insert_with(|| action.clone());
         }
     }
 }

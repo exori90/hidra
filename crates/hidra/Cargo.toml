@@ -32,5 +32,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_Devices_HumanInterfaceDevice",
 ] }
 
+[dev-dependencies]
+corsair-devices.workspace = true
+
 [build-dependencies]
 winresource = "0.1"

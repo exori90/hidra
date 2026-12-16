@@ -1,4 +1,4 @@
-//! The Lighting page. Changes show on the mouse itself as they are made; the
+//! The Lighting page. Changes show on the device itself as they are made; the
 //! dots show the same colours in the window.
 
 use hidra_config::{color_text, parse_color, Effect, LightingConfig};
@@ -14,7 +14,7 @@ const EFFECTS: &[(&str, Effect)] = &[
     ("Steady colour", Effect::Static),
     ("Breathing", Effect::Breathing),
     ("Off", Effect::Off),
-    ("Mouse's own", Effect::Mouse),
+    ("", Effect::Own),
 ];
 
 const SWATCHES: &[(&str, [u8; 3])] = &[
@@ -29,24 +29,28 @@ const SWATCHES: &[(&str, [u8; 3])] = &[
     ("Pink", [255, 0, 128]),
 ];
 
+const KEYBOARD_DOTS: usize = 15;
+
 pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     if model.leds.is_empty() {
-        crate::heading(ui, "Lighting", "This mouse's lights can't be changed here.");
+        crate::heading(ui, "Lighting", &format!("This {}'s lights can't be changed here.", model.kind()));
         return;
     }
-    crate::heading(ui, "Lighting", "Changes show on the mouse right away.");
+    crate::heading(ui, "Lighting", &format!("Changes show on the {} right away.", model.kind()));
+    let own = if model.keyboard.is_some() { "Keyboard's own" } else { "Mouse's own" };
     ui.horizontal_wrapped(|ui| {
         for (text, effect) in EFFECTS {
-            let b = egui::Button::new(*text).selected(light.effect == *effect).min_size([112.0, 42.0].into());
+            let text = if *effect == Effect::Own { own } else { *text };
+            let b = egui::Button::new(text).selected(light.effect == *effect).min_size([112.0, 42.0].into());
             if ui.add(b).clicked() {
                 light.effect = *effect;
             }
         }
     });
-    if light.effect == Effect::Mouse {
+    if light.effect == Effect::Own {
         ui.label(RichText::new("The app leaves the lights alone. They may stay dark.").weak());
     }
-    if matches!(light.effect, Effect::Mouse | Effect::Off) {
+    if matches!(light.effect, Effect::Own | Effect::Off) {
         return;
     }
     ui.add_space(8.0);
@@ -68,6 +72,9 @@ fn colors(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     let mut each = !light.zones.is_empty();
     if !each && color_row(ui, "All lights", &mut main) {
         light.color = color_text(main);
+    }
+    if model.leds.len() < 2 {
+        return;
     }
     if ui.checkbox(&mut each, "Use a different colour for each light").changed() {
         light.zones = if each { model.leds.iter().map(|l| (l.to_string(), light.color.clone())).collect() } else { Default::default() };
@@ -123,9 +130,22 @@ fn color_row(ui: &mut egui::Ui, what: &str, c: &mut [u8; 3]) -> bool {
 
 fn preview(light: &LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     let t = ui.input(|i| i.time) as f32;
-    let colors = light.colors(model.leds);
-    let Some(now) = frame(light.effect, &colors, light.brightness, t) else { return };
+    let mut colors = light.colors(model.leds);
+    // A keyboard gets a row of dots from its left to its right.
+    if model.keyboard.is_some() {
+        colors = vec![colors[0]; KEYBOARD_DOTS];
+    }
+    let Some(now) = frame(light.effect, &colors, &[], light.brightness, t) else { return };
     ui.horizontal(|ui| {
+        if model.keyboard.is_some() {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for c in now {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
+                ui.painter().rect_filled(rect, 6.0, rgb(c));
+                ui.painter().rect_stroke(rect, 6.0, ui.visuals().widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
+            }
+            return;
+        }
         for (led, c) in model.leds.iter().zip(now) {
             ui.allocate_ui(Vec2::new(92.0, 62.0), |ui| {
                 ui.vertical_centered(|ui| {

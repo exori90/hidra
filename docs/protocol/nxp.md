@@ -82,3 +82,22 @@ From `olh`, `ckb` and the corsair-protocol notes. Not tried on a real mouse.
   `olh` is unclear about right and middle, so those are left alone.
 - The Dark Core and Dark Core SE have a lighting protocol of their own and the
   M65 RGB, Sabre and Katar are only in `ckb`; those are not taken over.
+
+## Taking over a keyboard
+
+From `olh` and `ckb`. Not tried on a real keyboard.
+
+- Software and hardware mode as on mice. `ckb` waits 30 ms after each and sends
+  hardware mode twice, and so do we.
+- **Keys:** `07 40 count 00` and then `key, mode`, at most 30 per packet, and
+  `07 05 02 00 03` to make it count. Modes as on mice, and `01` and `08` let the
+  keyboard do brightness and Windows lock itself. The app sets every key below 144:
+  all to normal, except brightness, lock, bound G-keys and locked Windows keys.
+- **Events:** input report `03` with a bit per key. Here the bit is the key number
+  itself, not one less.
+- **Lights, 24 bits:** per colour three bulk packets `7F n length 00 data` with 60, 60
+  and 48 lights, then `07 28 colour 03 01`; the last byte is `02` for blue.
+- **Lights, 9 bits,** for the K65 RGB, K70 RGB and K95 RGB: 3 bits per colour, 7 is
+  dark, two lights per byte, all in four bulk packets, then `07 27 00 00 D8`. (`ckb`;
+  `olh` uses 24 bits here too, which `ckb` says flickers.)
+- **K55 RGB:** three zones, `07 25 00 00` and then r, g, b for each.

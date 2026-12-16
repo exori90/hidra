@@ -8,14 +8,16 @@ use serde::{Deserialize, Serialize};
 pub enum Effect {
     /// Don't touch the lights.
     #[default]
-    Mouse,
+    #[serde(alias = "mouse")]
+    Own,
     Off,
     Static,
     /// The chosen colours fading in and out.
     Breathing,
     /// All LEDs go through the rainbow together.
     Cycle,
-    /// The rainbow spread over the LEDs, moving.
+    /// The rainbow from the first to the last LED, or from left to right over a
+    /// keyboard, moving.
     Rainbow,
 }
 
@@ -33,22 +35,28 @@ impl Effect {
 const BREATH_SECONDS: f32 = 4.0;
 const CYCLE_SECONDS: f32 = 10.0;
 
-/// Colours `t` seconds in. `None` for [`Effect::Mouse`].
-pub fn frame(effect: Effect, colors: &[[u8; 3]], brightness: u8, t: f32) -> Option<Vec<[u8; 3]>> {
+/// Colours `t` seconds in. `None` for [`Effect::Own`].
+///
+/// `positions` says for each LED how far along the rainbow it is, 0 to 255;
+/// empty if they are evenly spread.
+pub fn frame(effect: Effect, colors: &[[u8; 3]], positions: &[u8], brightness: u8, t: f32) -> Option<Vec<[u8; 3]>> {
     let level = f32::from(brightness.min(100)) / 100.0;
     let scale = |c: [u8; 3], k: f32| c.map(|v| (f32::from(v) * k).round() as u8);
     let n = colors.len().max(1) as f32;
     let led = |(i, &c): (usize, &[u8; 3])| match effect {
-        Effect::Mouse | Effect::Off => [0; 3],
+        Effect::Own | Effect::Off => [0; 3],
         Effect::Static => scale(c, level),
         Effect::Breathing => {
             let phase = t / BREATH_SECONDS * std::f32::consts::TAU;
             scale(c, level * (0.5 + 0.5 * phase.cos()))
         }
         Effect::Cycle => scale(hue(t / CYCLE_SECONDS), level),
-        Effect::Rainbow => scale(hue(t / CYCLE_SECONDS + i as f32 / n), level),
+        Effect::Rainbow => {
+            let along = positions.get(i).map_or(i as f32 / n, |&p| f32::from(p) / 256.0);
+            scale(hue(t / CYCLE_SECONDS + along), level)
+        }
     };
-    (effect != Effect::Mouse).then(|| colors.iter().enumerate().map(led).collect())
+    (effect != Effect::Own).then(|| colors.iter().enumerate().map(led).collect())
 }
 
 /// Full-strength colour at `turn` around the colour wheel (0 = red).
@@ -83,12 +91,13 @@ mod tests {
     #[test]
     fn frames() {
         let c = [[200, 100, 0], [0, 0, 255]];
-        assert_eq!(frame(Effect::Mouse, &c, 100, 0.0), None);
-        assert_eq!(frame(Effect::Off, &c, 100, 0.0).unwrap(), [[0; 3]; 2]);
-        assert_eq!(frame(Effect::Static, &c, 50, 9.0).unwrap(), [[100, 50, 0], [0, 0, 128]]);
-        assert_eq!(frame(Effect::Breathing, &c, 100, 2.0).unwrap(), [[0; 3]; 2]);
-        assert_eq!(frame(Effect::Cycle, &c, 100, 0.0).unwrap(), [[255, 0, 0]; 2]);
-        assert_eq!(frame(Effect::Rainbow, &c, 100, 0.0).unwrap(), [[255, 0, 0], [0, 255, 255]]);
+        assert_eq!(frame(Effect::Own, &c, &[], 100, 0.0), None);
+        assert_eq!(frame(Effect::Off, &c, &[], 100, 0.0).unwrap(), [[0; 3]; 2]);
+        assert_eq!(frame(Effect::Static, &c, &[], 50, 9.0).unwrap(), [[100, 50, 0], [0, 0, 128]]);
+        assert_eq!(frame(Effect::Breathing, &c, &[], 100, 2.0).unwrap(), [[0; 3]; 2]);
+        assert_eq!(frame(Effect::Cycle, &c, &[], 100, 0.0).unwrap(), [[255, 0, 0]; 2]);
+        assert_eq!(frame(Effect::Rainbow, &c, &[], 100, 0.0).unwrap(), [[255, 0, 0], [0, 255, 255]]);
+        assert_eq!(frame(Effect::Rainbow, &c, &[128, 0], 100, 0.0).unwrap(), [[0, 255, 255], [255, 0, 0]]);
     }
 
     #[test]

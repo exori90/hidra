@@ -1,0 +1,18 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "Strafe RGB MK.2"
+pids = [0x1B48]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "nxp24"
+light_count = 168
+light_positions = "nxp"
+lock_light = 8
+windows_keys = [61, 68]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "96 keyboard:lock",
+    "71 keyboard:brightness",
+]

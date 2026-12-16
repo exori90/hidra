@@ -4,13 +4,13 @@
 //! event thread per bound device that performs the actions.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use hidra_core::binds::{self, Action, DpiAction, Profile};
+use hidra_core::binds::{self, Action, DpiAction, KeyboardAction, Profile};
 use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
 use hidra_hid::{Brand, Found, HidApi, Notify};
 
@@ -40,7 +40,57 @@ const HEARTBEAT: Duration = Duration::from_secs(10);
 /// Time between frames of an animated lighting effect.
 const FRAME: Duration = Duration::from_millis(50);
 
-/// A mouse we have taken over: binds, DPI steps and lighting.
+/// Steps of the keyboard's brightness keys, in percent of the brightness set in
+/// the settings window.
+const KEY_LIGHT_STEPS: [u8; 4] = [0, 33, 66, 100];
+
+/// What the special keys of a keyboard have set.
+struct KeyState {
+    locked: AtomicBool,
+    /// Index into [`KEY_LIGHT_STEPS`].
+    light: AtomicU8,
+}
+
+impl KeyState {
+    /// The same for every time we take this model over, so plugging in another
+    /// device doesn't unlock the Windows key.
+    fn of(model: &'static ModelInfo) -> Arc<Self> {
+        static ALL: Mutex<BTreeMap<&str, Arc<KeyState>>> = Mutex::new(BTreeMap::new());
+        let new = || Arc::new(Self { locked: AtomicBool::new(false), light: AtomicU8::new(3) });
+        Arc::clone(ALL.lock().unwrap().entry(model.name).or_insert_with(new))
+    }
+
+    fn perform(&self, action: KeyboardAction, device: &dyn MouseControl) -> Result<(), TransportError> {
+        let last = KEY_LIGHT_STEPS.len() as u8 - 1;
+        let light = self.light.load(Ordering::SeqCst);
+        let light = match action {
+            KeyboardAction::Lock => {
+                let on = !self.locked.load(Ordering::SeqCst);
+                device.set_windows_lock(on)?;
+                self.locked.store(on, Ordering::SeqCst);
+                return Ok(());
+            }
+            KeyboardAction::Brightness => (light + 1) % (last + 1),
+            KeyboardAction::Brighter => last.min(light + 1),
+            KeyboardAction::Dimmer => light.saturating_sub(1),
+        };
+        self.light.store(light, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// Dim a frame, and show the lock on its light.
+    fn show(&self, frame: &mut [[u8; 3]], lock_light: Option<u8>) {
+        let step = u16::from(KEY_LIGHT_STEPS[usize::from(self.light.load(Ordering::SeqCst))]);
+        frame.iter_mut().flatten().for_each(|c| *c = (u16::from(*c) * step / 100) as u8);
+        if self.locked.load(Ordering::SeqCst) {
+            if let Some(l) = lock_light.and_then(|l| frame.get_mut(usize::from(l))) {
+                *l = [255; 3];
+            }
+        }
+    }
+}
+
+/// A mouse or keyboard we have taken over: binds, DPI steps and lighting.
 struct Binder {
     name: String,
     model: &'static ModelInfo,
@@ -53,6 +103,7 @@ struct Binder {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     dpi: Option<Arc<Mutex<DpiControl>>>,
+    keys: Arc<KeyState>,
     lighting: LightingConfig,
     light_stop: Arc<AtomicBool>,
     light_thread: Option<JoinHandle<()>>,
@@ -68,13 +119,15 @@ struct Wanted {
 fn wanted(cfg: &Config, m: &ModelInfo) -> Option<Wanted> {
     let mut profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons)).collect();
     let has_binds = profiles.iter().any(|p| !p.binds.is_empty());
-    let has_lighting = cfg.lighting.effect != Effect::Mouse && !m.leds.is_empty();
+    let has_lighting = cfg.lighting_for(m).effect != Effect::Own && !m.leds.is_empty();
     let has_dpi = cfg.dpi != DpiConfig::default() && m.dpi_range.is_some();
     if m.dpi_range.is_some() {
         let steps = [(m.dpi_button, DpiAction::Next), (m.dpi_back_button, DpiAction::Prev)];
         let steps: Vec<_> = steps.into_iter().filter_map(|(b, a)| Some((usize::from(b?), a))).collect();
         binds::add_dpi_buttons(&mut profiles, &steps);
     }
+    let own: Vec<_> = m.own_actions().into_iter().filter_map(|(bit, a)| Some((bit, binds::parse_action(a).ok()?))).collect();
+    binds::add_actions(&mut profiles, &own);
     (has_binds || has_lighting || has_dpi).then_some(Wanted { profiles })
 }
 
@@ -92,13 +145,24 @@ impl Binder {
             }
             Arc::new(Mutex::new(d))
         });
-        let dpi_events = dpi.clone();
+        let keys = KeyState::of(model);
+        if keys.locked.load(Ordering::SeqCst) {
+            if let Err(e) = mouse.set_windows_lock(true) {
+                tracing::warn!("{name}: Windows lock: {e}");
+            }
+        }
+        let (dpi_events, key_events, control) = (dpi.clone(), Arc::clone(&keys), Arc::clone(&mouse));
         let (a, s, device) = (Arc::clone(&active), Arc::clone(&stop), name.to_string());
         let thread = std::thread::spawn(move || {
             let mut perform = |action: &Action, down: bool| match (action, dpi_events.as_ref()) {
                 (Action::Dpi(d), Some(dpi)) => {
                     if let Err(e) = dpi.lock().unwrap().perform(*d, down) {
                         tracing::warn!("{device}: DPI: {e}");
+                    }
+                }
+                (Action::Keyboard(k), _) => {
+                    if let Some(Err(e)) = down.then(|| key_events.perform(*k, &*control)) {
+                        tracing::warn!("{device}: {k:?}: {e}");
                     }
                 }
                 _ => inject(action, down),
@@ -116,7 +180,8 @@ impl Binder {
             stop,
             thread: Some(thread),
             dpi,
-            lighting: cfg.lighting.clone(),
+            keys,
+            lighting: cfg.lighting_for(model).clone(),
             light_stop: Arc::default(),
             light_thread: None,
         };
@@ -133,9 +198,10 @@ impl Binder {
         if let Some(dpi) = &self.dpi {
             dpi.lock().unwrap().reconfigure(&cfg.dpi).map_err(|e| e.to_string())?;
         }
-        if self.lighting != cfg.lighting {
+        let lighting = cfg.lighting_for(self.model);
+        if self.lighting != *lighting {
             self.stop_lights();
-            self.lighting = cfg.lighting.clone();
+            self.lighting = lighting.clone();
             self.light();
         }
         Ok(())
@@ -150,37 +216,53 @@ impl Binder {
         self.still_frame = None;
     }
 
-    /// Start the lighting effect: one write, or a thread for an animation.
+    /// Start the lighting effect: one write, or a thread for an animation and for
+    /// keyboards, whose lights also show what their special keys do.
     fn light(&mut self) {
         let cfg = &self.lighting;
         if self.model.leds.is_empty() {
             return;
         }
-        let (effect, level, colors) = (cfg.effect, cfg.brightness, cfg.colors(self.model.leds));
-        if !matches!(effect, Effect::Mouse | Effect::Off) {
+        let (effect, level, mut colors) = (cfg.effect, cfg.brightness, cfg.colors(self.model.leds));
+        let keyboard = self.model.keyboard.filter(|_| effect != Effect::Own);
+        let positions = keyboard.map_or(&[][..], |k| k.positions);
+        if keyboard.is_some() {
+            colors = vec![colors[0]; positions.len()];
+        }
+        if !matches!(effect, Effect::Own | Effect::Off) {
             match self.mouse.ensure_full_brightness() {
                 Ok(true) => tracing::info!("{}: stored brightness was not full; raised it", self.name),
                 Ok(false) => {}
                 Err(e) => tracing::warn!("{}: brightness: {e}", self.name),
             }
         }
-        if !effect.animated() {
-            self.still_frame = lighting::frame(effect, &colors, level, 0.0);
+        if !effect.animated() && keyboard.is_none() {
+            self.still_frame = lighting::frame(effect, &colors, positions, level, 0.0);
             self.refresh_lights();
             return;
         }
         let (mouse, stop, name) = (Arc::clone(&self.mouse), Arc::clone(&self.light_stop), self.name.clone());
+        let keys = Arc::clone(&self.keys);
         self.light_thread = Some(std::thread::spawn(move || {
             let start = Instant::now();
             let mut last = None;
+            let mut sent = Instant::now();
             while !stop.load(Ordering::SeqCst) {
-                let frame = lighting::frame(effect, &colors, level, start.elapsed().as_secs_f32());
+                let mut frame = lighting::frame(effect, &colors, positions, level, start.elapsed().as_secs_f32());
+                if let Some((k, f)) = keyboard.zip(frame.as_deref_mut()) {
+                    keys.show(f, k.lock_light);
+                }
+                // Now and then also when nothing changes.
+                if sent.elapsed() > HEARTBEAT {
+                    last = None;
+                }
                 if frame != last {
                     if let Err(e) = mouse.set_lighting(frame.as_deref().unwrap_or_default()) {
                         tracing::warn!("{name}: lighting stopped: {e}");
                         return;
                     }
                     last = frame;
+                    sent = Instant::now();
                 }
                 std::thread::sleep(FRAME);
             }
@@ -317,7 +399,7 @@ impl Held {
         self.binders.len() == self.devices.iter().filter(|d| d.mouse.is_some()).count()
             && self.binders.iter_mut().all(|b| {
                 // "Leave the lights alone" needs the mouse's own lighting back.
-                let lights_off_hand = cfg.lighting.effect == Effect::Mouse && b.lighting.effect != Effect::Mouse;
+                let lights_off_hand = cfg.lighting_for(b.model).effect == Effect::Own && b.lighting.effect != Effect::Own;
                 let Some(w) = wanted(cfg, b.model).filter(|_| !lights_off_hand) else { return false };
                 b.update(w, cfg, fg).map_err(|e| tracing::warn!("{}: {e}", b.name)).is_ok()
             })
@@ -489,7 +571,7 @@ fn set_headset(name: &str, driver: &mut dyn Driver, on: bool, want: &HeadsetConf
     }
 }
 
-/// Take a mouse over when the config asks for binds, lighting or other DPI
+/// Take a mouse or keyboard over when the config asks for binds, lighting or other DPI
 /// steps than its own. If there is nothing to do, make sure a crash or another
 /// program didn't leave it taken over.
 fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injector) -> Option<Binder> {
@@ -503,4 +585,73 @@ fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injecto
         return None;
     };
     Binder::start(&d.name, m, w.profiles, cfg, fg, Arc::clone(inject)).map_err(|e| tracing::warn!("{}: not taken over: {e}", d.name)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(name: &str) -> &'static ModelInfo {
+        corsair_devices::MODELS.iter().find(|m| m.name == name).unwrap()
+    }
+
+    #[test]
+    fn a_keyboard_is_only_taken_over_for_a_reason() {
+        let k = model("K95 Platinum XT");
+        let mut cfg = Config::default();
+        assert!(wanted(&cfg, k).is_none());
+        cfg.lighting.effect = Effect::Rainbow;
+        assert!(wanted(&cfg, k).is_none(), "that is the mouse's lighting");
+        cfg.keyboard_lighting.effect = Effect::Static;
+        let w = wanted(&cfg, k).unwrap();
+        // Its special keys keep working, and no key is switched off for it.
+        let p = binds::select_profile(&w.profiles, None).unwrap();
+        assert_eq!(p.binds[&k.buttons.len()], Action::Keyboard(KeyboardAction::Lock));
+        assert!(binds::key_map(Some(p), k.buttons.len(), k.protected).iter().all(|&b| b == 1));
+    }
+
+    #[test]
+    fn special_keys() {
+        struct Fake(AtomicBool);
+        impl MouseControl for Fake {
+            fn heartbeat(&self) -> Result<bool, TransportError> {
+                Ok(true)
+            }
+            fn set_key_map(&self, _: &[u8]) -> Result<(), TransportError> {
+                Ok(())
+            }
+            fn set_windows_lock(&self, on: bool) -> Result<(), TransportError> {
+                self.0.store(on, Ordering::SeqCst);
+                Ok(())
+            }
+            fn set_lighting(&self, _: &[[u8; 3]]) -> Result<(), TransportError> {
+                Ok(())
+            }
+            fn ensure_full_brightness(&self) -> Result<bool, TransportError> {
+                Ok(false)
+            }
+            fn set_dpi(&self, _: u16) -> Result<(), TransportError> {
+                Ok(())
+            }
+            fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError> {
+                Ok(None)
+            }
+        }
+        let dev = Fake(AtomicBool::new(false));
+        let keys = KeyState::of(model("K60 RGB PRO"));
+        let frame = || {
+            let mut f = [[100, 200, 0]; 2];
+            keys.show(&mut f, Some(1));
+            f
+        };
+        assert_eq!(frame(), [[100, 200, 0]; 2]);
+        keys.perform(KeyboardAction::Dimmer, &dev).unwrap();
+        assert_eq!(frame(), [[66, 132, 0]; 2]);
+        keys.perform(KeyboardAction::Brighter, &dev).unwrap();
+        keys.perform(KeyboardAction::Brightness, &dev).unwrap();
+        keys.perform(KeyboardAction::Lock, &dev).unwrap();
+        assert!(dev.0.load(Ordering::SeqCst));
+        assert_eq!(frame(), [[0; 3], [255; 3]], "dark, but the lock shows");
+        assert!(KeyState::of(model("K60 RGB PRO")).locked.load(Ordering::SeqCst), "kept for the next time");
+    }
 }

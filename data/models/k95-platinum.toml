@@ -1,0 +1,25 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K95 Platinum"
+pids = [0x1B2D]
+
+buttons = ["G1", "G2", "G3", "G4", "G5", "G6", "Profile switch"]
+button_ids = [120, 121, 122, 123, 124, 125, 70]
+button_groups = [
+    { name = "G-keys", columns = 3, buttons = ["G1", "G2", "G3", "G4", "G5", "G6"] },
+    { name = "Other keys", columns = 3, buttons = ["Profile switch"] },
+]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "nxp24"
+light_count = 168
+light_positions = "nxp"
+lock_light = 8
+windows_keys = [61, 68]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "96 keyboard:lock",
+    "71 keyboard:brightness",
+]

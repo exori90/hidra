@@ -28,7 +28,8 @@ mod tests {
   it with this app. Please expect surprises.
 - **Planned:** not supported yet. The app leaves these devices alone.
 
-Wireless devices count both with a cable and through their receiver. Firmware
+Wireless devices count both with a cable and through their receiver. Wireless
+keyboards are different: lighting and G-keys need the cable. Firmware
 updates and pairing are not planned. Cooling, power supplies, memory and
 displays are out of scope.
 ";

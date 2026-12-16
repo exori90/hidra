@@ -22,6 +22,11 @@ const FIELD_SPECIAL: u8 = 0x04;
 const FIELD_MOUSE: u8 = 0x13;
 const FIELD_COLOR: u8 = 0x22;
 const FIELD_KEY_INPUT: u8 = 0x40;
+const FIELD_LIGHTING: u8 = 0x05;
+const FIELD_COLOR_ZONES: u8 = 0x25;
+const FIELD_COLOR_9: u8 = 0x27;
+const FIELD_COLOR_24: u8 = 0x28;
+const CMD_BULK: u8 = 0x7F;
 const MOUSE_STAGE: u8 = 0x02;
 const MOUSE_DPI: u8 = 0xD0;
 /// Highest DPI stage; 0 is the sniper stage.
@@ -55,6 +60,66 @@ pub fn set_colors(ids: &[u8], colors: &[[u8; 3]]) -> Option<Vec<u8>> {
         p.extend([id, r, g, b]);
     }
     Some(p)
+}
+
+/// How a key of a keyboard behaves in software mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyMode {
+    /// It only reports to us.
+    Event = 0x40,
+    /// It types.
+    Normal = 0x80,
+    /// The keyboard itself changes its brightness.
+    Light = 0x01,
+    /// The keyboard itself locks the Windows key.
+    Lock = 0x08,
+}
+
+/// Keyboards: set how keys behave, then make it count.
+pub fn set_keys(keys: &[(u8, KeyMode)]) -> Vec<Vec<u8>> {
+    let mut packets: Vec<Vec<u8>> = keys
+        .chunks(30)
+        .map(|c| {
+            let pairs = c.iter().flat_map(|&(id, mode)| [id, mode as u8]);
+            [CMD_SET, FIELD_KEY_INPUT, c.len() as u8, 0].into_iter().chain(pairs).collect()
+        })
+        .collect();
+    packets.push(vec![CMD_SET, FIELD_LIGHTING, 2, 0, 3, 0]);
+    packets
+}
+
+/// Bulk packets of up to 60 bytes, numbered from 1.
+fn bulk(data: &[u8]) -> impl Iterator<Item = Vec<u8>> + '_ {
+    data.chunks(60).zip(1..).map(|(c, n)| [&[CMD_BULK, n, c.len() as u8, 0], c].concat())
+}
+
+/// Colours with 8 bits each: red, green and blue one after the other.
+pub fn key_colors_24(leds: &[[u8; 3]]) -> Vec<Vec<u8>> {
+    (0..3u8)
+        .flat_map(|c| {
+            let plane: Vec<u8> = leds.iter().map(|l| l[usize::from(c)]).collect();
+            let last = 1 + u8::from(c == 2);
+            bulk(&plane).chain([vec![CMD_SET, FIELD_COLOR_24, c + 1, 3, last]]).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Colours with 3 bits each, two lights in a byte, 7 = dark.
+pub fn key_colors_9(leds: &[[u8; 3]]) -> Vec<Vec<u8>> {
+    let dark = |v: u8| 7 - (v >> 5);
+    let packed: Vec<u8> = (0..3).flat_map(|c| leds.chunks(2).map(move |p| dark(p.get(1).map_or(0, |l| l[c])) << 4 | dark(p[0][c]))).collect();
+    bulk(&packed).chain([vec![CMD_SET, FIELD_COLOR_9, 0, 0, 0xD8]]).collect()
+}
+
+/// The three zones of the K55 RGB.
+pub fn zone_colors(zones: &[[u8; 3]]) -> Vec<Vec<u8>> {
+    vec![[CMD_SET, FIELD_COLOR_ZONES, 0, 0].into_iter().chain(zones.iter().take(3).flatten().copied()).collect()]
+}
+
+/// Whether a key is down, from event report 3 of a keyboard. The bit is the key
+/// ID itself, not one less as on mice.
+pub fn key_down(report: &[u8], key: u8) -> bool {
+    report.get(1 + usize::from(key / 8)).is_some_and(|b| b >> (key % 8) & 1 != 0)
 }
 
 /// Ask which DPI stage is in use. The last byte picks working memory over the
@@ -135,6 +200,30 @@ mod tests {
         assert_eq!(parse_buttons(&[3, 0x20, 0x01, 0, 0, 0], &ids), Some(0b11_0000));
         assert_eq!(parse_buttons(&[1, 0x20, 0x01, 0, 0, 0], &ids), None);
         assert_eq!(parse_buttons(&[3, 0x20], &ids), None);
+    }
+
+    #[test]
+    fn keyboard_packets() {
+        let keys: Vec<_> = (0..40).map(|k| (k, if k == 1 { KeyMode::Event } else { KeyMode::Normal })).collect();
+        let p = set_keys(&keys);
+        assert_eq!(p[0][..8], [0x07, 0x40, 30, 0, 0, 0x80, 1, 0x40]);
+        assert_eq!(p[1][..6], [0x07, 0x40, 10, 0, 30, 0x80]);
+        assert_eq!(p[2..], [[0x07, 0x05, 2, 0, 3, 0]]);
+        assert!(key_down(&[3, 0, 0x02], 9) && !key_down(&[3, 0, 0x02], 8));
+    }
+
+    #[test]
+    fn keyboard_colors() {
+        let p = key_colors_24(&[[1, 2, 3]; 168]);
+        assert_eq!(p.len(), 12);
+        assert_eq!(p[2][..5], [0x7F, 3, 48, 0, 1]);
+        assert_eq!(p[3], [0x07, 0x28, 1, 3, 1]);
+        assert_eq!(p[11], [0x07, 0x28, 3, 3, 2]);
+        // 144 lights: 3 x 72 bytes.
+        let p = key_colors_9(&[[255, 0, 64]; 144]);
+        assert_eq!(p.iter().map(Vec::len).collect::<Vec<_>>(), [64, 64, 64, 40, 5]);
+        assert_eq!((p[0][4], p[1][4], p[1][16], p[2][4 + 24]), (0, 0, 0x77, 0x55));
+        assert_eq!(zone_colors(&[[1, 2, 3]; 3]), [[0x07, 0x25, 0, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3]]);
     }
 
     #[test]

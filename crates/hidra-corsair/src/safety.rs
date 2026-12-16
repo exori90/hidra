@@ -21,8 +21,8 @@ struct Entry {
     id: u64,
     transport: SharedTransport,
     target: u8,
-    /// Buttons in the key map we changed, if any.
-    key_map_len: Option<usize>,
+    /// What to put back in the key map, if we changed it.
+    key_map: Option<Vec<u8>>,
     lighting_open: bool,
     /// The DPI properties the mouse has and their values before our first
     /// change; empty until then.
@@ -49,11 +49,14 @@ fn expect_ok(t: &SharedTransport, payload: &[u8], cmd: u8, what: &str) -> Result
     }
 }
 
+/// Send the packets of one write.
+fn write(t: &SharedTransport, packets: &[Vec<u8>], what: &str) -> Result<(), TransportError> {
+    packets.iter().try_for_each(|p| expect_ok(t, p, p[1], what))
+}
+
 fn write_key_map(t: &SharedTransport, target: u8, map: &[u8], packet_size: usize) -> Result<(), TransportError> {
-    let write = bragi::write_key_map_request(target, KEY_MAP_HANDLE, map, packet_size)
-        .ok_or_else(|| TransportError("key map does not fit one packet".into()))?;
     expect_ok(t, &bragi::open_handle_request(target, KEY_MAP_HANDLE, Resource::KeyEnableMap), bragi::CMD_OPEN_HANDLE, "open key map")?;
-    let result = expect_ok(t, &write, bragi::CMD_WRITE_DATA, "write key map");
+    let result = write(t, &bragi::write_requests(target, KEY_MAP_HANDLE, map, packet_size), "write key map");
     // Always close the handle, even if the write failed.
     let closed = expect_ok(t, &bragi::close_handle_request(target, KEY_MAP_HANDLE), bragi::CMD_CLOSE_HANDLE, "close key map");
     result.and(closed)
@@ -94,11 +97,11 @@ fn restore(e: &Entry) -> Result<(), TransportError> {
     if let Err(err) = write_dpi(&e.transport, e.target, &e.dpi_before) {
         first_err = Some(err);
     }
-    if let Some(n) = e.key_map_len {
+    if let Some(normal) = &e.key_map {
         // Key-map writes may be refused outside software mode, so make sure
         // we're in it first (harmless if we already are).
         let _ = send(&e.transport, &bragi::set_mode_request(e.target, Mode::Software), bragi::CMD_SET);
-        if let Err(err) = write_key_map(&e.transport, e.target, &vec![1u8; n], e.packet_size) {
+        if let Err(err) = write_key_map(&e.transport, e.target, normal, e.packet_size) {
             first_err.get_or_insert(err);
         }
     }
@@ -140,7 +143,7 @@ impl SoftwareModeGuard {
             id,
             transport: Arc::clone(&transport),
             target,
-            key_map_len: None,
+            key_map: None,
             lighting_open: false,
             dpi_before: Vec::new(),
             packet_size,
@@ -174,8 +177,13 @@ impl SoftwareModeGuard {
                 *b = 1;
             }
         }
-        self.note(|e| e.key_map_len = Some(m.len()));
-        write_key_map(&self.transport, self.target, &m, self.packet_size)
+        self.set_raw_key_map(&m, vec![1; m.len()])
+    }
+
+    /// Write a key map as it is; `normal` is put back on restore.
+    pub fn set_raw_key_map(&self, map: &[u8], normal: Vec<u8>) -> Result<(), TransportError> {
+        self.note(|e| e.key_map = Some(normal));
+        write_key_map(&self.transport, self.target, map, self.packet_size)
     }
 
     /// Update what `restore` has to undo. Returns `f`'s result, or `None`
@@ -186,22 +194,30 @@ impl SoftwareModeGuard {
 
     /// Show live colours, one per LED in the model's order.
     pub fn set_lighting(&self, leds: &[[u8; 3]]) -> Result<(), TransportError> {
-        let write = bragi::write_lighting_request(self.target, LIGHTING_HANDLE, leds, self.packet_size)
-            .ok_or_else(|| TransportError("lighting does not fit one packet".into()))?;
+        self.write_lighting(Resource::Lighting, &bragi::planar_colors(leds))
+    }
+
+    /// The same for keyboards that want red, green and blue in turn.
+    pub fn set_key_lighting(&self, leds: &[[u8; 3]]) -> Result<(), TransportError> {
+        self.write_lighting(Resource::KeyLighting, &bragi::rgb_colors(leds))
+    }
+
+    /// The handle stays open, so a device must always get the same resource.
+    fn write_lighting(&self, resource: Resource, data: &[u8]) -> Result<(), TransportError> {
         match self.note(|e| std::mem::replace(&mut e.lighting_open, true)) {
             None => return Err(TransportError("device already restored".into())),
             Some(true) => {}
             Some(false) => {
                 // A crashed run may have left the handle open.
                 let _ = send(&self.transport, &bragi::close_handle_request(self.target, LIGHTING_HANDLE), bragi::CMD_CLOSE_HANDLE);
-                let open = bragi::open_handle_request(self.target, LIGHTING_HANDLE, Resource::Lighting);
+                let open = bragi::open_handle_request(self.target, LIGHTING_HANDLE, resource);
                 if let Err(e) = expect_ok(&self.transport, &open, bragi::CMD_OPEN_HANDLE, "open lighting") {
                     self.note(|e| e.lighting_open = false);
                     return Err(e);
                 }
             }
         }
-        expect_ok(&self.transport, &write, bragi::CMD_WRITE_DATA, "write lighting")
+        write(&self.transport, &bragi::write_requests(self.target, LIGHTING_HANDLE, data, self.packet_size), "write lighting")
     }
 
     /// Make sure the device's own brightness doesn't dim our colours; effects
@@ -214,7 +230,15 @@ impl SoftwareModeGuard {
                 expect_ok(&self.transport, &bragi::set_full_brightness_request(self.target), bragi::CMD_SET, "set brightness")?;
                 Ok(true)
             }
-            _ => Ok(false),
+            Some(_) => Ok(false),
+            // Some keyboards only have four steps.
+            None => match get(&self.transport, self.target, Property::COARSE_BRIGHTNESS)? {
+                Some(b) if b != bragi::COARSE_BRIGHTNESS_MAX => {
+                    expect_ok(&self.transport, &bragi::set_full_coarse_brightness_request(self.target), bragi::CMD_SET, "set brightness")?;
+                    Ok(true)
+                }
+                _ => Ok(false),
+            },
         }
     }
 

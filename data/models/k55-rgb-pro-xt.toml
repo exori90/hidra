@@ -1,0 +1,27 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K55 RGB PRO XT"
+pids = [0x1BA1]
+
+buttons = ["G1", "G2", "G3", "G4", "G5", "G6", "MR"]
+button_ids = [131, 132, 133, 134, 135, 136, 127]
+button_groups = [
+    { name = "G-keys", columns = 3, buttons = ["G1", "G2", "G3", "G4", "G5", "G6"] },
+    { name = "Other keys", columns = 3, buttons = ["MR"] },
+]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "planar"
+light_count = 137
+light_positions = "bragi-4"
+lock_light = 0
+# Keys in the key map, and what a normal and a modifier key have in it.
+key_map = [137, 1, 1]
+windows_keys = [108, 112]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "114 keyboard:lock",
+    "113 keyboard:brightness",
+]

@@ -131,6 +131,10 @@ others.
   framing, direct and via receiver), `NxpDriver`, `HeadsetLegacyDriver`. Families
   out of scope get no driver.
 - `BragiMouse` implements `Mouse` with the software-mode guard below.
+- Keyboards are a `Mouse` too: the same traits, with a `[keyboard]` table in the model
+  file. Their G-keys are the buttons. Keys the app has to perform itself (brightness,
+  Windows lock, media on the Fn row, wheel) come after those as fixed actions. Only
+  G-keys and locked Windows keys are ever switched off in the key map.
 - A receiver's paired devices are devices of their own (same handle, target
   `0x09 + n`), so the UI and battery code don't care how a device is
   connected.
@@ -189,7 +193,7 @@ others.
   `--install-update` checks it again and starts it. A download counts only if
   Windows trusts the signature, we are the signer, and the signed file is this
   app's installer in a newer version (`hidra-update/src/signature.rs`).
-- **Which mouse:** the tray writes the models it sees to
+- **Which mouse or keyboard:** the tray writes the models it sees to
   `%LOCALAPPDATA%\Hidra\mice.txt`, and the settings window shows those. Pages a
   mouse has nothing for are hidden.
 - **Headset settings** can't be read back, so the tray keeps what it sent in
@@ -222,7 +226,7 @@ others.
   loads the file again if it was edited elsewhere.
 - `Binder::update` in the tray applies settings without leaving software mode,
   so the lights don't blink while someone edits. A device is only let go and
-  taken over again when that can't work, such as for the effect `mouse`.
+  taken over again when that can't work, such as for the effect `own`.
 - The layout of the button tiles comes from `button_groups` in `data/models/`.
 - The program list shows programs with an open window (`EnumWindows`), read once
   when the dialog opens. Programs are stored by file name.

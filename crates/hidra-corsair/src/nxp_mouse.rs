@@ -9,12 +9,25 @@ use corsair_proto::nxp::{self, DpiStage};
 use hidra_core::{ButtonSource, ModelInfo, Mouse, MouseControl, SharedTransport, TakenOver, TransportError};
 use hidra_hid::Handle;
 
-/// Every mouse we hold, for `restore_all`.
-static HELD: Mutex<Vec<Weak<Held>>> = Mutex::new(Vec::new());
+/// A device we hold.
+pub trait Restore: Send + Sync {
+    /// Give it back. Does nothing the second time.
+    fn restore(&self);
+}
+
+/// Every mouse and keyboard we hold, for `restore_all`.
+static HELD: Mutex<Vec<Weak<dyn Restore>>> = Mutex::new(Vec::new());
+
+pub fn register(held: Arc<dyn Restore>) -> Result<(), TransportError> {
+    let mut all = HELD.lock().map_err(|_| poisoned())?;
+    all.retain(|h| h.strong_count() > 0);
+    all.push(Arc::downgrade(&held));
+    Ok(())
+}
 
 /// Without a heartbeat for this long the PC was asleep, and the mouse may have
 /// lost its power and our settings. It can't be asked.
-const SLEPT: Duration = Duration::from_secs(45);
+pub const SLEPT: Duration = Duration::from_secs(45);
 
 pub struct NxpMouse {
     model: &'static ModelInfo,
@@ -36,10 +49,7 @@ impl NxpMouse {
             restored: AtomicBool::new(false),
         });
         // Register first, so a crash right after the write can't leak.
-        let mut all = HELD.lock().map_err(|_| poisoned())?;
-        all.retain(|h| h.strong_count() > 0);
-        all.push(Arc::downgrade(&held));
-        drop(all);
+        register(held.clone())?;
         held.send(&nxp::set_software_mode(true))?;
         Ok(held)
     }
@@ -72,7 +82,7 @@ struct Held {
     restored: AtomicBool,
 }
 
-fn poisoned() -> TransportError {
+pub fn poisoned() -> TransportError {
     TransportError("poisoned".into())
 }
 
@@ -89,7 +99,9 @@ impl Held {
         let Some(n) = self.get(&nxp::GET_STAGE)?.as_deref().and_then(nxp::parse_stage) else { return Ok(None) };
         Ok(self.get(&nxp::get_dpi(n))?.as_deref().and_then(nxp::parse_dpi))
     }
+}
 
+impl Restore for Held {
     fn restore(&self) {
         if self.restored.swap(true, Ordering::SeqCst) {
             return;
@@ -110,7 +122,7 @@ impl Drop for Held {
     }
 }
 
-/// Give back every mouse we hold. Safe to call more than once.
+/// Give back everything we hold. Safe to call more than once.
 pub fn restore_all() {
     let all = HELD.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
     for h in all.iter().filter_map(Weak::upgrade) {

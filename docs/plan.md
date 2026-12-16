@@ -142,9 +142,16 @@ battery, charging, mic-up state, sidetone. Needs hardware or a volunteer with
 
 ## M5 — Keyboards
 
-Scope to be decided by Gustav ("whatever turns out to be needed"): likely
-G-keys/macro keys, media keys, Windows-key lock, brightness. Same driver
-pattern; per-model layouts in `data/models/`.
+Gustav's choice (2026-12-16): lighting and G-keys first, and leave the typing keys
+alone, because a mistake there could stop someone from typing.
+
+- **Done, untested:** one colour or effect for the whole keyboard, G-keys, and what
+  the app has to do itself while it holds a keyboard: brightness, Windows lock, the
+  media keys on the Fn row and the volume wheel. 31 models, by cable.
+- **Later:** a colour per key; wireless keyboards through their receiver (another way
+  to write colours); the K65 RGB Mini, K65 PRO Mini, K65 Plus, K70 PRO Mini and
+  MAKR 75, whose key map has values nobody has explained; the Vanguard, Clipper and
+  Galleon, whose events look different; remapping typing keys.
 
 ## M6 — Replace iCUE
 
@@ -213,4 +220,4 @@ as before, so its installer updates version 0.2 and takes over the settings.
   M65 RGB Ultra, from `olh`. Their tilt gestures are left out.
 - **Done, untested:** ten older (NXP) mice, from the Scimitar RGB to the Nightsword.
 - **Next,** by how many devices it adds for the work:
-  1. Corsair keyboards.
+  1. ~~Corsair keyboards~~ done, untested; see M5.

@@ -5,6 +5,7 @@ mod discover;
 pub mod driver;
 pub mod icue;
 mod mouse;
+mod nxp_keyboard;
 mod nxp_mouse;
 pub mod onboard;
 mod receiver;
@@ -62,7 +63,8 @@ fn supported(d: &DeviceInfo) -> Option<Supported> {
     }
     let mut features = Vec::new();
     if let Some(m) = model {
-        features.extend(["buttons"].iter().chain(m.dpi_range.map(|_| &"DPI")).chain((!m.leds.is_empty()).then_some(&"lighting")));
+        let buttons = if m.keyboard.is_some() { "G-keys" } else { "buttons" };
+        features.extend((!m.buttons.is_empty()).then_some(&buttons).into_iter().chain(m.dpi_range.map(|_| &"DPI")).chain((!m.leds.is_empty()).then_some(&"lighting")));
     }
     let talks = matches!(d.protocol, Protocol::Bragi | Protocol::Nxp | Protocol::HeadsetLegacy);
     if talks && (d.wireless || d.name == "VOID (family)") {

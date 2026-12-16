@@ -1,0 +1,20 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K70 RGB TKL"
+pids = [0x1B73, 0x1BB9]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "rgb"
+light_count = 129
+light_positions = "bragi"
+lock_light = 114
+# Keys in the key map, and what a normal and a modifier key have in it.
+key_map = [129, 1, 1]
+windows_keys = [108, 112]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "114 keyboard:lock",
+    "113 keyboard:brightness",
+]

@@ -1,0 +1,26 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K100 AIR Wireless"
+pids = [0x1BAB]
+
+buttons = ["G1", "G2", "G3", "G4"]
+button_ids = [131, 132, 133, 134]
+button_groups = [
+    { name = "G-keys", columns = 3, buttons = ["G1", "G2", "G3", "G4"] },
+]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "rgb"
+light_count = 137
+light_positions = "bragi"
+lock_light = 114
+# Keys in the key map, and what a normal and a modifier key have in it.
+key_map = [135, 57, 63]
+windows_keys = [108, 112]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "114 keyboard:lock",
+    "113 keyboard:brightness",
+]

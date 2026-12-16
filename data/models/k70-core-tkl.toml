@@ -1,0 +1,25 @@
+# Not tried on a real keyboard. Key and light numbers from OpenLinkHub (olh).
+
+name = "K70 CORE TKL"
+pids = [0x2B01]
+
+leds = ["Keys"]
+
+[keyboard]
+lights = "rgb"
+light_count = 125
+light_positions = "bragi"
+# Keys in the key map, and what a normal and a modifier key have in it.
+key_map = [125, 57, 63]
+windows_keys = [108, 112]
+# Keys that only report to us once the keyboard is taken over.
+functions = [
+    "fn+60 keyboard:dimmer",
+    "fn+61 keyboard:brighter",
+    "fn+62 media:stop",
+    "fn+63 media:prev",
+    "fn+64 media:play_pause",
+    "fn+65 media:next",
+]
+# The wheel reports to us too.
+wheel = true

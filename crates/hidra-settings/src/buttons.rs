@@ -1,4 +1,4 @@
-//! The Buttons page: a profile row, the mouse's buttons as tiles, and an
+//! The Buttons page, "Keys" for a keyboard: a profile row, the buttons as tiles, and an
 //! editor for the selected one.
 
 use hidra_config::ProfileConfig;
@@ -64,8 +64,12 @@ pub fn record_key(app: &mut SettingsApp, ui: &egui::Ui) {
 
 pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
     app.buttons.profile = app.buttons.profile.min(app.cfg.profiles.len() - 1);
-    crate::heading(ui, "Buttons", "Click a button below, then choose what it should do.");
-    profiles(app, ui);
+    let (title, help) = match model.keyboard {
+        Some(_) => ("Keys", "Click a key below, then choose what it should do. The other keys always type as usual."),
+        None => ("Buttons", "Click a button below, then choose what it should do."),
+    };
+    crate::heading(ui, title, help);
+    profiles(app, ui, title);
     ui.add_space(6.0);
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.horizontal_top(|ui| {
@@ -83,10 +87,10 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo)
     add_program_dialog(app, ui);
 }
 
-fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui) {
+fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
     let st = &mut app.buttons;
     ui.horizontal_wrapped(|ui| {
-        ui.label("Buttons for:");
+        ui.label(format!("{title} for:"));
         for i in 0..app.cfg.profiles.len() {
             if ui.add(egui::Button::new(profile_title(&app.cfg.profiles[i])).selected(st.profile == i)).clicked() {
                 st.select_profile(i);
@@ -239,8 +243,12 @@ fn tile(ui: &mut egui::Ui, name: &str, does: &str, custom: bool, selected: bool,
 fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
     let Some(b) = app.buttons.button else {
         ui.add_space(30.0);
-        ui.label(RichText::new("No button selected").family(theme::bold()));
-        ui.label(RichText::new("Click one of the buttons on the left. Left click isn't listed, because it always has to work.").weak());
+        let (title, help) = match model.keyboard {
+            Some(_) => ("No key selected", "Click one of the keys on the left."),
+            None => ("No button selected", "Click one of the buttons on the left. Left click isn't listed, because it always has to work."),
+        };
+        ui.label(RichText::new(title).family(theme::bold()));
+        ui.label(RichText::new(help).weak());
         return;
     };
     let p = &mut app.cfg.profiles[app.buttons.profile];
@@ -253,6 +261,9 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
     ui.label(RichText::new(model.buttons[usize::from(b)]).size(18.0).family(theme::bold()));
     ui.label(RichText::new("What should it do?").weak());
     for &(k, text) in KINDS {
+        if k == Kind::Dpi && model.keyboard.is_some() {
+            continue;
+        }
         let text = match normal_dpi(model, b) {
             Some(step) if k == Kind::Normal => format!("{text} ({} DPI step)", step.to_lowercase()),
             _ => text.to_string(),

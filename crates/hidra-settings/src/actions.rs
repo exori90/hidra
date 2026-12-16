@@ -1,6 +1,6 @@
 //! Action strings from the config in words people use.
 
-use hidra_core::binds::{parse_action, Action};
+use hidra_core::binds::{parse_action, Action, KeyboardAction};
 
 /// The choices in the editor. Every action string belongs to one of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +72,13 @@ pub fn describe(action: &str) -> String {
         Err(_) => format!("Unknown: {a}"),
         Ok(Action::Disabled) => "Nothing".into(),
         Ok(Action::Launch(path)) => format!("Open {}", program_name(&path)),
+        Ok(Action::Keyboard(k)) => match k {
+            KeyboardAction::Lock => "Windows lock",
+            KeyboardAction::Brightness => "Next brightness",
+            KeyboardAction::Brighter => "Brighter keys",
+            KeyboardAction::Dimmer => "Dimmer keys",
+        }
+        .into(),
         Ok(Action::Dpi(_)) => match find(DPI, a) {
             Some(t) if t.starts_with("Sniper") => t.into(),
             Some(t) => format!("DPI: {}", t.to_lowercase()),
