@@ -91,7 +91,7 @@ pub fn open_folder(folder: &Path) -> std::io::Result<()> {
 /// Tell the worker when a HID device comes or goes, or when we are let in to one:
 /// that happens a moment after it came.
 pub fn register_hotplug(tx: Sender<Cmd>) {
-    linux::watch_dir("/dev".into(), |name| name.starts_with("hidraw"), move || {
+    linux::watch_devices(move || {
         let _ = tx.send(Cmd::Rediscover);
     });
 }
@@ -104,7 +104,7 @@ pub fn track_foreground(tx: Sender<Cmd>) {
 
 /// Call `changed` whenever a file in `dir` is created, renamed or written.
 pub fn watch_dir(dir: PathBuf, changed: impl Fn() + Send + 'static) {
-    linux::watch_dir(dir, |_| true, changed);
+    linux::watch_dir(dir, changed);
 }
 
 /// On its own thread, because the desktop may take its time to answer.

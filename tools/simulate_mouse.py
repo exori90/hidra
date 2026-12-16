@@ -21,7 +21,7 @@ from pathlib import Path
 
 VID, PID = 0x1B1C, 0x1BE3
 BUTTONS = 17
-SIDE_1 = 5
+DPI, SIDE_1 = 3, 5
 LEFT_CTRL, Z = 29, 44
 # From linux/uhid.h.
 DESTROY, OUTPUT, GET_REPORT, GET_REPORT_REPLY, CREATE2, INPUT2, SET_REPORT, SET_REPORT_REPLY = 1, 6, 9, 10, 11, 12, 13, 14
@@ -148,9 +148,13 @@ def main():
     app = subprocess.Popen([program, "--background"], env=env)
     try:
         until("the mouse is taken over", lambda: mouse.mode == 2)
-        until("the side button is ours and the others aren't", lambda: mouse.keys == [int(i != SIDE_1) for i in range(BUTTONS)])
+        # Hidra does the DPI steps too.
+        until("we get the side and DPI buttons and no others", lambda: mouse.keys == [int(i not in (DPI, SIDE_1)) for i in range(BUTTONS)])
         until("the lights are set", lambda: mouse.colours)
         fd = os.open(until("there is a keyboard to press keys on", keyboard), os.O_RDONLY)
+        time.sleep(5)
+        looks = sum(Path(f).read_text().count("Corsair devices") for f in glob.glob(f"{home}/.local/state/hidra/*.log"))
+        until(f"devices are looked for at the start only: {looks}", lambda: looks <= 2, 0.1)
         mouse.press(1 << SIDE_1)
         down = keys(fd, 2)
         mouse.press(0)
