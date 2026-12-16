@@ -108,6 +108,8 @@ pub fn key_label(key: &str) -> String {
         "pagedown" | "pgdn" => "Page Down".into(),
         "printscreen" | "prtsc" => "Print Screen".into(),
         "capslock" => "Caps Lock".into(),
+        "win" if cfg!(target_os = "macos") => "Cmd".into(),
+        "alt" if cfg!(target_os = "macos") => "Option".into(),
         "minus" => "-".into(),
         "equals" => "=".into(),
         "comma" => ",".into(),
@@ -119,7 +121,7 @@ pub fn key_label(key: &str) -> String {
 /// "C:\\Games\\Cool Game.exe" -> "Cool Game".
 pub fn program_name(path: &str) -> String {
     let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
-    file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).unwrap_or(file).to_string()
+    file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).or_else(|| file.strip_suffix(".app")).unwrap_or(file).to_string()
 }
 
 #[cfg(test)]

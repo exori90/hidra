@@ -112,9 +112,13 @@ mod imp {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod imp {
-    use hidra_config::{linux, window};
+    #[cfg(target_os = "linux")]
+    use hidra_config::linux::desktop;
+    #[cfg(target_os = "macos")]
+    use hidra_config::macos::desktop;
+    use hidra_config::window;
 
     pub fn tray_running() -> bool {
         window::holder(window::APP).is_some()
@@ -136,7 +140,7 @@ mod imp {
     }
 
     pub fn open_programs() -> Vec<String> {
-        linux::desktop::open_programs()
+        desktop::open_programs()
     }
 
     pub fn pick_program() -> Option<String> {
@@ -157,10 +161,10 @@ mod imp {
     }
 
     /// Open a file that was installed with this program: next to it, or where
-    /// packages put texts.
+    /// packages and app bundles put texts.
     pub fn open_next_to_us(name: &str) -> Result<(), String> {
         let exe = hidra_config::own_exe().map_err(|e| e.to_string())?;
-        let places = [exe.with_file_name(name), exe.with_file_name("../share/doc/hidra").join(name)];
+        let places = [exe.with_file_name(name), exe.with_file_name("../share/doc/hidra").join(name), exe.with_file_name("../Resources").join(name)];
         let file = places.iter().find(|p| p.exists()).ok_or_else(|| format!("{name} is missing"))?;
         open(&file.to_string_lossy())
     }

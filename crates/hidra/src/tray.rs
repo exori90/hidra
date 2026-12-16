@@ -1,10 +1,10 @@
 //! The icon next to the clock and its menu. What they show is the same on every
-//! system; drawing them is up to `tray_win.rs` and `tray_linux.rs`.
+//! system; drawing them is up to `tray_native.rs` and `tray_linux.rs`.
 
 use crate::icon;
 
-#[cfg(windows)]
-#[path = "tray_win.rs"]
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "tray_native.rs"]
 mod imp;
 #[cfg(target_os = "linux")]
 #[path = "tray_linux.rs"]

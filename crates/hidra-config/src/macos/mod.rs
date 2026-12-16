@@ -1,5 +1,7 @@
 //! What both programs need from macOS.
 
+pub mod desktop;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -39,7 +41,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hidra-watch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
-        watch_dir(dir.clone(), move || drop(tx.send(())));
+        watch_dir(dir.clone(), move || {
+            let _ = tx.send(());
+        });
         std::thread::sleep(Duration::from_secs(2));
         while rx.try_recv().is_ok() {}
         std::fs::write(dir.join("a"), "x").unwrap();

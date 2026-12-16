@@ -1,14 +1,15 @@
-//! Linux glue: the main loop and what wakes it, hot-plug, notices, and starting
-//! programs. The same functions as in `win.rs`.
+//! Linux glue: the main loop and what wakes it, hot-plug and notices.
+//! The same functions as in `win.rs`.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use hidra_config::{linux, window};
+use hidra_config::linux;
 
+pub use crate::unix::*;
 use crate::worker::Cmd;
 
 /// Wakes the main thread.
@@ -54,38 +55,10 @@ impl MainLoop {
     }
 }
 
-/// False if there is another instance. `wait` for one that is ending.
-pub fn single_instance(wait: bool) -> bool {
-    let tries = if wait { 100 } else { 1 };
-    (0..tries).any(|i| {
-        if i > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        window::claim_name(window::APP)
-    })
-}
-
-/// Ask the running instance to quit the normal way and wait until it has.
-pub fn quit_running_instance() -> bool {
-    window::end(window::APP)
-}
-
 /// For the log.
 pub fn about() -> String {
     let var = |v| std::env::var(v).unwrap_or_else(|_| "?".into());
     format!("{} on {}", var("XDG_CURRENT_DESKTOP"), var("XDG_SESSION_TYPE"))
-}
-
-pub fn start_program(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
-    window::open(&program.to_string_lossy(), arg.unwrap_or_default()).map_err(std::io::Error::other)
-}
-
-pub fn open_config(file: &Path) -> std::io::Result<()> {
-    start_program(file, None)
-}
-
-pub fn open_folder(folder: &Path) -> std::io::Result<()> {
-    start_program(folder, None)
 }
 
 /// Tell the worker when a HID device comes or goes, or when we are let in to one:

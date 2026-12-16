@@ -546,9 +546,10 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
         #[cfg(target_os = "linux")]
         {
             snap.denied = api.as_ref().map(hidra_hid::linux::denied).unwrap_or_default();
-            if !crate::input::init() {
-                snap.denied.push("a virtual keyboard for your buttons".into());
-            }
+        }
+        #[cfg(unix)]
+        if !crate::input::init() {
+            snap.denied.push("a virtual keyboard for your buttons".into());
         }
 
         // Only what is there now; with none, the last ones stay.

@@ -11,12 +11,17 @@ mod brands;
 mod dpi;
 mod icon;
 #[cfg_attr(target_os = "linux", path = "input_linux.rs")]
+#[cfg_attr(target_os = "macos", path = "input_macos.rs")]
 mod input;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 mod macros;
 mod state;
 mod tray;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod win;
 mod worker;
@@ -29,6 +34,8 @@ use std::time::{Duration, Instant};
 use hidra_config as config;
 #[cfg(target_os = "linux")]
 use linux as sys;
+#[cfg(target_os = "macos")]
+use macos as sys;
 use tray::{Click, Tray, View};
 #[cfg(windows)]
 use win as sys;
@@ -73,7 +80,7 @@ fn main() {
     }
     #[cfg(windows)]
     win::watch_session_end();
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     input::init();
 
     let (cmd_tx, cmd_rx) = mpsc::channel();

@@ -1,5 +1,5 @@
-# Build and test every change on Windows and Linux, and try the Linux package with a
-# simulated mouse.
+# Build and test every change on Windows, macOS and Linux, try the Mac app, and try the
+# Linux package with a simulated mouse.
 name: Check
 on:
   push:
@@ -18,8 +18,17 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo clippy --workspace --exclude hidra --exclude hidra-settings --exclude corsair-lab --exclude corsair-probe --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --exclude hidra --exclude hidra-settings --exclude corsair-lab --exclude corsair-probe --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: tools/package-macos.sh dist
+      - run: tools/try_macos.sh dist/hidra-*.dmg pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos
+          path: |
+            dist/*
+            pictures/*
   linux:
     runs-on: ubuntu-latest
     steps:

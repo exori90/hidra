@@ -362,7 +362,7 @@ impl SettingsApp {
         } else {
             if !self.status.denied.is_empty() {
                 banner(ui, |ui| {
-                    ui.label(format!("Linux doesn't let Hidra use {}.", self.status.denied.join(", ")));
+                    ui.label(format!("{} doesn't let Hidra use {}.", if cfg!(target_os = "macos") { "macOS" } else { "Linux" }, self.status.denied.join(", ")));
                     if ui.link("How to allow it").clicked() && self.tray_running.is_some() {
                         self.save_error = platform::open(ACCESS).err();
                     }
@@ -406,7 +406,11 @@ impl SettingsApp {
     }
 }
 
-const ACCESS: &str = "https://github.com/exori90/hidra/blob/main/docs/linux.md#access-to-devices";
+const ACCESS: &str = if cfg!(target_os = "macos") {
+    "https://github.com/exori90/hidra/blob/main/docs/macos.md#permissions"
+} else {
+    "https://github.com/exori90/hidra/blob/main/docs/linux.md#access-to-devices"
+};
 
 fn banner(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
     let fill = if ui.visuals().dark_mode { Color32::from_rgb(72, 54, 18) } else { Color32::from_rgb(255, 240, 205) };

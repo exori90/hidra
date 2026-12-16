@@ -155,7 +155,7 @@ fn add_program_dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
         ui.separator();
         ui.horizontal(|ui| {
             if ui.button("Find another one...").clicked() {
-                picked = platform::pick_program().and_then(|p| p.rsplit(['\\', '/']).next().map(str::to_string));
+                picked = platform::pick_program().and_then(|p| p.rsplit(['\\', '/']).next().map(|f| f.strip_suffix(".app").unwrap_or(f).to_string()));
             }
             cancel = ui.button("Cancel").clicked();
         });

@@ -29,7 +29,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
         if cfg!(windows) {
             "Hidra stays next to the clock. Click the blue mouse there to open this window."
         } else {
-            "Hidra stays in the panel. Click the blue mouse there to open this window, or start Hidra again."
+            "Hidra stays in the panel or menu bar. Click the blue mouse there to open this window, or start Hidra again."
         },
     ] {
         ui.label(format!("•  {line}"));

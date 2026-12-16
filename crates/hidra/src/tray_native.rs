@@ -1,4 +1,4 @@
-//! The icon in the notification area of Windows.
+//! The icon in the notification area of Windows and the menu bar of macOS.
 
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ fn picture(v: &View) -> Option<Icon> {
 }
 
 impl Tray {
-    /// Needs this thread's message loop. `clicked` is called from it.
+    /// Needs the main loop of this thread. `clicked` is called from it.
     pub fn new(view: View, clicked: impl Fn(Click) + Send + Sync + 'static) -> Result<Self, String> {
         let clicked = Arc::new(clicked);
         let item = |text: &str| MenuItem::new(text, true, None);

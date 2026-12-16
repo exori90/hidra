@@ -15,7 +15,7 @@ fn main() -> eframe::Result {
         std::process::exit(i32::from(hidra_update::check().is_err()));
     }
     // Before anything starts a thread.
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     listen();
     let mut error = None;
     if std::env::args().any(|a| a == "--install-update") {
@@ -42,21 +42,22 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::apply(&cc.egui_ctx);
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             let _ = WINDOW.set(cc.egui_ctx.clone());
             Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check().with_welcome().with_error(error)))
         }),
     )
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 static WINDOW: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
 
 /// The tray app closes this window, and starting the settings again brings it to
 /// the front. Both come as signals.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn listen() {
-    use hidra_config::{linux::on_signals, window::SHOW};
+    use hidra_config::{unix::on_signals, window::SHOW};
+    /// SIGTERM, SIGINT and SIGHUP.
     const END: [i32; 3] = [15, 2, 1];
     on_signals(&[END[0], END[1], END[2], SHOW], |signal| {
         if let Some(w) = WINDOW.get() {

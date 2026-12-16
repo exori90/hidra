@@ -55,7 +55,7 @@ pub fn holder(name: &str) -> Option<i32> {
     let mut lock = whole_file();
     // SAFETY: an open file and a lock that outlives the call.
     let asked = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } == 0;
-    (asked && i32::from(lock.l_type) != libc::F_UNLCK).then_some(lock.l_pid)
+    (asked && i64::from(lock.l_type) != i64::from(libc::F_UNLCK)).then_some(lock.l_pid)
 }
 
 pub fn signal(pid: i32, signal: i32) {

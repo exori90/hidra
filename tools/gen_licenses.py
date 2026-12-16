@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "LICENSES-THIRD-PARTY.txt"
-TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
 PROGRAMS = ["hidra", "hidra-settings"]
 # Licence -> names its file may have, without extension.
 CHOICES = {
@@ -24,6 +24,7 @@ CHOICES = {
     "Apache-2.0": ["license-apache", "license-apache-2.0", "license_apache-2.0", "license"],
     "BSD-3-Clause": ["license"],
     "ISC": ["license"],
+    "CC0-1.0": ["license-cc0", "license"],
     "Zlib": ["license-zlib", "license"],
     "Unicode-3.0": ["license-unicode", "license"],
     "Unlicense": ["unlicense", "license", "copying"],
@@ -37,6 +38,8 @@ EXTRA = {
     "crossbeam-channel": ["LICENSE-THIRD-PARTY"],
     "epaint_default_fonts": ["fonts/Hack-Regular.txt", "fonts/egui-icons.txt", "fonts/emoji-icon-font-mit-license.txt"],
 }
+# Libraries that come without their text: copies from their repositories.
+MISSING = {"block2": "objc2.txt", "dispatch": "dispatch.txt"}
 NOTICES = ["notice", "copyright"]
 LINE = "=" * 78
 
@@ -88,6 +91,8 @@ def main():
             if not found and "Apache-2.0" in p["license"]:
                 # Some leave the text out. This one is the same for everybody.
                 found = common / "Apache-2.0.txt"
+            if not found and p["name"] in MISSING:
+                found = ROOT / "licenses" / MISSING[p["name"]]
             if not found:
                 sys.exit(f"{who}: no text for {licence}")
             if who not in texts.get(read(found), []):

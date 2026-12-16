@@ -1,8 +1,8 @@
 //! Updates from GitHub releases. Runs in the settings program, which has only
 //! the user's normal rights, never in the tray app.
 //!
-//! On Linux the package manager installs programs, so there it only looks for a
-//! newer version and shows its page.
+//! On Linux the package manager installs programs, and on macOS the user does, so
+//! there it only looks for a newer version and shows its page.
 //!
 //! On Windows nothing that comes over the network is trusted by itself. An installer is
 //! kept, and later started, only if Windows accepts its signature, the signer
@@ -38,7 +38,14 @@ struct Asset {
 
 /// What to download.
 fn asset_name(v: Version) -> String {
-    if cfg!(windows) { file_name(v) } else { format!("hidra_{}_amd64.deb", updates::version_text(v)) }
+    let version = updates::version_text(v);
+    if cfg!(windows) {
+        file_name(v)
+    } else if cfg!(target_os = "macos") {
+        format!("hidra-{version}-macos.dmg")
+    } else {
+        format!("hidra_{version}_amd64.deb")
+    }
 }
 
 /// The installer to download, if this release is newer than `current`.

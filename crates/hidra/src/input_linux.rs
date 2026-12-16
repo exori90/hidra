@@ -240,7 +240,7 @@ fn type_text(text: &str, devices: &Mutex<Devices>) {
 pub fn perform(action: &Action, down: bool) {
     match action {
         Action::Launch(path) if down => {
-            if let Err(e) = crate::linux::start_program(path.as_ref(), None) {
+            if let Err(e) = crate::sys::start_program(path.as_ref(), None) {
                 tracing::warn!("launch {path}: {e}");
             }
             return;

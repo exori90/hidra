@@ -111,7 +111,7 @@ fn the_welcome_page_is_shown_once() {
     let mut w = new_user(Harness::builder(), &path, status);
     w.get_by_label_contains("Basilisk V3 Pro");
     w.get_by_label_contains("Corsair devices are left alone while its.exe is running");
-    w.get_by_label_contains("Linux doesn't let Hidra use G502");
+    w.get_by_label_contains("doesn't let Hidra use G502");
     click(&mut w, "Look for new versions by itself");
     click(&mut w, "Get started");
     wait(&mut w);

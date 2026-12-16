@@ -11,14 +11,18 @@ pub fn take(ui: &Ui) -> Vec<String> {
     })
 }
 
+/// What copies and pastes together with C and V. The Command key is the Windows key
+/// of a Mac, also in the settings file.
+const COMMAND: &str = if cfg!(target_os = "macos") { "win" } else { "ctrl" };
+
 /// The usable key presses among `events`. egui turns Ctrl+C, Ctrl+X and
 /// Ctrl+V into clipboard events, so those are mapped back.
 pub fn recorded(events: &[Event]) -> impl Iterator<Item = String> + '_ {
     events.iter().filter_map(|e| match e {
         Event::Key { key, pressed: true, repeat: false, modifiers, .. } => combo(*key, *modifiers),
-        Event::Copy => Some("ctrl+c".into()),
-        Event::Cut => Some("ctrl+x".into()),
-        Event::Paste(_) => Some("ctrl+v".into()),
+        Event::Copy => Some(format!("{COMMAND}+c")),
+        Event::Cut => Some(format!("{COMMAND}+x")),
+        Event::Paste(_) => Some(format!("{COMMAND}+v")),
         _ => None,
     })
 }
@@ -26,7 +30,7 @@ pub fn recorded(events: &[Event]) -> impl Iterator<Item = String> + '_ {
 fn combo(key: Key, m: Modifiers) -> Option<String> {
     let name = key_name(key)?;
     let mut s = String::new();
-    for (on, prefix) in [(m.ctrl, "ctrl+"), (m.alt, "alt+"), (m.shift, "shift+")] {
+    for (on, prefix) in [(m.mac_cmd, "win+"), (m.ctrl, "ctrl+"), (m.alt, "alt+"), (m.shift, "shift+")] {
         if on {
             s.push_str(prefix);
         }
