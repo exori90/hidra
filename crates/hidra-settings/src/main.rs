@@ -25,6 +25,8 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     #[cfg(windows)]
+    hidra_config::set_app_id();
+    #[cfg(windows)]
     hidra_config::crash::install("hidra-settings.exe", env!("CARGO_PKG_VERSION"), || {});
     hidra_config::migrate();
     const ICON: u32 = 64;

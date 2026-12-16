@@ -49,6 +49,7 @@ fn main() {
         }
         return;
     }
+    config::set_app_id();
     tracing::info!("Hidra {} starting, uiAccess: {}", env!("CARGO_PKG_VERSION"), win::has_ui_access());
     config::crash::install("hidra.exe", env!("CARGO_PKG_VERSION"), recover(after_crash));
     config::migrate();

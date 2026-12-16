@@ -234,6 +234,22 @@ pub fn config_dir() -> PathBuf {
     base("APPDATA", ".config").join(FOLDER)
 }
 
+/// What Windows knows the app by. The installer gives it the name and icon that
+/// notices show, and puts it on the Start menu shortcut.
+pub const APP_ID: &str = "GustavSivander.Hidra";
+
+/// Say that this program is part of the app, so that its notices and windows go
+/// under it. Call this before showing either.
+#[cfg(windows)]
+pub fn set_app_id() {
+    let id: Vec<u16> = APP_ID.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: a NUL-terminated string that outlives the call.
+    let r = unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+    if r < 0 {
+        tracing::warn!("cannot set the app ID ({r:#010x})");
+    }
+}
+
 pub fn log_dir() -> PathBuf {
     base("LOCALAPPDATA", ".local/state").join(FOLDER)
 }
@@ -359,6 +375,13 @@ const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/mode
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_installer_registers_our_app_id() {
+        let iss = include_str!("../../../installer/hidra.iss");
+        assert!(iss.contains(&format!("#define AppId \"{APP_ID}\"")));
+        assert!(iss.contains("AppUserModelID: \"{#AppId}\""));
+    }
 
     #[test]
     fn profiles_parse_and_resolve() {

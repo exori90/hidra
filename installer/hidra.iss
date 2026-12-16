@@ -5,6 +5,9 @@
 
 #define Name "Hidra"
 #define Tray "hidra.exe"
+; APP_ID in crates\hidra-config.
+#define AppId "GustavSivander.Hidra"
+#define AppIdKey "Software\Classes\AppUserModelId\" + AppId
 ; What the app was called up to version 0.2. The AppId is the same, so this
 ; installer also updates that version.
 #define OldName "corsair-tray"
@@ -48,18 +51,22 @@ Name: startup; Description: "Start with Windows"; Check: FirstInstall
 [Files]
 Source: "{#Bin}\hidra.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Bin}\hidra-settings.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\notice.png"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE-MIT"; DestDir: "{app}"; DestName: "LICENSE-MIT.txt"; Flags: ignoreversion
 Source: "..\LICENSE-APACHE"; DestDir: "{app}"; DestName: "LICENSE-APACHE.txt"; Flags: ignoreversion
 Source: "..\LICENSES-THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Tray}"
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Tray}"; AppUserModelID: "{#AppId}"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{autopf}\{#OldName}"
 Type: files; Name: "{autoprograms}\Corsair Tray.lnk"
 
 [Registry]
+; The name and icon on our notices.
+Root: HKLM; Subkey: "{#AppIdKey}"; ValueType: string; ValueName: "DisplayName"; ValueData: "{#Name}"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "{#AppIdKey}"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\notice.png"
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#Name}"; ValueData: """{app}\{#Tray}"" --background"; Check: StartWithWindows
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "{#OldName}"; Flags: deletevalue dontcreatekey
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "{#Name}"; Flags: uninsdeletevalue dontcreatekey

@@ -268,9 +268,8 @@ pub fn watch_dir(dir: PathBuf, changed: impl Fn() + Send + 'static) {
 
 pub fn toast(title: &str, text: &str) {
     use tauri_winrt_notification::Toast;
-    // Unpackaged apps need a registered AppUserModelID; PowerShell's is the
-    // documented stand-in until we have a Start Menu shortcut of our own.
-    if let Err(e) = Toast::new(Toast::POWERSHELL_APP_ID).title(title).text1(text).show() {
+    // Windows shows nothing for an app that was never installed.
+    if let Err(e) = Toast::new(hidra_config::APP_ID).title(title).text1(text).show() {
         tracing::warn!("toast failed: {e}");
     }
 }
