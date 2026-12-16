@@ -4,7 +4,8 @@
 
 Makes the mouse with the kernel's uhid, starts Hidra with a bind for a side button,
 presses that button, reads the keys that come out, and checks that quitting gives the
-mouse back. Needs root, uhid, uinput, and a D-Bus session (dbus-run-session). It uses
+mouse back. Needs root, uhid, uinput, a D-Bus session (dbus-run-session), and a
+desktop (xvfb-run) with openbox and xterm, to try a program with its own buttons. It uses
 a settings folder of its own. The answers are those of docs/protocol/bragi.md.
 """
 
@@ -22,7 +23,7 @@ from pathlib import Path
 VID, PID = 0x1B1C, 0x1BE3
 BUTTONS = 17
 DPI, SIDE_1 = 3, 5
-LEFT_CTRL, Z = 29, 44
+LEFT_CTRL, Z, LEFT_SHIFT, A, B = 29, 44, 42, 30, 48
 # From linux/uhid.h.
 DESTROY, OUTPUT, GET_REPORT, GET_REPORT_REPLY, CREATE2, INPUT2, SET_REPORT, SET_REPORT_REPLY = 1, 6, 9, 10, 11, 12, 13, 14
 
@@ -139,11 +140,14 @@ def main():
     os.makedirs(f"{home}/.config/hidra")
     Path(f"{home}/.config/hidra/config.toml").write_text(
         'welcomed = true\ncheck_updates = false\n[lighting]\neffect = "static"\ncolor = "#0000ff"\n[[profiles]]\nname = "Default"\n[profiles.binds]\n"Side 1" = "ctrl+z"\n'
+        '[[profiles]]\nname = "Terminal"\napps = ["xterm"]\n[profiles.binds]\n"Side 1" = "text:aB"\n'
     )
     run = f"{home}/run"
     os.mkdir(run, 0o700)
     env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")} | {"HOME": home, "XDG_RUNTIME_DIR": run}
     mouse = Mouse()
+    time.sleep(1)
+    others = [subprocess.Popen(["openbox"], env=env)]
     time.sleep(1)
     app = subprocess.Popen([program, "--background"], env=env)
     try:
@@ -160,11 +164,20 @@ def main():
         mouse.press(0)
         up = keys(fd, 2)
         until(f"Ctrl+Z comes out: {down} {up}", lambda: (down, up) == ([(LEFT_CTRL, 1), (Z, 1)], [(Z, 0), (LEFT_CTRL, 0)]), 0.1)
+        others.append(subprocess.Popen(["xterm"], env=env))
+        log = Path(f"{home}/.local/state/hidra/hidra.log")
+        until("xterm in front has its own buttons", lambda: 'profile Some("Terminal")' in log.read_text())
+        mouse.press(1 << SIDE_1)
+        text = keys(fd, 6)
+        mouse.press(0)
+        until(f"a text comes out: {text}", lambda: text == [(A, 1), (A, 0), (LEFT_SHIFT, 1), (B, 1), (B, 0), (LEFT_SHIFT, 0)], 0.1)
         subprocess.run([program, "--quit"], env=env, check=True, timeout=20)
         app.wait(20)
         until("the mouse is as it was", lambda: mouse.mode == 1 and mouse.keys == [1] * BUTTONS and mouse.values == mouse.before and not mouse.open, 1)
     finally:
         app.kill()
+        for other in others:
+            other.kill()
         for log in glob.glob(f"{home}/.local/state/hidra/*.log"):
             print(Path(log).read_text())
         mouse.commands.remove()
