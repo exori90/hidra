@@ -214,8 +214,8 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Checked on the PC (0.3.0):** the update from 0.2, settings taken over, mouse and
   headset found.
 - **To check on the PC:** sidetone, switch-off time, an update through the app, and the start after a reboot.
-- **Public beta** (Gustav, 2026-12-16): prepared as a draft on GitHub. It goes public once
-  Gustav has checked the build on the PC and says so. What is and
+- **Public beta:** 0.8.0 is out (Gustav, 2026-12-16). Still to check on the PC: side
+  buttons, lighting, a macro, the headset battery and an update through the app. What is and
   isn't supported: [supported devices](supported-devices.md).
 - **Done, untested:** seven wired Bragi mice (Katar PRO and XT, M55, M55 RGB PRO,
   M75, Sabre RGB PRO and CS), from `olh`.
