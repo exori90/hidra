@@ -138,7 +138,7 @@ def main():
     home = tempfile.mkdtemp()
     os.makedirs(f"{home}/.config/hidra")
     Path(f"{home}/.config/hidra/config.toml").write_text(
-        'welcomed = true\ncheck_updates = false\n[[profiles]]\nname = "Default"\n[profiles.binds]\n"Side 1" = "ctrl+z"\n'
+        'welcomed = true\ncheck_updates = false\n[lighting]\neffect = "static"\ncolor = "#0000ff"\n[[profiles]]\nname = "Default"\n[profiles.binds]\n"Side 1" = "ctrl+z"\n'
     )
     run = f"{home}/run"
     os.mkdir(run, 0o700)
@@ -150,7 +150,7 @@ def main():
         until("the mouse is taken over", lambda: mouse.mode == 2)
         # Hidra does the DPI steps too.
         until("we get the side and DPI buttons and no others", lambda: mouse.keys == [int(i not in (DPI, SIDE_1)) for i in range(BUTTONS)])
-        until("the lights are set", lambda: mouse.colours)
+        until("all five lights are blue", lambda: mouse.colours == bytes(10) + b"\xFF" * 5)
         fd = os.open(until("there is a keyboard to press keys on", keyboard), os.O_RDONLY)
         time.sleep(5)
         looks = sum(Path(f).read_text().count("Corsair devices") for f in glob.glob(f"{home}/.local/state/hidra/*.log"))
