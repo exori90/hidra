@@ -249,7 +249,12 @@ as before, so its installer updates version 0.2 and takes over the settings.
   ([notes](protocol/hyperx.md)).
 - **Done, untested:** the lights of Wooting keyboards, from `wsdk`
   ([notes](protocol/wooting.md)). Left out: how far a key is pressed.
-- **Next:** ASUS ROG, Glorious.
+- **Done, untested:** ASUS ROG and TUF: lights of keyboards, mice, mousepads and headset
+  stands, and the battery of wireless mice, from `orgb` and `ghlp`
+  ([notes](protocol/asus.md)).
+- **Done, untested:** the battery of Glorious wireless mice
+  ([notes](protocol/glorious.md)). Their lights are left out, as every change is stored in
+  the mouse.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
   the computer with a restart after a crash, and a README with pictures.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the

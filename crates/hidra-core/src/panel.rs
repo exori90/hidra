@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use crate::lighting::Effect;
-use crate::{Battery, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TakenOver, TransportError};
+use crate::{Battery, ButtonSource, ChargeState, Device, Driver, ModelInfo, Mouse, MouseControl, TakenOver, TransportError};
 
 /// The lights of one device.
 pub trait Panel: Send {
@@ -23,12 +23,25 @@ pub trait Panel: Send {
     fn repeat(&self) -> Option<Duration> {
         None
     }
+
+    /// As [`Driver::battery`]. After [`ChargeState::Disconnected`] it gets its
+    /// colours again.
+    fn battery(&mut self) -> Result<Option<Battery>, TransportError> {
+        Ok(None)
+    }
+
+    /// As [`Driver::battery_step`].
+    fn battery_step(&self) -> u8 {
+        1
+    }
 }
 
 struct State {
     panel: Box<dyn Panel>,
     /// What it shows of ours, and since when.
     shown: Option<(Vec<[u8; 3]>, Instant)>,
+    /// It said so last time, or has no battery.
+    awake: bool,
 }
 
 struct Shared {
@@ -64,11 +77,23 @@ impl Shared {
         }
     }
 
+    fn battery(&self) -> Result<Option<Battery>, TransportError> {
+        self.still_there()?;
+        let mut s = self.state();
+        let State { panel, shown, awake } = &mut *s;
+        let battery = self.check(panel.battery())?;
+        let now = battery.is_none_or(|b| b.state != ChargeState::Disconnected);
+        if let (false, true, Some((colors, _))) = (std::mem::replace(awake, now), now, shown) {
+            self.check(panel.show(colors))?;
+        }
+        Ok(battery)
+    }
+
     /// Send the colours again if they were last sent `every` ago. How long until
     /// the next look; `None` if there is nothing to repeat.
     fn repeat(&self, every: Duration) -> Option<Duration> {
         let mut s = self.state();
-        let State { panel, shown } = &mut *s;
+        let State { panel, shown, .. } = &mut *s;
         let (colors, since) = shown.as_mut()?;
         if since.elapsed() >= every {
             *since = Instant::now();
@@ -91,9 +116,9 @@ pub fn restore_all() {
     all.iter().for_each(|s| s.release());
 }
 
-/// A device with nothing but lights.
+/// A device of which we only set the lights, and may know the battery.
 pub fn device(key: String, model: &'static ModelInfo, panel: impl Panel + 'static) -> Device {
-    let state = Mutex::new(State { panel: Box::new(panel), shown: None });
+    let state = Mutex::new(State { panel: Box::new(panel), shown: None, awake: true });
     let shared = Arc::new(Shared { state, gone: AtomicBool::new(false) });
     Device { key, name: model.name.into(), driver: Box::new(LightDriver(Arc::clone(&shared))), mouse: Some(Box::new(Lit { model, shared })) }
 }
@@ -102,7 +127,11 @@ struct LightDriver(Arc<Shared>);
 
 impl Driver for LightDriver {
     fn battery(&mut self) -> Result<Option<Battery>, TransportError> {
-        self.0.still_there().map(|()| None)
+        self.0.battery()
+    }
+
+    fn battery_step(&self) -> u8 {
+        self.0.state().panel.battery_step()
     }
 
     fn always_on(&self) -> bool {
@@ -240,6 +269,7 @@ mod tests {
         log: Arc<Mutex<Vec<Did>>>,
         repeat: Option<Duration>,
         broken: bool,
+        battery: Option<ChargeState>,
     }
 
     impl Panel for Fake {
@@ -256,15 +286,26 @@ mod tests {
         fn repeat(&self) -> Option<Duration> {
             self.repeat
         }
+
+        /// Asleep and awake in turn.
+        fn battery(&mut self) -> Result<Option<Battery>, TransportError> {
+            let next = if self.battery == Some(ChargeState::Disconnected) { ChargeState::Discharging } else { ChargeState::Disconnected };
+            let state = self.battery.as_mut().map(|s| std::mem::replace(s, next));
+            Ok(state.map(|state| Battery { percent: None, state }))
+        }
     }
 
     /// [`restore_all`] is for all devices, so one test at a time.
     static ONE: Mutex<()> = Mutex::new(());
 
     fn fake(repeat: Option<Duration>, broken: bool) -> (Device, Arc<Mutex<Vec<Did>>>) {
+        with_battery(repeat, broken, None)
+    }
+
+    fn with_battery(repeat: Option<Duration>, broken: bool, battery: Option<ChargeState>) -> (Device, Arc<Mutex<Vec<Did>>>) {
         let model = Description::lights("Test", Kind::Mousepad, vec!["Logo".into()], Vec::new()).model();
         let log = Arc::default();
-        (device("k".into(), model, Fake { log: Arc::clone(&log), repeat, broken }), log)
+        (device("k".into(), model, Fake { log: Arc::clone(&log), repeat, broken, battery }), log)
     }
 
     const RED: [[u8; 3]; 1] = [[255, 0, 0]];
@@ -301,6 +342,21 @@ mod tests {
         let log = log.lock().unwrap();
         assert_eq!((log.len(), log.last()), (n, Some(&Did::Release)));
         assert!(log[..n - 1].iter().all(|d| *d == Did::Show(RED.to_vec())));
+    }
+
+    #[test]
+    fn shows_again_when_it_wakes_up() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut d, log) = with_battery(None, false, Some(ChargeState::Discharging));
+        let (c, _) = d.mouse.as_mut().unwrap().take_over().unwrap();
+        c.set_lighting(&RED).unwrap();
+        let mut shown = || {
+            d.driver.battery().unwrap();
+            log.lock().unwrap().len()
+        };
+        assert_eq!([shown(), shown(), shown(), shown(), shown()], [1, 1, 2, 2, 3]);
+        c.show_effect(Effect::Own, &[], 100).unwrap();
+        assert_eq!([shown(), shown()], [4, 4], "ours no more");
     }
 
     #[test]

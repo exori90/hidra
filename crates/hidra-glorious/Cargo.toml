@@ -1,0 +1,11 @@
+[package]
+name = "hidra-glorious"
+description = "Glorious wireless mice: battery."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hidra-core.workspace = true
+hidra-hid.workspace = true

@@ -16,6 +16,8 @@ hidra-steelseries = { path = "crates/hidra-steelseries" }
 hidra-logitech = { path = "crates/hidra-logitech" }
 hidra-razer = { path = "crates/hidra-razer" }
 hidra-hyperx = { path = "crates/hidra-hyperx" }
+hidra-asus = { path = "crates/hidra-asus" }
+hidra-glorious = { path = "crates/hidra-glorious" }
 hidra-wooting = { path = "crates/hidra-wooting" }
 hidra-hid = { path = "crates/hidra-hid" }
 hidra-core = { path = "crates/hidra-core" }

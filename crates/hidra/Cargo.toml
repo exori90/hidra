@@ -16,6 +16,8 @@ hidra-logitech.workspace = true
 hidra-razer.workspace = true
 hidra-hyperx.workspace = true
 hidra-wooting.workspace = true
+hidra-asus.workspace = true
+hidra-glorious.workspace = true
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 

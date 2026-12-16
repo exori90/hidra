@@ -14,8 +14,9 @@ devices say themselves what they can do, so ones that are not listed may work
 too. Newer Razer mice are asked whether their buttons can be bound, so that may
 work on more than the ones listed with it. SteelSeries mice and mousepads can't say
 what they are set to: what you set stays until they lose power. While SteelSeries
-GG runs too, the last change wins. The same goes for the programs of HyperX and
-Wooting. Firmware updates and pairing are not planned. Cooling, power supplies,
+GG runs too, the last change wins. The same goes for the programs of ASUS, HyperX
+and Wooting. ASUS keyboards, mousepads and stands keep the last colours until they
+lose power, too. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 
 ## Tested
@@ -36,6 +37,81 @@ Not confirmed on the tested devices yet:
 
 | Brand | Kind | Device | What works |
 |---|---|---|---|
+| ASUS | headset stand | ROG Throne | lighting |
+| ASUS | headset stand | ROG Throne Qi | lighting |
+| ASUS | headset stand | ROG Throne Qi Gundam | lighting |
+| ASUS | keyboard | ROG Azoth | lighting |
+| ASUS | keyboard | ROG Falchion | lighting |
+| ASUS | keyboard | ROG Strix Flare | lighting |
+| ASUS | keyboard | ROG Strix Flare COD | lighting |
+| ASUS | keyboard | ROG Strix Flare II | lighting |
+| ASUS | keyboard | ROG Strix Flare II Animate | lighting |
+| ASUS | keyboard | ROG Strix Flare PNK LTD | lighting |
+| ASUS | keyboard | ROG Strix Scope | lighting |
+| ASUS | keyboard | ROG Strix Scope II | lighting |
+| ASUS | keyboard | ROG Strix Scope II 96 RX Wireless | lighting |
+| ASUS | keyboard | ROG Strix Scope II 96 Wireless | lighting |
+| ASUS | keyboard | ROG Strix Scope II RX | lighting |
+| ASUS | keyboard | ROG Strix Scope NX TKL Moonlight White | lighting |
+| ASUS | keyboard | ROG Strix Scope NX Wireless Deluxe | lighting |
+| ASUS | keyboard | ROG Strix Scope RX | lighting |
+| ASUS | keyboard | ROG Strix Scope RX EVA-02 | lighting |
+| ASUS | keyboard | ROG Strix Scope RX TKL Wireless Deluxe | lighting |
+| ASUS | keyboard | ROG Strix Scope TKL | lighting |
+| ASUS | keyboard | ROG Strix Scope TKL PNK LTD | lighting |
+| ASUS | keyboard | TUF Gaming K1 | lighting |
+| ASUS | keyboard | TUF Gaming K3 | lighting |
+| ASUS | keyboard | TUF Gaming K3 Gen II | lighting |
+| ASUS | keyboard | TUF Gaming K3 Gen II Miku Edition | lighting |
+| ASUS | keyboard | TUF Gaming K5 | lighting |
+| ASUS | keyboard | TUF Gaming K7 | lighting |
+| ASUS | mouse | ProArt Mouse MD301 | battery |
+| ASUS | mouse | ROG Chakram | battery, lighting |
+| ASUS | mouse | ROG Chakram Core | lighting |
+| ASUS | mouse | ROG Chakram X | battery, lighting |
+| ASUS | mouse | ROG Gladius II | lighting |
+| ASUS | mouse | ROG Gladius II Core | lighting |
+| ASUS | mouse | ROG Gladius II Origin | lighting |
+| ASUS | mouse | ROG Gladius II Origin COD | lighting |
+| ASUS | mouse | ROG Gladius II Wireless | battery, lighting |
+| ASUS | mouse | ROG Gladius III | lighting |
+| ASUS | mouse | ROG Gladius III Core | lighting |
+| ASUS | mouse | ROG Gladius III Wireless | battery, lighting |
+| ASUS | mouse | ROG Gladius III Wireless AimPoint | battery, lighting |
+| ASUS | mouse | ROG Gladius III Wireless AimPoint EVA-02 | battery, lighting |
+| ASUS | mouse | ROG Harpe Ace Aim Lab Edition | battery, lighting |
+| ASUS | mouse | ROG Harpe Ace Extreme | battery, lighting |
+| ASUS | mouse | ROG Harpe Ace Mini | battery, lighting |
+| ASUS | mouse | ROG Harpe II Ace | battery, lighting |
+| ASUS | mouse | ROG Harpe Mini Core | lighting |
+| ASUS | mouse | ROG Keris | lighting |
+| ASUS | mouse | ROG Keris II Ace | battery, lighting |
+| ASUS | mouse | ROG Keris II Origin | battery, lighting |
+| ASUS | mouse | ROG Keris II Origin KJP | battery, lighting |
+| ASUS | mouse | ROG Keris Wireless | battery, lighting |
+| ASUS | mouse | ROG Keris Wireless AimPoint | battery, lighting |
+| ASUS | mouse | ROG Keris Wireless EVA | battery, lighting |
+| ASUS | mouse | ROG Pugio | lighting |
+| ASUS | mouse | ROG Pugio II | battery, lighting |
+| ASUS | mouse | ROG Spatha X | battery, lighting |
+| ASUS | mouse | ROG Strix Carry | battery |
+| ASUS | mouse | ROG Strix Evolve | lighting |
+| ASUS | mouse | ROG Strix Impact | lighting |
+| ASUS | mouse | ROG Strix Impact II | lighting |
+| ASUS | mouse | ROG Strix Impact II Electro Punk | lighting |
+| ASUS | mouse | ROG Strix Impact II Gundam | lighting |
+| ASUS | mouse | ROG Strix Impact II Moonlight White | lighting |
+| ASUS | mouse | ROG Strix Impact II Wireless | battery, lighting |
+| ASUS | mouse | ROG Strix Impact III | lighting |
+| ASUS | mouse | ROG Strix Impact III Wireless | battery, lighting |
+| ASUS | mouse | TUF Gaming M3 | lighting |
+| ASUS | mouse | TUF Gaming M3 Gen II | lighting |
+| ASUS | mouse | TUF Gaming M4 Wireless | battery |
+| ASUS | mouse | TUF Gaming M5 | lighting |
+| ASUS | mouse | TX Gaming Mouse | battery |
+| ASUS | mouse | TX Gaming Mouse Mini | battery |
+| ASUS | mousepad | ROG Balteus | lighting |
+| ASUS | mousepad | ROG Balteus Qi | lighting |
 | Corsair | headset | HS80 MAX V2 Wireless | battery |
 | Corsair | headset | HS80 MAX Wireless | battery |
 | Corsair | headset | HS80 RGB Wireless | battery |
@@ -135,6 +211,20 @@ Not confirmed on the tested devices yet:
 | Corsair | mousepad | MM700 3XL RGB | lighting |
 | Corsair | mousepad | MM700 RGB | lighting |
 | Corsair | mousepad | MM800 RGB Polaris | lighting |
+| Glorious | mouse | Model D 2 Pro | battery |
+| Glorious | mouse | Model D 2 Pro 4K/8K | battery |
+| Glorious | mouse | Model D Wireless | battery |
+| Glorious | mouse | Model D- Wireless | battery |
+| Glorious | mouse | Model I 2 Wireless | battery |
+| Glorious | mouse | Model O 2 Pro | battery |
+| Glorious | mouse | Model O 2 Pro 4K/8K | battery |
+| Glorious | mouse | Model O 2 Wireless | battery |
+| Glorious | mouse | Model O 3 Wireless | battery |
+| Glorious | mouse | Model O Pro | battery |
+| Glorious | mouse | Model O Wireless | battery |
+| Glorious | mouse | Model O- Wireless | battery |
+| Glorious | mouse | Series 2 Pro | battery |
+| Glorious | mouse | Series One Pro | battery |
 | HyperX | headset | Cloud Alpha 2 Wireless | battery, sidetone |
 | HyperX | headset | Cloud Alpha Wireless | battery, sidetone, automatic switch-off |
 | HyperX | headset | Cloud Flight | battery |
@@ -455,6 +545,8 @@ Not confirmed on the tested devices yet:
 
 ## Planned
 
+- **ASUS, keyboard:** ROG Claymore
+- **ASUS, mouse:** ROG Gladius II Origin PNK LTD
 - **Corsair, headset:** HS80 RGB USB
 - **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K60 PRO Mono, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB Mini, K66, K68 (non-RGB), K70 LUX, K70 Rfire (non-RGB), Strafe (non-RGB), Strafe (non-RGB) 2, Vanguard 96, Vanguard 96 PRO
 - **Corsair, mouse:** Sabre V3 PRO

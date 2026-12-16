@@ -1441,9 +1441,11 @@ name = "hidra"
 version = "0.8.2"
 dependencies = [
  "corsair-devices",
+ "hidra-asus",
  "hidra-config",
  "hidra-core",
  "hidra-corsair",
+ "hidra-glorious",
  "hidra-hid",
  "hidra-hyperx",
  "hidra-logitech",
@@ -1456,6 +1458,14 @@ dependencies = [
  "tray-icon",
  "windows-sys 0.61.2",
  "winresource",
+]
+
+[[package]]
+name = "hidra-asus"
+version = "0.8.2"
+dependencies = [
+ "hidra-core",
+ "hidra-hid",
 ]
 
 [[package]]
@@ -1484,6 +1494,14 @@ version = "0.8.2"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
+ "hidra-core",
+ "hidra-hid",
+]
+
+[[package]]
+name = "hidra-glorious"
+version = "0.8.2"
+dependencies = [
  "hidra-core",
  "hidra-hid",
 ]

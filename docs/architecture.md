@@ -40,6 +40,8 @@ crates/
                      what they have, so that is in data/razer.csv.
   hidra-hyperx/      the HyperX module ([protocol](protocol/hyperx.md)).
   hidra-wooting/     the Wooting module ([protocol](protocol/wooting.md)).
+  hidra-asus/        the ASUS module ([protocol](protocol/asus.md)).
+  hidra-glorious/    the Glorious module ([protocol](protocol/glorious.md)).
   corsair-proto/     pure: packet build/parse per Corsair family. Unit tests use
                      captured bytes.
   corsair-devices/   the Corsair device table, generated from data/devices.csv at

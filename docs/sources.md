@@ -29,9 +29,15 @@ USB capture kept under `captures/`).
 | `rbr` | [razer-battery-report](https://github.com/xzeldon/razer-battery-report) | MIT | `a2dbf9d` (2026-12-16) | `crates/razer-hid`: which collection answers on Windows |
 | `rvl` | [rivalcfg](https://github.com/flozz/rivalcfg) | WTFPL | `189ff05` (2026-11-16) | `rivalcfg/devices/`, `rivalcfg/handlers/`: the commands of SteelSeries mice |
 | `wsdk` | [wooting-rgb-sdk](https://github.com/WootingKb/wooting-rgb-sdk), Wooting's own library | MPL-2.0 | `master` on 2026-12-16 | `src/`: commands, layouts and light numbers |
+| `ghlp` | [G-Helper](https://github.com/seerge/g-helper) | GPL-3.0 | `ddece35` (2026-12-07) | `app/Peripherals/`: ASUS mice and their receivers |
+| `mxw` | [mxw](https://github.com/korkje/mxw) | MIT | `5b517db` | `src/report/`, `src/util/devices.rs`: Glorious mice of the first generation |
+| `gbm` | [GloriousBatteryMonitor](https://github.com/AwesomeTy18/GloriousBatteryMonitor) | GPL-3.0 | `e508d73` | `Mice/`: product IDs, charging |
+| `o2` | [o2ctl](https://github.com/danexpo/o2ctl) | MIT | `1e58bb4` | `docs/PROTOCOL.md`: the Glorious Model O 2 Wireless |
+| `i2` | [glorious-i2-battery](https://github.com/tvollstaedt/glorious-i2-battery) | GPL-2.0 | `1ebd2d5` | `tools/gi2-battery.py` |
+| `o3` | [glorious-model-o3-tools](https://github.com/andrewandneil/glorious-model-o3-tools) | MIT | `518282c` | `o3.py`: the Glorious Model O 3 Wireless |
 | `uch` | [uchroma](https://github.com/hyperb1iss/uchroma) | LGPL-3.0 | `ab05c7f` (2026-01-24) | `docs/reference/` |
 
-For SteelSeries mice, `orgb` was read too; their keyboards and mousepads are from `orgb` alone. HyperX headsets are from `hsc` (`hyperx_*.hpp`), their other devices from `orgb`. Wooting keyboards are from `wsdk`, with `orgb` for the layouts. For Razer, `orgb` gave the lights of each product and the key positions.
+For SteelSeries mice, `orgb` was read too; their keyboards and mousepads are from `orgb` alone. HyperX headsets are from `hsc` (`hyperx_*.hpp`), their other devices from `orgb`. Wooting keyboards are from `wsdk`, with `orgb` for the layouts. ASUS mice are from `ghlp` and `orgb`, their other devices from `orgb`. For Razer, `orgb` gave the lights of each product and the key positions.
 For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.
 
 The full commit hashes of the Corsair sources are pinned in `tools/gen_device_table.py` and printed in
