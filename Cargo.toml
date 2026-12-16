@@ -13,6 +13,7 @@ corsair-proto = { path = "crates/corsair-proto" }
 corsair-devices = { path = "crates/corsair-devices" }
 corsair-hid = { path = "crates/corsair-hid" }
 corsair-core = { path = "crates/corsair-core" }
+corsair-config = { path = "crates/corsair-config" }
 hidapi = { version = "2.6", default-features = false }
 
 [profile.release]

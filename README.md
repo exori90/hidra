@@ -46,8 +46,14 @@ python -I tools/gen_device_table.py --fetch $env:TEMP\corsair-refs
 
 ### Mouse binds (milestone 3, in testing)
 
-Add profiles to `config.toml` (an example is written into the file on first
-run), then use *Refresh now*:
+Build both programs, then pick *Mouse buttons and settings...* from the tray
+menu. Saving applies the change at once.
+
+```powershell
+cargo build --release -p corsair-tray -p corsair-settings
+```
+
+You can also edit `config.toml` by hand:
 
 ```toml
 [[profiles]]

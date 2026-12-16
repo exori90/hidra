@@ -17,7 +17,7 @@ use corsair_devices::{model, ModelInfo};
 use corsair_hid::{discover::discover, HidApi};
 use corsair_proto::bragi::{self, Event};
 
-use crate::config::Config;
+use corsair_config::Config;
 use crate::state::{DeviceState, Snapshot};
 
 pub enum Cmd {

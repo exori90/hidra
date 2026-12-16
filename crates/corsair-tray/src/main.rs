@@ -7,7 +7,6 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod config;
 mod icon;
 #[cfg(windows)]
 mod input;
@@ -22,7 +21,11 @@ fn main() {
 }
 
 #[cfg(windows)]
+use corsair_config as config;
+
+#[cfg(windows)]
 fn main() {
+    use std::sync::atomic::Ordering;
     use std::sync::mpsc;
     use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, TrayIconBuilder};
@@ -55,17 +58,22 @@ fn main() {
     });
     win::register_hotplug(cmd_tx.clone());
     win::track_foreground(cmd_tx.clone());
+    win::watch_dir(config::config_dir(), move || {
+        CONFIG_CHANGED.store(true, Ordering::SeqCst);
+        win::post_wake(ui_thread);
+    });
 
     let menu = Menu::new();
     let refresh = MenuItem::new("Refresh now", true, None);
     let autostart = CheckMenuItem::new("Start with Windows", true, win::autostart_enabled(), None);
+    let settings = MenuItem::new("Mouse buttons and settings...", true, None);
     let open_cfg = MenuItem::new("Open settings file", true, None);
     let open_log = MenuItem::new("Open log folder", true, None);
     let quit = MenuItem::new("Quit", true, None);
     let status = MenuItem::new("Starting...", false, None);
     let _ = menu.append(&status);
     let _ = menu.append(&PredefinedMenuItem::separator());
-    for item in [&refresh as &dyn tray_icon::menu::IsMenuItem, &autostart, &open_cfg, &open_log] {
+    for item in [&settings as &dyn tray_icon::menu::IsMenuItem, &refresh, &autostart, &open_cfg, &open_log] {
         let _ = menu.append(item);
     }
     let _ = menu.append(&PredefinedMenuItem::separator());
@@ -115,6 +123,19 @@ fn main() {
                 win::toast("Low battery", &msg);
             }
         }
+        // The settings window (or an editor) saved the file. A file that can't
+        // be read keeps the current settings.
+        if CONFIG_CHANGED.swap(false, Ordering::SeqCst) {
+            match config::load_from(&config::config_path()) {
+                Ok(new) if new != cfg => {
+                    tracing::info!("settings changed");
+                    cfg = new;
+                    let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!("settings file not applied: {e}"),
+            }
+        }
         // Menu clicks.
         let events: Vec<MenuEvent> = std::mem::take(&mut *MENU_EVENTS.lock().unwrap());
         for e in events {
@@ -130,6 +151,11 @@ fn main() {
                     tracing::warn!("autostart: {err}");
                 }
                 autostart.set_checked(win::autostart_enabled());
+            } else if e.id == settings.id() {
+                let exe = std::env::current_exe().map(|p| p.with_file_name("corsair-settings.exe"));
+                if let Err(err) = exe.and_then(|p| std::process::Command::new(p).spawn()) {
+                    tracing::warn!("cannot open the settings window: {err}");
+                }
             } else if e.id == open_cfg.id() {
                 let _ = std::process::Command::new("notepad.exe").arg(config::config_path()).spawn();
             } else if e.id == open_log.id() {
@@ -144,6 +170,9 @@ fn main() {
     let _ = worker.join();
     drop(tray);
 }
+
+#[cfg(windows)]
+static CONFIG_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(windows)]
 static MENU_EVENTS: std::sync::Mutex<Vec<tray_icon::menu::MenuEvent>> = std::sync::Mutex::new(Vec::new());

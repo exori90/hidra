@@ -151,9 +151,9 @@ trait Driver {
 
 - Tray icon via `tray-icon` on a plain Win32 message loop (M2). A worker
   thread owns all HID handles and posts snapshots back with
-  `PostThreadMessageW`. The settings window (`egui`/`eframe`, M3) is created
-  only when opened so the idle app stays small; integrating eframe's winit
-  loop with this one is the M3 risk to check first.
+  `PostThreadMessageW`. The settings window is a separate program
+  (`corsair-settings`, below), so the idle app stays small and eframe's event
+  loop never meets this one.
 - Battery: poll each battery device every 60 s (30 s when below 20 %) plus
   react to notifications. Tooltip shows all devices; the icon shows the lowest.
   Low-battery toast once per discharge cycle at a configurable threshold.
@@ -166,6 +166,15 @@ trait Driver {
   `%LOCALAPPDATA%\<app>\logs`, rotated.
 - Single instance via a named mutex. Autostart toggle writes/deletes the Run
   value; no installer needed.
+
+### `corsair-config` and `corsair-settings` (milestone 3)
+
+- `corsair-config` is the settings file: types, load, and a save that goes
+  through a temporary file and keeps `config.toml.bak`.
+- `corsair-settings` is the window (`eframe` with the `glow` renderer). It only
+  edits the file and never opens a device. The tray app gets a Windows
+  folder-change notification (no polling) and applies the new settings.
+- A save from the window drops comments the user wrote in the file.
 
 ## Portability
 

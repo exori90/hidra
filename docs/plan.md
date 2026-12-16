@@ -87,8 +87,7 @@ Goal: see the real devices before building on assumptions.
     required.
 - Per-app profiles from the foreground window; actions: key/combo, media keys,
   launch program, DPI stage; macros later.
-- Settings window (egui) to edit binds; button names from
-  `data/models/scimitar-elite.toml`.
+- Settings window (egui) to edit binds; button names from `data/models/`.
 - First write to any device happens here, with iCUE quit, behind an explicit
   "I've quit iCUE" check.
 - **Built so far:** typed write builders (mode, heartbeat, key enable map
@@ -102,7 +101,12 @@ Goal: see the real devices before building on assumptions.
 - **Still to do:** confirm the button order (`corsair-lab buttons`), check
   whether the key map survives hardware mode (`corsair-lab persist`, which
   could let us keep hardware lighting), check what software mode does to the
-  LEDs, the onboard-bind capture, and the settings window.
+  LEDs, and test the settings window with the tray app running.
+- **Settings window built:** `corsair-settings`, a separate program opened from
+  the tray menu. Tested off-screen only (`egui_kittest`).
+- **Onboard binds are parked.** We can read the profile files, but the layout
+  of a keystroke action is unknown and finding it needs binds saved by iCUE.
+  Gustav doesn't want to go on with that route (2026-12-16).
 
 ## M4 — Headsets
 

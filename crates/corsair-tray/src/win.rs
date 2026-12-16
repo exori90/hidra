@@ -110,6 +110,38 @@ pub fn register_hotplug(tx: Sender<Cmd>) {
     }
 }
 
+// --- settings file ---------------------------------------------------------
+
+/// Call `changed` whenever a file in `dir` is created, renamed or written.
+/// Waits on a Windows notification on its own thread; no polling.
+pub fn watch_dir(dir: std::path::PathBuf, changed: impl Fn() + Send + 'static) {
+    use windows_sys::Win32::Foundation::{INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FindFirstChangeNotificationW, FindNextChangeNotification, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
+    };
+    use windows_sys::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+    let path = wide(&dir.to_string_lossy());
+    std::thread::spawn(move || {
+        // SAFETY: valid NUL-terminated path; the handle is only used by this
+        // thread and lives for the process.
+        unsafe {
+            let h = FindFirstChangeNotificationW(path.as_ptr(), 0, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
+            if h == INVALID_HANDLE_VALUE {
+                tracing::warn!("cannot watch the settings folder; use Refresh now after a change");
+                return;
+            }
+            while WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0 {
+                // One save is several file operations; let them finish.
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                if FindNextChangeNotification(h) == 0 {
+                    break;
+                }
+                changed();
+            }
+        }
+    });
+}
+
 // --- autostart (HKCU Run key) ---------------------------------------------
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
