@@ -50,6 +50,11 @@ fn supported(d: &DeviceInfo) -> Option<Supported> {
         k => k,
     };
     let model = corsair_devices::model(d.pid);
+    // Some mice exist with and without a cable under one name.
+    let mut name = title_case(d.name);
+    if d.wireless && DEVICES.iter().any(|o| o.in_scope && !o.wireless && o.name == d.name && o.category == d.category) {
+        name.push_str(" Wireless");
+    }
     let mut features = Vec::new();
     if let Some(m) = model {
         features.extend(["buttons"].iter().chain(m.dpi_range.map(|_| &"DPI")).chain((!m.leds.is_empty()).then_some(&"lighting")));
@@ -58,7 +63,7 @@ fn supported(d: &DeviceInfo) -> Option<Supported> {
     if talks && (d.wireless || d.name == "VOID (family)") {
         features.push("battery");
     }
-    Some(Supported { kind: kind.into(), name: title_case(d.name), features, tested: model.is_some_and(|m| m.tested) })
+    Some(Supported { kind: kind.into(), name, features, tested: model.is_some_and(|m| m.tested) })
 }
 
 /// What a Bragi device needs for writes (software mode, key map).

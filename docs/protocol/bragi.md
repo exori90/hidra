@@ -125,7 +125,7 @@ Sources: `ckb` bragi_proto.h for 0x01–0x0D, `olh` for 0x12 and 0x24.
 | `0x13` / `0x14` | app / bootloader firmware version | |
 | `0x15` / `0x16` | radio app / bootloader firmware | wireless only |
 | `0x1E` / `0x1F` | DPI stage index / enabled mask | |
-| `0x20`–`0x22` | DPI values (`0x21` X, `0x22` Y) | |
+| `0x20`–`0x22` | DPI values (`0x21` X, `0x22` Y; simpler mice such as Katar PRO and M55 take `0x20` for both, `olh`) | |
 | `0x2F`–`0x31` | DPI stage colours | (`ckb`) |
 | `0x36` | receiver sub-device bitfield | which paired slots are connected |
 | `0x41` | hardware layout | keyboards (ANSI/ISO…) |

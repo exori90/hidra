@@ -131,12 +131,6 @@ pub fn write_lighting_request(target: u8, handle: u8, leds: &[[u8; 3]], packet_s
     write_data(target, handle, &planes, packet_size)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Axis {
-    X,
-    Y,
-}
-
 /// Full value of the brightness property.
 pub const BRIGHTNESS_MAX: u16 = 1000;
 
@@ -147,9 +141,8 @@ pub fn set_full_brightness_request(target: u8) -> [u8; 6] {
     [target, CMD_SET, p0, p1, v0, v1]
 }
 
-/// SET the live DPI of one axis. The device forgets it when it loses power.
-pub fn set_dpi_request(target: u8, axis: Axis, dpi: u16) -> [u8; 6] {
-    let prop = if axis == Axis::X { Property::DPI_X } else { Property::DPI_Y };
+/// SET one of the live DPI properties. The device forgets it when it loses power.
+pub fn set_dpi_request(target: u8, prop: Property, dpi: u16) -> [u8; 6] {
     let ([p0, p1], [v0, v1]) = (prop.0.to_le_bytes(), dpi.to_le_bytes());
     [target, CMD_SET, p0, p1, v0, v1]
 }
@@ -192,6 +185,8 @@ impl Property {
     pub const RADIO_BOOTLOADER_FIRMWARE: Self = Self(0x16);
     pub const DPI_INDEX: Self = Self(0x1E);
     pub const DPI_MASK: Self = Self(0x1F);
+    /// Both axes in one, on mice without `DPI_X` and `DPI_Y`.
+    pub const DPI: Self = Self(0x20);
     pub const DPI_X: Self = Self(0x21);
     pub const DPI_Y: Self = Self(0x22);
     pub const SUBDEVICE_BITFIELD: Self = Self(0x36);
@@ -215,6 +210,7 @@ impl Property {
             0x16 => "radio bootloader firmware",
             0x1E => "DPI index",
             0x1F => "DPI mask",
+            0x20 => "DPI",
             0x21 => "DPI X",
             0x22 => "DPI Y",
             0x36 => "sub-device bitfield",
@@ -339,8 +335,8 @@ mod tests {
         assert_eq!(w, vec![0x08, 0x06, 0x00, 0x06, 0x00, 0x00, 0x00, 255, 0, 0, 128, 0, 1]);
         assert!(write_lighting_request(TARGET_SELF, 0, &[[0; 3]; 20], 64).is_none());
         assert_eq!(set_full_brightness_request(TARGET_SELF), [0x08, 0x01, 0x02, 0x00, 0xE8, 0x03]);
-        assert_eq!(set_dpi_request(TARGET_SELF, Axis::X, 1500), [0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
-        assert_eq!(set_dpi_request(TARGET_SELF, Axis::Y, 800), [0x08, 0x01, 0x22, 0x00, 0x20, 0x03]);
+        assert_eq!(set_dpi_request(TARGET_SELF, Property::DPI_X, 1500), [0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
+        assert_eq!(set_dpi_request(TARGET_SELF, Property::DPI_Y, 800), [0x08, 0x01, 0x22, 0x00, 0x20, 0x03]);
     }
 
     #[test]

@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "M75"
+pids = [0x1BF0]
+
+buttons = ["Left", "Right", "Middle", "Left back", "Left forward", "Right back", "Right forward", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Left side", columns = 2, buttons = ["Left back", "Left forward"] },
+    { name = "Right side", columns = 2, buttons = ["Right back", "Right forward"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 26000]
+
+leds = ["Logo", "Bottom"]
+
+protected = [0]

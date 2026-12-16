@@ -4,6 +4,7 @@
 #[cfg(windows)]
 pub mod autostart;
 pub mod headset;
+pub mod mice;
 pub mod updates;
 #[cfg(windows)]
 pub mod window;

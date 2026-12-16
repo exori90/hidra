@@ -1,0 +1,17 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Sabre PRO CS"
+pids = [0x1B7A]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Back", "Forward"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 18000]
+
+leds = ["DPI"]
+
+protected = [0]

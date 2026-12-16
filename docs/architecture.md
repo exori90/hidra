@@ -189,6 +189,9 @@ others.
   `--install-update` checks it again and starts it. A download counts only if
   Windows trusts the signature, we are the signer, and the signed file is this
   app's installer in a newer version (`hidra-update/src/signature.rs`).
+- **Which mouse:** the tray writes the models it sees to
+  `%LOCALAPPDATA%\Hidra\mice.txt`, and the settings window shows those. Pages a
+  mouse has nothing for are hidden.
 - **Headset settings** can't be read back, so the tray keeps what it sent in
   `%LOCALAPPDATA%\Hidra\headset.toml`, sends only changes, and the settings
   window reads there which headset there is.

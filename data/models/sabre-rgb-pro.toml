@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# olh does not name the third and fourth light.
+
+name = "Sabre RGB PRO"
+pids = [0x1B79]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Back", "Forward"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 18000]
+
+leds = ["Logo", "Scroll wheel", "Light 3", "Light 4", "DPI"]
+
+protected = [0]

@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# Its one light shows the DPI step and takes another data format, so it is left out.
+
+name = "M55"
+pids = [0x2B03]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Back", "Forward"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 16000]
+
+leds = []
+
+protected = [0]

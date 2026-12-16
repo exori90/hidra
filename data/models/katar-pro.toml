@@ -1,0 +1,17 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Katar PRO"
+pids = [0x1B93]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Back", "Forward"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [200, 12400]
+
+leds = ["Scroll wheel"]
+
+protected = [0]

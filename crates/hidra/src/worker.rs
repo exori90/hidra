@@ -423,6 +423,15 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             }
         }
 
+        // Only what is there now; with none, the last ones stay.
+        let mut mice: Vec<&str> = held.iter().flat_map(|h| &h.devices).filter_map(|d| Some(d.mouse.as_deref()?.model().name)).collect();
+        mice.dedup();
+        if !mice.is_empty() {
+            if let Err(e) = hidra_config::mice::save(&hidra_config::mice::path(), &mice) {
+                tracing::warn!("{e}");
+            }
+        }
+
         let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));
         let secs = if low { cfg.poll_seconds_low } else { cfg.poll_seconds };
         next_poll = Instant::now() + Duration::from_secs(secs);

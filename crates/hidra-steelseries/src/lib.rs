@@ -19,6 +19,22 @@ struct Model {
 /// All of these speak the protocol in `arctis_pro`.
 const MODELS: &[Model] = &[Model { pid: 0x1290, name: "Arctis Pro Wireless", interface: 0, usage_page: 0xFF00, tested: true }];
 
+/// Headsets with documented protocols that aren't built yet (hsc). Each line of
+/// names shares a protocol.
+const PLANNED: &[&str] = &[
+    "Arctis 1 Wireless", "Arctis 7X", "Arctis 7P",
+    "Arctis 7", "Arctis Pro (2019)", "Arctis Pro GameDAC",
+    "Arctis 7+",
+    "Arctis 9",
+    "Arctis GameBuds",
+    "Arctis Nova 3",
+    "Arctis Nova 3P Wireless", "Arctis Nova 3X Wireless",
+    "Arctis Nova 5", "Arctis Nova 5X",
+    "Arctis Nova 7", "Arctis Nova 7X", "Arctis Nova 7P",
+    "Arctis Nova Pro Wireless",
+    "Arctis Nova Pro Omni",
+];
+
 pub struct SteelSeries;
 
 impl Brand for SteelSeries {
@@ -58,7 +74,9 @@ impl Brand for SteelSeries {
 
     fn supported(&self) -> Vec<Supported> {
         let features = vec!["battery", "sidetone", "automatic switch-off"];
-        MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features.clone(), tested: m.tested }).collect()
+        let built = MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features.clone(), tested: m.tested });
+        let planned = PLANNED.iter().map(|n| Supported { kind: "headset".into(), name: n.to_string(), features: Vec::new(), tested: false });
+        built.chain(planned).collect()
     }
 
     /// Nothing is taken over.

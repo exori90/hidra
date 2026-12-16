@@ -44,7 +44,7 @@ pub fn record_key(app: &mut SettingsApp, ui: &egui::Ui) {
     });
     if let Some(a) = action {
         let p = &mut app.cfg.profiles[app.buttons.profile];
-        let key = bind_key(p, &corsair_devices::MODELS[app.model], button);
+        let key = bind_key(p, app.mice[app.mouse], button);
         p.binds.insert(key, a);
         app.buttons.recording = false;
         app.buttons.pending = None;

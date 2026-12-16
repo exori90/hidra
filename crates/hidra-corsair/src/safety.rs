@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use corsair_proto::bragi::{self, Axis, Mode, Property, Resource, Status};
+use corsair_proto::bragi::{self, Mode, Property, Resource, Status};
 
 use hidra_core::{SharedTransport, TransportError};
 
@@ -24,8 +24,9 @@ struct Entry {
     /// Buttons in the key map we changed, if any.
     key_map_len: Option<usize>,
     lighting_open: bool,
-    /// DPI (X, Y) before our first change.
-    dpi_before: Option<(u16, u16)>,
+    /// The DPI properties the mouse has and their values before our first
+    /// change; empty until then.
+    dpi_before: Vec<(Property, u16)>,
     packet_size: usize,
 }
 
@@ -58,16 +59,26 @@ fn write_key_map(t: &SharedTransport, target: u8, map: &[u8], packet_size: usize
     result.and(closed)
 }
 
-fn write_dpi(t: &SharedTransport, target: u8, x: u16, y: u16) -> Result<(), TransportError> {
-    for (axis, v) in [(Axis::X, x), (Axis::Y, y)] {
-        expect_ok(t, &bragi::set_dpi_request(target, axis, v), bragi::CMD_SET, "set DPI")?;
+fn write_dpi(t: &SharedTransport, target: u8, values: &[(Property, u16)]) -> Result<(), TransportError> {
+    for &(prop, v) in values {
+        expect_ok(t, &bragi::set_dpi_request(target, prop, v), bragi::CMD_SET, "set DPI")?;
     }
     Ok(())
 }
 
+/// Which DPI properties the mouse has, and their values: one per axis, or one
+/// for both on simpler mice (olh).
+fn read_dpi(t: &SharedTransport, target: u8) -> Result<Vec<(Property, u16)>, TransportError> {
+    if let Some((x, y)) = get(t, target, Property::DPI_X)?.zip(get(t, target, Property::DPI_Y)?) {
+        return Ok(vec![(Property::DPI_X, x), (Property::DPI_Y, y)]);
+    }
+    Ok(get(t, target, Property::DPI)?.map(|v| (Property::DPI, v)).into_iter().collect())
+}
+
 /// GET the live DPI (X, Y).
 pub fn dpi(t: &SharedTransport, target: u8) -> Result<Option<(u16, u16)>, TransportError> {
-    Ok(get(t, target, Property::DPI_X)?.zip(get(t, target, Property::DPI_Y)?))
+    let v = read_dpi(t, target)?;
+    Ok(v.first().zip(v.last()).map(|(x, y)| (x.1, y.1)))
 }
 
 fn restore(e: &Entry) -> Result<(), TransportError> {
@@ -75,10 +86,8 @@ fn restore(e: &Entry) -> Result<(), TransportError> {
     if e.lighting_open {
         let _ = send(&e.transport, &bragi::close_handle_request(e.target, LIGHTING_HANDLE), bragi::CMD_CLOSE_HANDLE);
     }
-    if let Some((x, y)) = e.dpi_before {
-        if let Err(err) = write_dpi(&e.transport, e.target, x, y) {
-            first_err = Some(err);
-        }
+    if let Err(err) = write_dpi(&e.transport, e.target, &e.dpi_before) {
+        first_err = Some(err);
     }
     if let Some(n) = e.key_map_len {
         // Key-map writes may be refused outside software mode, so make sure
@@ -127,7 +136,7 @@ impl SoftwareModeGuard {
             target,
             key_map_len: None,
             lighting_open: false,
-            dpi_before: None,
+            dpi_before: Vec::new(),
             packet_size,
         });
         let guard = Self { id, transport, target, packet_size, restored: false };
@@ -196,11 +205,16 @@ impl SoftwareModeGuard {
     /// Set the live DPI on both axes. The value from before the first call is
     /// put back on restore. The caller keeps `value` inside the model's range.
     pub fn set_dpi(&self, value: u16) -> Result<(), TransportError> {
-        if self.note(|e| e.dpi_before.is_none()) == Some(true) {
-            let before = self.dpi()?;
-            self.note(|e| e.dpi_before = before);
+        let mut known = self.note(|e| e.dpi_before.clone()).unwrap_or_default();
+        if known.is_empty() {
+            known = read_dpi(&self.transport, self.target)?;
+            if known.is_empty() {
+                return Err(TransportError("the mouse has no DPI setting we know".into()));
+            }
+            self.note(|e| e.dpi_before = known.clone());
         }
-        write_dpi(&self.transport, self.target, value, value)
+        let new: Vec<_> = known.iter().map(|&(p, _)| (p, value)).collect();
+        write_dpi(&self.transport, self.target, &new)
     }
 
     pub fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError> {
@@ -316,6 +330,21 @@ mod tests {
         assert_eq!(s[n - 3], vec![0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
         assert_eq!(s[n - 2], vec![0x08, 0x01, 0x22, 0x00, 0xDC, 0x05]);
         assert_eq!(s[n - 1], vec![0x08, 0x01, 0x03, 0x00, 0x01]);
+    }
+
+    #[test]
+    fn one_dpi_property_for_both_axes() {
+        let dev = device()
+            .on(&[0x08, 0x02, 0x21], Some(&[0x00, 0x02, 0x05]))
+            .on(&[0x08, 0x02, 0x22], Some(&[0x00, 0x02, 0x05]))
+            .on(&[0x08, 0x02, 0x20], Some(&[0x00, 0x02, 0x00, 0xDC, 0x05]));
+        let log = Arc::clone(&dev.sent);
+        {
+            let g = SoftwareModeGuard::enter(share(dev), 0x08, 64).unwrap();
+            g.set_dpi(3000).unwrap();
+        }
+        let sets: Vec<_> = log.lock().unwrap().iter().filter(|p| p[1] == 0x01 && p[2] != 0x03).cloned().collect();
+        assert_eq!(sets, vec![vec![0x08, 0x01, 0x20, 0x00, 0xB8, 0x0B], vec![0x08, 0x01, 0x20, 0x00, 0xDC, 0x05]]);
     }
 
     #[test]

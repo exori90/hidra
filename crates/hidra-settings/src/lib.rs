@@ -13,6 +13,7 @@ pub mod theme;
 
 use std::path::PathBuf;
 
+use hidra_config::mice;
 use hidra_config::headset::{self as headset_state, HeadsetState};
 use hidra_config::{Config, ProfileConfig};
 use corsair_devices::MODELS;
@@ -53,7 +54,9 @@ pub struct SettingsApp {
     load_error: Option<String>,
     save_error: Option<String>,
     page: Page,
-    model: usize,
+    /// The mice the tray app has seen, and the one shown.
+    mice: Vec<&'static ModelInfo>,
+    mouse: usize,
     buttons: buttons::State,
     /// `None` when nobody asked Windows (tests).
     tray_running: Option<bool>,
@@ -79,7 +82,8 @@ impl SettingsApp {
             load_error,
             save_error: None,
             page: Page::Buttons,
-            model: 0,
+            mice: Vec::new(),
+            mouse: 0,
             buttons: buttons::State::default(),
             tray_running: None,
             had_focus: false,
@@ -91,8 +95,38 @@ impl SettingsApp {
     /// Also look whether the tray app is running.
     pub fn with_tray_check(mut self) -> Self {
         self.tray_running = Some(platform::tray_running());
-        self.headset = headset_state::load(&headset_state::path());
+        self.look_for_devices();
         self
+    }
+
+    fn look_for_devices(&mut self) {
+        self.headset = headset_state::load(&headset_state::path());
+        self.set_mice(&mice::load(&mice::path()));
+    }
+
+    fn set_mice<S: AsRef<str>>(&mut self, names: &[S]) {
+        let mice: Vec<_> = names.iter().filter_map(|n| MODELS.iter().find(|m| m.name == n.as_ref())).collect();
+        if mice != self.mice {
+            self.mice = mice;
+            self.mouse = 0;
+            self.buttons = buttons::State::default();
+        }
+    }
+
+    /// Show the pages for these mice.
+    pub fn with_mice(mut self, names: &[&str]) -> Self {
+        self.set_mice(names);
+        self
+    }
+
+    fn shown(&self, page: Page) -> bool {
+        match page {
+            Page::Buttons => !self.mice.is_empty(),
+            Page::Lighting => self.mice.get(self.mouse).is_some_and(|m| !m.leds.is_empty()),
+            Page::Dpi => self.mice.get(self.mouse).is_some_and(|m| m.dpi_range.is_some()),
+            Page::Headset => self.headset.is_some(),
+            Page::General => true,
+        }
     }
 
     /// Tell the user about something that went wrong before the window opened.
@@ -136,7 +170,7 @@ impl SettingsApp {
     fn on_focus(&mut self) {
         if self.tray_running.is_some() {
             self.tray_running = Some(platform::tray_running());
-            self.headset = headset_state::load(&headset_state::path());
+            self.look_for_devices();
         }
         if self.cfg != self.saved || self.load_error.is_some() {
             return;
@@ -157,25 +191,25 @@ impl SettingsApp {
         }
         self.had_focus = focused;
 
+        if !self.shown(self.page) {
+            self.page = PAGES.iter().map(|p| p.0).find(|p| self.shown(*p)).unwrap_or(Page::General);
+            self.buttons.recording = false;
+        }
         let before = self.cfg.clone();
         buttons::record_key(self, ui);
         egui::Panel::left("nav").exact_size(176.0).resizable(false).show(ui, |ui| self.nav(ui));
         egui::CentralPanel::default().frame(egui::Frame::central_panel(ui.style()).inner_margin(20)).show(ui, |ui| {
             self.banners(ui);
-            let Some(model) = MODELS.get(self.model) else {
-                ui.label("No supported mouse.");
-                return;
-            };
-            match self.page {
-                Page::Buttons => buttons::show(self, ui, model),
-                Page::Lighting => lighting::show(&mut self.cfg.lighting, ui, model),
-                Page::Dpi => dpi::show(&mut self.cfg, ui, model),
-                Page::Headset => {
+            match (self.page, self.mice.get(self.mouse).copied()) {
+                (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
+                (Page::Lighting, Some(model)) => lighting::show(&mut self.cfg.lighting, ui, model),
+                (Page::Dpi, Some(model)) => dpi::show(&mut self.cfg, ui, model),
+                (Page::Headset, _) => {
                     if let Some(h) = &self.headset {
                         headset::show(&mut self.cfg.headset, ui, h);
                     }
                 }
-                Page::General => general::show(self, ui),
+                _ => general::show(self, ui),
             }
         });
 
@@ -196,19 +230,23 @@ impl SettingsApp {
 
     fn nav(&mut self, ui: &mut egui::Ui) {
         ui.add_space(14.0);
-        if MODELS.len() > 1 {
-            egui::ComboBox::from_id_salt("model").width(ui.available_width()).selected_text(MODELS[self.model].name).show_ui(ui, |ui| {
-                for (i, m) in MODELS.iter().enumerate() {
-                    ui.selectable_value(&mut self.model, i, m.name);
+        if self.mice.len() > 1 {
+            let before = self.mouse;
+            egui::ComboBox::from_id_salt("mouse").width(ui.available_width()).selected_text(self.mice[self.mouse].name).show_ui(ui, |ui| {
+                for (i, m) in self.mice.iter().enumerate() {
+                    ui.selectable_value(&mut self.mouse, i, m.name);
                 }
             });
-        } else if let Some(m) = MODELS.first() {
+            if self.mouse != before {
+                self.buttons = buttons::State::default();
+            }
+        } else if let Some(m) = self.mice.first() {
             // The protocol in brackets only matters to developers.
             ui.label(RichText::new(m.name.split(" (").next().unwrap_or(m.name)).family(theme::bold()));
         }
         ui.add_space(8.0);
         for (page, text) in PAGES {
-            if *page == Page::Headset && self.headset.is_none() {
+            if !self.shown(*page) {
                 continue;
             }
             let b = row_button(ui, self.page == *page, text, 38.0);

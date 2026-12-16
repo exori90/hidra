@@ -26,7 +26,7 @@ mod tests {
 - **Tested:** used with the real device. What isn't confirmed yet is noted below.
 - **Should work:** the device speaks a protocol the app has, but nobody has tried
   it with this app. Please expect surprises.
-- **Planned:** the app knows the device and leaves it alone for now.
+- **Planned:** not supported yet. The app leaves these devices alone.
 
 Wireless devices count both with a cable and through their receiver. Firmware
 updates and pairing are not planned. Cooling, power supplies, memory and
