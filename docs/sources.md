@@ -30,7 +30,7 @@ USB capture kept under `captures/`).
 | `rvl` | [rivalcfg](https://github.com/flozz/rivalcfg) | WTFPL | `189ff05` (2026-11-16) | `rivalcfg/devices/`, `rivalcfg/handlers/`: the commands of SteelSeries mice |
 | `uch` | [uchroma](https://github.com/hyperb1iss/uchroma) | LGPL-3.0 | `ab05c7f` (2026-01-24) | `docs/reference/` |
 
-For SteelSeries mice, `orgb` was read too. For Razer, `orgb` gave the lights of each product and the key positions.
+For SteelSeries mice, `orgb` was read too; their keyboards and mousepads are from `orgb` alone. For Razer, `orgb` gave the lights of each product and the key positions.
 For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.
 
 The full commit hashes of the Corsair sources are pinned in `tools/gen_device_table.py` and printed in

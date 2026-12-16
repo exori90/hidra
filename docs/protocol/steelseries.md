@@ -1,4 +1,4 @@
-# SteelSeries headsets and mice
+# SteelSeries devices
 
 Evidence: `hsc` = HeadsetControl (GPL-3.0, facts only, see
 [sources](../sources.md)); `rvl` = rivalcfg; `orgb` = OpenRGB (GPL-2.0, facts only);
@@ -133,3 +133,64 @@ own tables, in `mouse_models.rs`. Two bytes are little endian.
 
 That the answer to `92` starts with `92` is our guess, from how `orgb` reads the firmware
 version. A mouse that doesn't answer counts as off.
+
+## Keyboards
+
+All from `orgb`, none tried by us. Only the lights; nothing the app sends is known to be
+stored. Reports have no ID. Feature reports must have exactly the length the keyboard
+says, or it ignores them, so the app takes the length from the report descriptor.
+
+### A colour per key
+
+Apex 5, 7, 9 and Pro. Interface 1, or interface 3 `FFC0:0001` on the wireless ones, by
+cable and through the receiver.
+
+| Command | Report | Meaning |
+|---|---|---|
+| `3A n`, then `key r g b` for each | feature | colours, older ones |
+| `40 n ..` | feature | colours, newer ones |
+| `61 n ..` | feature | colours, wireless ones |
+| `4B` | feature | before the first colours, on newer ones |
+| `3B` / `41` | output | back to its own lighting, older / newer |
+| `90` | output | firmware version, as text after `90` |
+
+`key` is the USB number of the key; `F0` is Fn and `FB` the media key. A keyboard ignores
+keys it doesn't have, so all get the same list. The app sends `3B` or `41` when it
+lets go of the keyboard.
+
+| Keyboards | Colours | Newer way to start and stop |
+|---|---|---|
+| Apex 5, 7, 7 TKL, Pro | `3A` | no |
+| Apex Pro TKL | `3A`, `40` from firmware 1.19.7 | from 1.19.7 |
+| Apex 9 TKL, 9 Mini | `40` | from 1.19.7 |
+| Apex Pro TKL (2023) | `40` | no |
+| Apex Pro TKL Gen 3 | `40` | yes |
+| Apex Pro TKL Wireless (2023), Gen 3 | `61` | yes |
+
+The app never sends `89`, which chooses a profile. The keyboard's own brightness doesn't
+dim these colours.
+
+### Zones
+
+| Keyboard | Where | Colours | Brightness |
+|---|---|---|---|
+| Apex 3 | interface 3 | `0B 00`, ten times `r g b` | `0A 00 nn`, to `64` |
+| Apex 3 TKL | interface 1, `FFC0:0001` | `21 FF`, eight times `r g b` | `23 nn`, to `10` |
+
+The Apex 3 stores its colours with `06 00 08` and `09`, which the app never sends. The TKL
+has no memory, says `orgb`. Neither has a known way back to its own lighting but to unplug it.
+
+### Left out
+
+The first Apex (`1202`) and the 350 (`1206`): nobody says whether they store their
+colours. The M750 (`0616`): it needs a start sequence nobody explains. The Apex Pro Gen 3
+(`1640`): `orgb` treats it like the oldest, unlike its TKL version, so one may be wrong.
+
+## Mousepads
+
+QcK Prism Cloth, interface 0, from `orgb`. Two lights, bottom and top. One feature report
+with both, then the output report `0D` to show it:
+
+`0E 00 02 00`, `r g b FF 32 C8 00 00 00 01 00 00`, `r g b FF 32 C8 00 00 01`, `01 00 01`
+
+What the other bytes mean isn't known. Nobody found a way to store or to read it.

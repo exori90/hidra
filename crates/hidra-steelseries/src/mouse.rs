@@ -144,7 +144,8 @@ impl Mouse for SteelMouse {
     }
 }
 
-struct NoButtons;
+/// For devices whose buttons never report to us.
+pub struct NoButtons;
 
 impl ButtonSource for NoButtons {
     fn read(&mut self, timeout_ms: i32) -> Result<Option<u32>, TransportError> {

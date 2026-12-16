@@ -238,6 +238,11 @@ as before, so its installer updates version 0.2 and takes over the settings.
   change; lighting of the Rival 310, 500, 600, 650, 700, 710, the Senseis and the Rival 3
   Wireless, where the sources differ or are silent; buttons, which only the mouse itself
   can change.
+- **Done, untested (0.8.0):** lighting of SteelSeries Apex keyboards, with a colour per
+  key or per zone, and of QcK Prism mousepads, from `orgb`
+  ([notes](protocol/steelseries.md)). Left out: the first Apex, the 350, the M750 and the
+  Apex Pro Gen 3, where it isn't clear what is stored or which commands they take; key
+  presses, actuation and the small screens.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
   the computer with a restart after a crash, and a README with pictures.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the

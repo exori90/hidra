@@ -32,9 +32,9 @@ Wireless devices count both with a cable and through their receiver. Corsair's
 wireless keyboards are different: lighting and G-keys need the cable. Logitech
 devices say themselves what they can do, so ones that are not listed may work
 too. Newer Razer mice are asked whether their buttons can be bound, so that may
-work on more than the ones listed with it. SteelSeries mice can't say what they are
-set to: what you set stays until the mouse loses power, and while SteelSeries GG
-runs too, the last change wins. Firmware updates and pairing are not planned. Cooling, power supplies,
+work on more than the ones listed with it. SteelSeries mice and mousepads can't say
+what they are set to: what you set stays until they lose power. While SteelSeries
+GG runs too, the last change wins. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 ";
 

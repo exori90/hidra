@@ -12,9 +12,9 @@ Wireless devices count both with a cable and through their receiver. Corsair's
 wireless keyboards are different: lighting and G-keys need the cable. Logitech
 devices say themselves what they can do, so ones that are not listed may work
 too. Newer Razer mice are asked whether their buttons can be bound, so that may
-work on more than the ones listed with it. SteelSeries mice can't say what they are
-set to: what you set stays until the mouse loses power, and while SteelSeries GG
-runs too, the last change wins. Firmware updates and pairing are not planned. Cooling, power supplies,
+work on more than the ones listed with it. SteelSeries mice and mousepads can't say
+what they are set to: what you set stays until they lose power. While SteelSeries
+GG runs too, the last change wins. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 
 ## Tested
@@ -366,6 +366,19 @@ Not confirmed on the tested devices yet:
 | SteelSeries | headset | Arctis Nova Pro Wireless | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis Pro (2019) | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis Pro GameDAC | battery, sidetone, automatic switch-off |
+| SteelSeries | keyboard | Apex 3 | lighting |
+| SteelSeries | keyboard | Apex 3 TKL | lighting |
+| SteelSeries | keyboard | Apex 5 | lighting |
+| SteelSeries | keyboard | Apex 7 | lighting |
+| SteelSeries | keyboard | Apex 7 TKL | lighting |
+| SteelSeries | keyboard | Apex 9 Mini | lighting |
+| SteelSeries | keyboard | Apex 9 TKL | lighting |
+| SteelSeries | keyboard | Apex Pro | lighting |
+| SteelSeries | keyboard | Apex Pro TKL | lighting |
+| SteelSeries | keyboard | Apex Pro TKL (2023) | lighting |
+| SteelSeries | keyboard | Apex Pro TKL Gen 3 | lighting |
+| SteelSeries | keyboard | Apex Pro TKL Wireless (2023) | lighting |
+| SteelSeries | keyboard | Apex Pro TKL Wireless Gen 3 | lighting |
 | SteelSeries | mouse | Aerox 3 | DPI, lighting |
 | SteelSeries | mouse | Aerox 3 Wireless | DPI, lighting, battery |
 | SteelSeries | mouse | Aerox 5 | DPI, lighting |
@@ -400,6 +413,11 @@ Not confirmed on the tested devices yet:
 | SteelSeries | mouse | Sensei 310 | DPI |
 | SteelSeries | mouse | Sensei RAW | DPI |
 | SteelSeries | mouse | Sensei TEN | DPI |
+| SteelSeries | mousepad | QcK Prism Cloth 3XL | lighting |
+| SteelSeries | mousepad | QcK Prism Cloth 4XL | lighting |
+| SteelSeries | mousepad | QcK Prism Cloth 5XL | lighting |
+| SteelSeries | mousepad | QcK Prism Cloth M | lighting |
+| SteelSeries | mousepad | QcK Prism Cloth XL | lighting |
 
 ## Planned
 
@@ -412,4 +430,5 @@ Not confirmed on the tested devices yet:
 - **Razer, keyboard:** Anansi, BlackWidow Essential, BlackWidow Lite, BlackWidow Stealth, BlackWidow Stealth Edition, BlackWidow Tournament Edition 2014, BlackWidow Ultimate 2012, BlackWidow Ultimate 2013, BlackWidow Ultimate 2016, BlackWidow V4, BlackWidow V4 Pro, BlackWidow X Ultimate, Cynosa Chroma Pro, Deathstalker (Essential), Deathstalker Expert, Huntsman Mini (JP), Huntsman V3 HE Magnetic Tenkeyless 8KHz, Huntsman V3 Pro 8KHz, Huntsman V3 Pro Mini, Nostromo, Orbweaver, Orbweaver Chroma, Ornata, Reclusa X Mini 65%, Tartarus, Tartarus Chroma
 - **Razer, mouse:** Abyssus 1800, Abyssus 2014, DeathAdder 1800, DeathAdder 2013, DeathAdder 3.5G, DeathAdder 3.5G Black, Naga, Naga 2012, Naga Hex, Naga Hex (Red), Orochi 2011
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3
+- **SteelSeries, keyboard:** Apex, Apex 350, Apex M750, Apex Pro Gen 3
 - **SteelSeries, mouse:** Rival 5
