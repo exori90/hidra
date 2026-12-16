@@ -179,6 +179,20 @@ impl SoftwareModeGuard {
         expect_ok(&self.transport, &write, bragi::CMD_WRITE_DATA, "write lighting")
     }
 
+    /// Make sure the device's own brightness doesn't dim our colours; effects
+    /// do their own dimming. Returns true if it had to be changed. It is a
+    /// stored setting, so it is written only when needed and not put back:
+    /// that would wear the memory on every start and stop.
+    pub fn ensure_full_brightness(&self) -> Result<bool, TransportError> {
+        match get(&self.transport, self.target, Property::BRIGHTNESS)? {
+            Some(b) if b != bragi::BRIGHTNESS_MAX => {
+                expect_ok(&self.transport, &bragi::set_full_brightness_request(self.target), bragi::CMD_SET, "set brightness")?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     /// Set the live DPI on both axes. The value from before the first call is
     /// put back on restore. The caller keeps `value` inside the model's range.
     pub fn set_dpi(&self, value: u16) -> Result<(), TransportError> {
@@ -302,6 +316,17 @@ mod tests {
         assert_eq!(s[n - 3], vec![0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
         assert_eq!(s[n - 2], vec![0x08, 0x01, 0x22, 0x00, 0xDC, 0x05]);
         assert_eq!(s[n - 1], vec![0x08, 0x01, 0x03, 0x00, 0x01]);
+    }
+
+    #[test]
+    fn brightness_is_written_only_when_needed() {
+        for (stored, writes) in [([0x00, 0x00], true), ([0xE8, 0x03], false)] {
+            let dev = device().on(&[0x08, 0x02, 0x02], Some(&[0x00, 0x02, 0x00, stored[0], stored[1]]));
+            let log = Arc::clone(&dev.sent);
+            let g = SoftwareModeGuard::enter(share(dev), 0x08, 128).unwrap();
+            assert_eq!(g.ensure_full_brightness().unwrap(), writes);
+            assert_eq!(log.lock().unwrap().contains(&vec![0x08, 0x01, 0x02, 0x00, 0xE8, 0x03]), writes);
+        }
     }
 
     #[test]

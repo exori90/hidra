@@ -15,6 +15,8 @@
 //!                                     them; writes no resource. If the mouse
 //!                                     refuses in hardware mode, retries in
 //!                                     software mode
+//!   corsair-lab props                 reads the lighting and DPI properties in
+//!                                     both modes
 //!   corsair-lab handles               which handles and resources can be
 //!                                     opened, in both modes; opens and closes
 //!                                     only
@@ -39,7 +41,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
-        eprintln!("usage: corsair-lab buttons|heartbeat|silent|persist [SECONDS] | profiles | handles");
+        eprintln!("usage: corsair-lab buttons|heartbeat|silent|persist [SECONDS] | profiles | props | handles");
         return ExitCode::from(2);
     };
     let secs: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60).clamp(5, 600);
@@ -83,6 +85,9 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
     let packet = channel.framing.packet_size();
     if cmd == "handles" {
         return try_handles(&share(channel), packet);
+    }
+    if cmd == "props" {
+        return read_props(&share(channel), packet);
     }
     if cmd == "profiles" {
         return dump_profiles(&share(channel), packet);
@@ -149,6 +154,25 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
     }
     println!("restored: key map all enabled, hardware mode");
     Ok(())
+}
+
+/// GET the properties that matter for lighting and DPI, in both modes.
+fn read_props(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), String> {
+    let dump = |what: &str| {
+        println!("{what}:");
+        for p in [0x02u16, 0x03, 0x06, 0x07, 0x0D, 0x0E, 0x1E, 0x1F, 0x21, 0x22, 0x44, 0x4F, 0x5F] {
+            let req = bragi::get_request(bragi::TARGET_SELF, bragi::Property(p));
+            let reply = t.lock().unwrap().request(&req, &|r| r.get(1) == Some(&bragi::CMD_GET));
+            match reply {
+                Ok(Some(r)) => println!("  {p:#04x}  {:02x?}", &r[..r.len().min(9)]),
+                other => println!("  {p:#04x}  {other:?}"),
+            }
+        }
+    };
+    dump("mode as found");
+    let g = SoftwareModeGuard::enter(Arc::clone(t), bragi::TARGET_SELF, packet).map_err(|e| e.to_string())?;
+    dump("software mode");
+    g.release().map_err(|e| e.to_string())
 }
 
 /// Open and close each resource on each handle and print the raw replies.

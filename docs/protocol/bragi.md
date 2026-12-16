@@ -199,8 +199,8 @@ holds it in software mode, so the app would have to perform them itself.
 
 ## Live lighting and DPI
 
-Used by the tray app on the Scimitar RGB Elite. Both are live values: nothing
-is stored in the mouse.
+Used by the tray app on the Scimitar RGB Elite. Both are live values, not
+stored in the mouse.
 
 - **Lighting:** open handle 0 on resource `0x01` and keep it open. Each frame is
   one write, `[0x08, 0x06, 0x00, len_lo, len_hi, 0, 0, data]`, with all reds,
@@ -214,6 +214,10 @@ is stored in the mouse.
 - *Observed* (2026-12-16): our mouse accepts the lighting writes (status `0x00`,
   also at 20 frames per second) and the DPI SETs. Which LED is which is not
   confirmed yet.
+- *Observed* (2026-12-16): the **brightness property `0x02` applies to live
+  colours too**. Ours was stored as 0, so every frame was accepted and the LEDs
+  stayed dark. The app raises it to 1000 once, when it has colours to show. This
+  is the only stored value it writes.
 
 ## Onboard profiles
 

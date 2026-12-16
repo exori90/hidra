@@ -89,6 +89,13 @@ impl Binder {
             return;
         }
         let (effect, level, colors) = (cfg.effect, cfg.brightness, cfg.colors(self.model.leds));
+        if !matches!(effect, Effect::Mouse | Effect::Off) {
+            match self.guard.ensure_full_brightness() {
+                Ok(true) => tracing::info!("{}: stored brightness was not full; raised it", self.name),
+                Ok(false) => {}
+                Err(e) => tracing::warn!("{}: brightness: {e}", self.name),
+            }
+        }
         if !effect.animated() {
             self.still_frame = lighting::frame(effect, &colors, level, 0.0);
             self.refresh_lights();

@@ -1,9 +1,9 @@
 //! Bragi protocol: GET requests and reply parsing (docs/protocol/bragi.md).
 //!
 //! Writes are limited to what the app needs, and only through typed builders:
-//! the mode and live DPI properties, the heartbeat, and the key enable map
-//! and live lighting resources. None of these are stored in the device. There
-//! is no generic SET, and no way to build firmware, reset or pairing writes. Onboard profile resources can be opened for
+//! the mode, live DPI and brightness properties, the heartbeat, and the key
+//! enable map and live lighting resources. Only the brightness is stored in
+//! the device. There is no generic SET, and no way to build firmware, reset or pairing writes. Onboard profile resources can be opened for
 //! reading only ([`ProfileResource`]); there is no builder that writes them.
 
 use crate::battery::ChargeState;
@@ -135,6 +135,16 @@ pub fn write_lighting_request(target: u8, handle: u8, leds: &[[u8; 3]], packet_s
 pub enum Axis {
     X,
     Y,
+}
+
+/// Full value of the brightness property.
+pub const BRIGHTNESS_MAX: u16 = 1000;
+
+/// SET the brightness to full. It scales live colours too, so at 0 every LED
+/// stays dark. The device keeps it without power.
+pub fn set_full_brightness_request(target: u8) -> [u8; 6] {
+    let ([p0, p1], [v0, v1]) = (Property::BRIGHTNESS.0.to_le_bytes(), BRIGHTNESS_MAX.to_le_bytes());
+    [target, CMD_SET, p0, p1, v0, v1]
 }
 
 /// SET the live DPI of one axis. The device forgets it when it loses power.
@@ -328,6 +338,7 @@ mod tests {
         let w = write_lighting_request(TARGET_SELF, 0, &[[255, 0, 0], [0, 128, 1]], 128).unwrap();
         assert_eq!(w, vec![0x08, 0x06, 0x00, 0x06, 0x00, 0x00, 0x00, 255, 0, 0, 128, 0, 1]);
         assert!(write_lighting_request(TARGET_SELF, 0, &[[0; 3]; 20], 64).is_none());
+        assert_eq!(set_full_brightness_request(TARGET_SELF), [0x08, 0x01, 0x02, 0x00, 0xE8, 0x03]);
         assert_eq!(set_dpi_request(TARGET_SELF, Axis::X, 1500), [0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
         assert_eq!(set_dpi_request(TARGET_SELF, Axis::Y, 800), [0x08, 0x01, 0x22, 0x00, 0x20, 0x03]);
     }
