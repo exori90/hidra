@@ -201,6 +201,7 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Done:** brand split; Arctis Pro Wireless battery, read from the real headset
   with SteelSeries GG running; sidetone and switch-off time (not tried yet);
   updates from GitHub releases.
-- **To check on the PC:** the update from 0.2, the mouse after the split, sidetone,
-  switch-off time, an update through the app, and the start after a reboot.
+- **Checked on the PC (0.3.0):** the update from 0.2, settings taken over, mouse and
+  headset found.
+- **To check on the PC:** sidetone, switch-off time, an update through the app, and the start after a reboot.
 - **Next:** more Bragi mice, then headsets and keyboards.

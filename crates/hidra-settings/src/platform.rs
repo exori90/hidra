@@ -4,6 +4,7 @@
 
 #[cfg(windows)]
 mod imp {
+    use hidra_config::window;
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -25,21 +26,26 @@ mod imp {
         unsafe { !FindWindowW(class.as_ptr(), std::ptr::null()).is_null() }
     }
 
-    /// Bring an already open settings window to the front.
-    pub fn focus_existing(title: &str) -> bool {
-        let title = wide(title);
-        // SAFETY: valid NUL-terminated title; the handle is only passed back.
-        unsafe {
-            let h = FindWindowW(std::ptr::null(), title.as_ptr());
-            if h.is_null() {
+    /// Be the only settings window. If there is one already, also one that is
+    /// still opening, bring it to the front instead and return false.
+    pub fn only_window() -> bool {
+        for _ in 0..200 {
+            if window::claim() {
+                return true;
+            }
+            if let Some(h) = window::find() {
+                // SAFETY: the handle is only passed back; a stale one is refused.
+                unsafe {
+                    if IsIconic(h) != 0 {
+                        ShowWindow(h, SW_RESTORE);
+                    }
+                    SetForegroundWindow(h);
+                }
                 return false;
             }
-            if IsIconic(h) != 0 {
-                ShowWindow(h, SW_RESTORE);
-            }
-            SetForegroundWindow(h);
-            true
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
+        false
     }
 
     unsafe extern "system" fn collect(hwnd: HWND, out: LPARAM) -> BOOL {
@@ -109,8 +115,8 @@ mod imp {
     pub fn tray_running() -> bool {
         true
     }
-    pub fn focus_existing(_: &str) -> bool {
-        false
+    pub fn only_window() -> bool {
+        true
     }
     pub fn open_programs() -> Vec<String> {
         Vec::new()

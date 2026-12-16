@@ -206,6 +206,10 @@ others.
 
 - `hidra-config` is the settings file: types, load, a save that goes through
   a temporary file, and a separate backup to `config.toml.bak`.
+- There is one settings window: a mutex says the program is there even while its
+  window is still opening, so a second start shows the first window, and Quit in
+  the tray can close it (`hidra-config::window`). `tools/Test-Window.ps1` tests
+  this with the real program on an invisible desktop.
 - `hidra-settings` is the window (`eframe` with the `glow` renderer). It only
   edits the file and never opens a device. The tray app gets a Windows
   folder-change notification (no polling) and applies the new settings.

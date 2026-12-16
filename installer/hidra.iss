@@ -72,7 +72,7 @@ FinishedLabelNoIcons=[name] is running: look for the blue mouse next to the cloc
 [Code]
 const
   WM_CLOSE = $0010;
-  Mutexes = 'Local\hidra-single-instance,Local\corsair-tray-single-instance';
+  Mutexes = 'Local\hidra-single-instance,Local\hidra-settings-single-instance,Local\corsair-tray-single-instance';
 
 var
   Installed, OldStarts: Boolean;

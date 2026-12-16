@@ -21,7 +21,7 @@ fn main() -> eframe::Result {
             Err(e) => error = Some(e),
         }
     }
-    if platform::focus_existing(TITLE) {
+    if !platform::only_window() {
         return Ok(());
     }
     hidra_config::migrate();

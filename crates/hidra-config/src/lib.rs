@@ -5,6 +5,8 @@
 pub mod autostart;
 pub mod headset;
 pub mod updates;
+#[cfg(windows)]
+pub mod window;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

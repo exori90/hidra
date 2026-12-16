@@ -230,9 +230,12 @@ fn main() {
     });
 
     tracing::info!("quitting");
+    drop(tray);
     let _ = cmd_tx.send(worker::Cmd::Quit);
     let _ = worker.join();
-    drop(tray);
+    if !config::window::close() {
+        tracing::warn!("the settings window did not close");
+    }
 }
 
 #[cfg(windows)]

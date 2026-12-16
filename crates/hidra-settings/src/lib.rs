@@ -19,6 +19,9 @@ use corsair_devices::MODELS;
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText};
 
+#[cfg(windows)]
+pub use hidra_config::window::TITLE;
+#[cfg(not(windows))]
 pub const TITLE: &str = "Hidra settings";
 /// Seconds to wait after the last change before saving, so dragging a slider
 /// is one save.
