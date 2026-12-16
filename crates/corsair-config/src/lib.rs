@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub use corsair_core::lighting::{color_text, parse_color, Effect};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18,6 +19,65 @@ pub struct Config {
     /// Button binds. The first profile whose `apps` lists the foreground
     /// program wins; otherwise the first profile without `apps`.
     pub profiles: Vec<ProfileConfig>,
+    pub dpi: DpiConfig,
+    pub lighting: LightingConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DpiConfig {
+    /// Steps the DPI button goes through.
+    pub stages: Vec<u16>,
+    /// DPI while a "dpi:sniper" button is held.
+    pub sniper: u16,
+}
+
+impl Default for DpiConfig {
+    /// The Scimitar RGB Elite's own factory steps.
+    fn default() -> Self {
+        Self { stages: vec![800, 1500, 3000, 6000, 9000], sniper: 400 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LightingConfig {
+    /// "mouse" (leave the lights alone), "off", "static", "breathing",
+    /// "cycle" or "rainbow".
+    pub effect: Effect,
+    /// "#rrggbb", for static and breathing.
+    pub color: String,
+    /// 0-100.
+    pub brightness: u8,
+    /// LED name (from data/models) -> colour, where it differs from `color`.
+    pub zones: BTreeMap<String, String>,
+}
+
+impl Default for LightingConfig {
+    fn default() -> Self {
+        Self { effect: Effect::Mouse, color: "#ffffff".into(), brightness: 100, zones: BTreeMap::new() }
+    }
+}
+
+impl LightingConfig {
+    /// Base colour per LED. A bad colour is logged and replaced: a zone falls
+    /// back to the main colour, the main colour to white.
+    pub fn colors(&self, leds: &[&str]) -> Vec<[u8; 3]> {
+        let parse = |what: &str, s: &str| {
+            let c = parse_color(s);
+            if c.is_none() {
+                tracing::warn!("lighting: {what}: {s:?} is not a #rrggbb colour");
+            }
+            c
+        };
+        let main = parse("color", &self.color).unwrap_or([255; 3]);
+        leds.iter()
+            .map(|led| {
+                let zone = self.zones.iter().find(|(name, _)| name.trim().eq_ignore_ascii_case(led));
+                zone.and_then(|(n, c)| parse(n, c)).unwrap_or(main)
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -53,7 +113,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new() }
+        Self { low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default() }
     }
 }
 
@@ -63,6 +123,10 @@ impl Config {
         self.poll_seconds = self.poll_seconds.clamp(30, 3600);
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
+        self.lighting.brightness = self.lighting.brightness.min(100);
+        if self.dpi.stages.is_empty() {
+            self.dpi.stages = DpiConfig::default().stages;
+        }
         self
     }
 }
@@ -138,10 +202,27 @@ pub fn save_to(path: &Path, c: &Config) -> Result<(), String> {
     std::fs::rename(&tmp, path).map_err(|e| err("replace", &e))
 }
 
+/// The DPI step in use, so it comes back after a restart. Kept apart from
+/// the config, which belongs to the user.
+fn dpi_stage_path() -> PathBuf {
+    log_dir().join("dpi-stage.txt")
+}
+
+pub fn load_dpi_stage() -> Option<usize> {
+    std::fs::read_to_string(dpi_stage_path()).ok()?.trim().parse().ok()
+}
+
+pub fn save_dpi_stage(stage: usize) {
+    if let Err(e) = std::fs::write(dpi_stage_path(), stage.to_string()) {
+        tracing::warn!("cannot save the DPI step: {e}");
+    }
+}
+
 const EXAMPLE: &str = r#"# Button binds (mouse buttons are named in data/models, e.g. "Side 1").
 # Bound buttons stop sending their normal input; the app performs the action.
 # Actions: "F13", "ctrl+shift+s", "media:play_pause", "mouse:back",
-#          "launch:C:\\Windows\\notepad.exe", "disabled".
+#          "launch:C:\\Windows\\notepad.exe", "dpi:next", "dpi:sniper",
+#          "disabled".
 #
 # [[profiles]]
 # name = "Default"
@@ -204,6 +285,13 @@ mod tests {
         std::fs::write(&path, "profiles = 3").unwrap();
         assert!(load_from(&path).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn lighting_colors() {
+        let c: Config = toml::from_str("[lighting]\neffect = \"static\"\ncolor = \"#0000ff\"\n[lighting.zones]\nlogo = \"#ff0000\"\nFront = \"red\"\n").unwrap();
+        assert_eq!(c.lighting.effect, Effect::Static);
+        assert_eq!(c.lighting.colors(&["Logo", "Front", "Side"]), [[255, 0, 0], [0, 0, 255], [0, 0, 255]]);
     }
 
     #[test]

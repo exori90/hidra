@@ -7,6 +7,7 @@
 //!   `media:play_pause`, `media:next`, `media:prev`, `media:stop`,
 //!   `media:volume_up`, `media:volume_down`, `media:mute`
 //!   `mouse:left|right|middle|back|forward`
+//!   `dpi:next`, `dpi:prev`, `dpi:sniper`  DPI stage; sniper while held
 //!   `launch:C:\path\to\program.exe`       started on press
 //!   `disabled`                            the button does nothing
 
@@ -24,11 +25,20 @@ pub enum MouseButton {
     Forward,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DpiAction {
+    Next,
+    Prev,
+    /// Low DPI while the button is held.
+    Sniper,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Pressed in order on button down, released in reverse on button up.
     Keys(Vec<Vk>),
     Mouse(MouseButton),
+    Dpi(DpiAction),
     Launch(String),
     Disabled,
 }
@@ -113,6 +123,14 @@ pub fn parse_action(s: &str) -> Result<Action, String> {
             other => return Err(format!("unknown mouse button {other:?}")),
         }));
     }
+    if let Some(d) = lower.strip_prefix("dpi:") {
+        return Ok(Action::Dpi(match d {
+            "next" => DpiAction::Next,
+            "prev" | "previous" => DpiAction::Prev,
+            "sniper" => DpiAction::Sniper,
+            other => return Err(format!("unknown DPI action {other:?}")),
+        }));
+    }
     // `media:` names contain no '+', so a whole-string lookup covers them.
     if lower.starts_with("media:") {
         return key_vk(&lower).map(|v| Action::Keys(vec![v])).ok_or_else(|| format!("unknown media key {s:?}"));
@@ -162,6 +180,18 @@ pub fn key_map(profile: Option<&Profile>, buttons: usize, protected: &[u8]) -> V
     m
 }
 
+/// Make `button` step the DPI in every profile that doesn't bind it, and make
+/// sure there is a profile for programs no profile names. In software mode
+/// the device no longer does this by itself.
+pub fn add_dpi_button(profiles: &mut Vec<Profile>, button: usize) {
+    if !profiles.iter().any(|p| p.apps.is_empty()) {
+        profiles.push(Profile { name: "(none)".into(), apps: Vec::new(), binds: BTreeMap::new() });
+    }
+    for p in profiles {
+        p.binds.entry(button).or_insert(Action::Dpi(DpiAction::Next));
+    }
+}
+
 /// Resolve a button name from the model file ("Side 1") to its index.
 pub fn button_index(names: &[&str], name: &str) -> Option<usize> {
     names.iter().position(|n| n.eq_ignore_ascii_case(name.trim()))
@@ -179,6 +209,8 @@ mod tests {
         assert_eq!(parse_action("mouse:back"), Ok(Action::Mouse(MouseButton::Back)));
         assert_eq!(parse_action("launch:C:\\Windows\\notepad.exe"), Ok(Action::Launch("C:\\Windows\\notepad.exe".into())));
         assert_eq!(parse_action("disabled"), Ok(Action::Disabled));
+        assert_eq!(parse_action("dpi:sniper"), Ok(Action::Dpi(DpiAction::Sniper)));
+        assert!(parse_action("dpi:900").is_err());
         assert!(parse_action("ctrl+bogus").is_err());
         assert!(parse_action("F25").is_err());
     }
@@ -202,6 +234,14 @@ mod tests {
         assert_eq!(select_profile(&ps, None).unwrap().name, "default");
         let m = key_map(select_profile(&ps, Some("game.exe")), 8, &[0]);
         assert_eq!(m, vec![1, 1, 1, 1, 1, 1, 0, 1]); // left click protected
+    }
+
+    #[test]
+    fn dpi_button_is_added_unless_bound() {
+        let mut ps = vec![profile("game", &["game.exe"], &[(3, Action::Disabled)])];
+        add_dpi_button(&mut ps, 3);
+        assert_eq!(ps[0].binds[&3], Action::Disabled);
+        assert_eq!(select_profile(&ps, Some("other.exe")).unwrap().binds[&3], Action::Dpi(DpiAction::Next));
     }
 
     #[test]

@@ -12,12 +12,14 @@ use std::time::{Duration, Instant};
 
 use corsair_core::binds::{self, Action, Profile};
 use corsair_core::safety::{self, SoftwareModeGuard};
-use corsair_core::{icue, Device, EventSource};
+use corsair_core::{icue, lighting, Device, EventSource};
 use corsair_devices::{model, ModelInfo};
 use corsair_hid::{discover::discover, HidApi};
 use corsair_proto::bragi::{self, Event};
 
-use corsair_config::Config;
+use corsair_config::{Config, DpiConfig, Effect, LightingConfig};
+
+use crate::dpi::DpiControl;
 use crate::state::{DeviceState, Snapshot};
 
 pub enum Cmd {
@@ -34,31 +36,86 @@ pub enum Cmd {
 pub type Injector = Arc<dyn Fn(&Action, bool) + Send + Sync>;
 
 const HEARTBEAT: Duration = Duration::from_secs(10);
+/// Time between frames of an animated lighting effect.
+const FRAME: Duration = Duration::from_millis(50);
 
-/// Software binds for one device.
+/// A device held in software mode: binds, DPI steps and lighting.
 struct Binder {
     name: String,
     model: &'static ModelInfo,
-    guard: SoftwareModeGuard,
+    guard: Arc<SoftwareModeGuard>,
+    /// Colours to send again now and then, when the effect stands still.
+    still_frame: Option<Vec<[u8; 3]>>,
     profiles: Vec<Profile>,
     map: Vec<u8>,
     active: Arc<Mutex<BTreeMap<usize, Action>>>,
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl Binder {
-    fn start(dev: &mut Device, model: &'static ModelInfo, profiles: Vec<Profile>, fg: Option<&str>, inject: Injector) -> Result<Self, String> {
+    fn start(dev: &mut Device, model: &'static ModelInfo, profiles: Vec<Profile>, cfg: &Config, fg: Option<&str>, inject: Injector) -> Result<Self, String> {
         let ctl = dev.bragi.clone().ok_or("not a Bragi device")?;
         let mut events = dev.events.take().ok_or("no event collection")?;
-        let guard = SoftwareModeGuard::enter(ctl.transport, ctl.target, ctl.packet_size).map_err(|e| e.to_string())?;
+        let guard = Arc::new(SoftwareModeGuard::enter(ctl.transport, ctl.target, ctl.packet_size).map_err(|e| e.to_string())?);
         let active = Arc::new(Mutex::new(BTreeMap::new()));
         let stop = Arc::new(AtomicBool::new(false));
+        // A problem with DPI or lights must not take the binds down.
+        let mut dpi = model.dpi_range.map(|range| DpiControl::new(Arc::clone(&guard), &cfg.dpi, range));
+        if let Some(Err(e)) = dpi.as_mut().map(DpiControl::start) {
+            tracing::warn!("{}: DPI: {e}", dev.name);
+        }
         let (a, s, name) = (Arc::clone(&active), Arc::clone(&stop), dev.name.clone());
-        let thread = std::thread::spawn(move || event_loop(&mut *events, &a, &s, &inject, &name));
-        let mut b = Self { name: dev.name.clone(), model, guard, profiles, map: Vec::new(), active, stop, thread: Some(thread) };
+        let threads = vec![std::thread::spawn(move || {
+            let mut perform = |action: &Action, down: bool| match (action, dpi.as_mut()) {
+                (Action::Dpi(d), Some(dpi)) => {
+                    if let Err(e) = dpi.perform(*d, down) {
+                        tracing::warn!("{name}: DPI: {e}");
+                    }
+                }
+                _ => inject(action, down),
+            };
+            event_loop(&mut *events, &a, &s, &mut perform, &name);
+        })];
+        let mut b = Self { name: dev.name.clone(), model, guard, still_frame: None, profiles, map: Vec::new(), active, stop, threads };
         b.apply(fg)?;
+        b.light(&cfg.lighting);
         Ok(b)
+    }
+
+    /// Start the lighting effect: one write, or a thread for an animation.
+    fn light(&mut self, cfg: &LightingConfig) {
+        if self.model.leds.is_empty() {
+            return;
+        }
+        let (effect, level, colors) = (cfg.effect, cfg.brightness, cfg.colors(self.model.leds));
+        if !effect.animated() {
+            self.still_frame = lighting::frame(effect, &colors, level, 0.0);
+            self.refresh_lights();
+            return;
+        }
+        let (guard, stop, name) = (Arc::clone(&self.guard), Arc::clone(&self.stop), self.name.clone());
+        self.threads.push(std::thread::spawn(move || {
+            let start = Instant::now();
+            let mut last = None;
+            while !stop.load(Ordering::SeqCst) {
+                let frame = lighting::frame(effect, &colors, level, start.elapsed().as_secs_f32());
+                if frame != last {
+                    if let Err(e) = guard.set_lighting(frame.as_deref().unwrap_or_default()) {
+                        tracing::warn!("{name}: lighting stopped: {e}");
+                        return;
+                    }
+                    last = frame;
+                }
+                std::thread::sleep(FRAME);
+            }
+        }));
+    }
+
+    fn refresh_lights(&self) {
+        if let Some(Err(e)) = self.still_frame.as_deref().map(|f| self.guard.set_lighting(f)) {
+            tracing::warn!("{}: lighting: {e}", self.name);
+        }
     }
 
     /// Make the profile for `fg` active: rewrite the key map if it changed.
@@ -78,14 +135,15 @@ impl Binder {
 impl Drop for Binder {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(t) = self.thread.take() {
+        for t in self.threads.drain(..) {
             let _ = t.join();
         }
-        // The guard restores the key map and hardware mode when it drops.
+        // With the threads gone this holds the last reference to the guard,
+        // which undoes everything when it drops.
     }
 }
 
-fn event_loop(events: &mut dyn EventSource, active: &Mutex<BTreeMap<usize, Action>>, stop: &AtomicBool, inject: &Injector, name: &str) {
+fn event_loop(events: &mut dyn EventSource, active: &Mutex<BTreeMap<usize, Action>>, stop: &AtomicBool, perform: &mut dyn FnMut(&Action, bool), name: &str) {
     let mut prev = 0u32;
     // Actions whose press we performed, so the release matches even if the
     // profile changes while a button is held.
@@ -107,16 +165,16 @@ fn event_loop(events: &mut dyn EventSource, active: &Mutex<BTreeMap<usize, Actio
             }
             if bits & (1 << b) != 0 {
                 if let Some(a) = active.lock().unwrap().get(&b).cloned() {
-                    inject(&a, true);
+                    perform(&a, true);
                     held.insert(b, a);
                 }
             } else if let Some(a) = held.remove(&b) {
-                inject(&a, false);
+                perform(&a, false);
             }
         }
     }
     for a in held.values() {
-        inject(a, false);
+        perform(a, false);
     }
 }
 
@@ -175,6 +233,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                     tracing::warn!("{}: heartbeat: {e}", b.name);
                     need_discover = true;
                 }
+                b.refresh_lights();
             }
             next_heartbeat = Instant::now() + HEARTBEAT;
             if Instant::now() < next_poll && !need_discover {
@@ -234,18 +293,23 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     safety::restore_all();
 }
 
-/// Start binds for a device that has a model file and configured binds; if
-/// it has none but was left in software mode (a crash, another program),
+/// Take over a device that has a model file when the config asks for binds,
+/// lighting or other DPI steps than its own. If there is nothing to do but it was left in software mode (a crash, another program),
 /// put it back in hardware mode.
 fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injector, binders: &mut Vec<Binder>) {
     let Some(ctl) = d.bragi.clone() else { return };
     let Some(m) = model(d.pid) else { return };
-    let profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons)).collect();
+    let mut profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons)).collect();
     let has_binds = profiles.iter().any(|p| !p.binds.is_empty());
-    if has_binds && d.events.is_some() {
-        match Binder::start(d, m, profiles, fg, Arc::clone(inject)) {
+    let has_lighting = cfg.lighting.effect != Effect::Mouse && !m.leds.is_empty();
+    let has_dpi = cfg.dpi != DpiConfig::default() && m.dpi_range.is_some();
+    if (has_binds || has_lighting || has_dpi) && d.events.is_some() {
+        if let (Some(b), Some(_)) = (m.dpi_button, m.dpi_range) {
+            binds::add_dpi_button(&mut profiles, usize::from(b));
+        }
+        match Binder::start(d, m, profiles, cfg, fg, Arc::clone(inject)) {
             Ok(b) => binders.push(b),
-            Err(e) => tracing::warn!("{}: binds not started: {e}", d.name),
+            Err(e) => tracing::warn!("{}: not taken over: {e}", d.name),
         }
         return;
     }

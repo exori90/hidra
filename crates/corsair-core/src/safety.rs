@@ -1,19 +1,21 @@
 //! Software mode, entered only through [`SoftwareModeGuard`].
 //!
 //! The guard switches a Bragi device to software mode, keeps it alive with
-//! heartbeats (see `heartbeat`), and on drop restores an all-enabled key map
-//! (if it wrote one) and hardware mode. Every live guard is also listed in a
+//! heartbeats (see `heartbeat`), and on drop undoes what it changed (key map,
+//! DPI, open lighting handle) and restores hardware mode. Every live guard is also listed in a
 //! process-wide registry so [`restore_all`] can undo everything from a panic
 //! hook or a console/session-end handler.
 
 use std::sync::{Arc, Mutex};
 
-use corsair_proto::bragi::{self, Mode, Resource, Status};
+use corsair_proto::bragi::{self, Axis, Mode, Property, Resource, Status};
 
 use crate::{SharedTransport, TransportError};
 
 /// Handle number used for short key-map writes (closed right after use).
 const KEY_MAP_HANDLE: u8 = 0x01;
+/// Handle kept open on the lighting resource while we show colours.
+const LIGHTING_HANDLE: u8 = 0x00;
 
 struct Entry {
     id: u64,
@@ -21,6 +23,9 @@ struct Entry {
     target: u8,
     /// Buttons in the key map we changed, if any.
     key_map_len: Option<usize>,
+    lighting_open: bool,
+    /// DPI (X, Y) before our first change.
+    dpi_before: Option<(u16, u16)>,
     packet_size: usize,
 }
 
@@ -53,14 +58,34 @@ fn write_key_map(t: &SharedTransport, target: u8, map: &[u8], packet_size: usize
     result.and(closed)
 }
 
+fn write_dpi(t: &SharedTransport, target: u8, x: u16, y: u16) -> Result<(), TransportError> {
+    for (axis, v) in [(Axis::X, x), (Axis::Y, y)] {
+        expect_ok(t, &bragi::set_dpi_request(target, axis, v), bragi::CMD_SET, "set DPI")?;
+    }
+    Ok(())
+}
+
+/// GET the live DPI (X, Y).
+pub fn dpi(t: &SharedTransport, target: u8) -> Result<Option<(u16, u16)>, TransportError> {
+    Ok(get(t, target, Property::DPI_X)?.zip(get(t, target, Property::DPI_Y)?))
+}
+
 fn restore(e: &Entry) -> Result<(), TransportError> {
     let mut first_err = None;
+    if e.lighting_open {
+        let _ = send(&e.transport, &bragi::close_handle_request(e.target, LIGHTING_HANDLE), bragi::CMD_CLOSE_HANDLE);
+    }
+    if let Some((x, y)) = e.dpi_before {
+        if let Err(err) = write_dpi(&e.transport, e.target, x, y) {
+            first_err = Some(err);
+        }
+    }
     if let Some(n) = e.key_map_len {
         // Key-map writes may be refused outside software mode, so make sure
         // we're in it first (harmless if we already are).
         let _ = send(&e.transport, &bragi::set_mode_request(e.target, Mode::Software), bragi::CMD_SET);
         if let Err(err) = write_key_map(&e.transport, e.target, &vec![1u8; n], e.packet_size) {
-            first_err = Some(err);
+            first_err.get_or_insert(err);
         }
     }
     if let Err(err) = expect_ok(&e.transport, &bragi::set_mode_request(e.target, Mode::Hardware), bragi::CMD_SET, "hardware mode") {
@@ -101,6 +126,8 @@ impl SoftwareModeGuard {
             transport: Arc::clone(&transport),
             target,
             key_map_len: None,
+            lighting_open: false,
+            dpi_before: None,
             packet_size,
         });
         let guard = Self { id, transport, target, packet_size, restored: false };
@@ -122,12 +149,48 @@ impl SoftwareModeGuard {
                 *b = 1;
             }
         }
-        if let Ok(mut r) = REGISTRY.lock() {
-            if let Some(e) = r.iter_mut().find(|e| e.id == self.id) {
-                e.key_map_len = Some(m.len());
+        self.note(|e| e.key_map_len = Some(m.len()));
+        write_key_map(&self.transport, self.target, &m, self.packet_size)
+    }
+
+    /// Update what `restore` has to undo. Returns `f`'s result, or `None`
+    /// once the device has been restored.
+    fn note<T>(&self, f: impl FnOnce(&mut Entry) -> T) -> Option<T> {
+        REGISTRY.lock().ok()?.iter_mut().find(|e| e.id == self.id).map(f)
+    }
+
+    /// Show live colours, one per LED in the model's order.
+    pub fn set_lighting(&self, leds: &[[u8; 3]]) -> Result<(), TransportError> {
+        let write = bragi::write_lighting_request(self.target, LIGHTING_HANDLE, leds, self.packet_size)
+            .ok_or_else(|| TransportError("lighting does not fit one packet".into()))?;
+        match self.note(|e| std::mem::replace(&mut e.lighting_open, true)) {
+            None => return Err(TransportError("device already restored".into())),
+            Some(true) => {}
+            Some(false) => {
+                // A crashed run may have left the handle open.
+                let _ = send(&self.transport, &bragi::close_handle_request(self.target, LIGHTING_HANDLE), bragi::CMD_CLOSE_HANDLE);
+                let open = bragi::open_handle_request(self.target, LIGHTING_HANDLE, Resource::Lighting);
+                if let Err(e) = expect_ok(&self.transport, &open, bragi::CMD_OPEN_HANDLE, "open lighting") {
+                    self.note(|e| e.lighting_open = false);
+                    return Err(e);
+                }
             }
         }
-        write_key_map(&self.transport, self.target, &m, self.packet_size)
+        expect_ok(&self.transport, &write, bragi::CMD_WRITE_DATA, "write lighting")
+    }
+
+    /// Set the live DPI on both axes. The value from before the first call is
+    /// put back on restore. The caller keeps `value` inside the model's range.
+    pub fn set_dpi(&self, value: u16) -> Result<(), TransportError> {
+        if self.note(|e| e.dpi_before.is_none()) == Some(true) {
+            let before = self.dpi()?;
+            self.note(|e| e.dpi_before = before);
+        }
+        write_dpi(&self.transport, self.target, value, value)
+    }
+
+    pub fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError> {
+        dpi(&self.transport, self.target)
     }
 
     /// Switch to hardware mode while keeping the guard (and its restore
@@ -151,10 +214,14 @@ impl SoftwareModeGuard {
 
 /// GET the mode property.
 pub fn mode(t: &SharedTransport, target: u8) -> Result<Option<u16>, TransportError> {
+    get(t, target, Property::MODE)
+}
+
+fn get(t: &SharedTransport, target: u8, prop: Property) -> Result<Option<u16>, TransportError> {
     let reply = t
         .lock()
         .map_err(|_| TransportError("transport lock poisoned".into()))?
-        .request(&bragi::get_request(target, bragi::Property::MODE), &|p| p.get(1) == Some(&bragi::CMD_GET))?;
+        .request(&bragi::get_request(target, prop), &|p| p.get(1) == Some(&bragi::CMD_GET))?;
     Ok(reply.as_deref().and_then(bragi::parse_reply).filter(|r| r.status == Status::Ok).and_then(|r| r.u16()))
 }
 
@@ -211,6 +278,30 @@ mod tests {
         assert_eq!(s[n - 5], vec![0x08, 0x01, 0x03, 0x00, 0x02]); // software again before the map write
         assert_eq!(s[n - 3], vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 1]); // all enabled
         assert_eq!(s[n - 1], vec![0x08, 0x01, 0x03, 0x00, 0x01]); // hardware
+    }
+
+    #[test]
+    fn lighting_and_dpi_are_undone() {
+        let dev = device()
+            .on(&[0x08, 0x02, 0x21], Some(&[0x00, 0x02, 0x00, 0xDC, 0x05]))
+            .on(&[0x08, 0x02, 0x22], Some(&[0x00, 0x02, 0x00, 0xDC, 0x05]));
+        let log = Arc::clone(&dev.sent);
+        let t = share(dev);
+        {
+            let g = SoftwareModeGuard::enter(Arc::clone(&t), 0x08, 128).unwrap();
+            g.set_lighting(&[[1, 2, 3]]).unwrap();
+            g.set_lighting(&[[4, 5, 6]]).unwrap();
+            g.set_dpi(3000).unwrap();
+            g.set_dpi(6000).unwrap();
+        }
+        let s = log.lock().unwrap().clone();
+        assert_eq!(s.iter().filter(|p| p[1] == 0x0D).count(), 1); // opened once
+        assert_eq!(s.iter().filter(|p| p[1] == 0x02).count(), 2); // original DPI read once
+        let n = s.len();
+        assert_eq!(s[n - 4], vec![0x08, 0x05, 0x01, 0x00]);
+        assert_eq!(s[n - 3], vec![0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
+        assert_eq!(s[n - 2], vec![0x08, 0x01, 0x22, 0x00, 0xDC, 0x05]);
+        assert_eq!(s[n - 1], vec![0x08, 0x01, 0x03, 0x00, 0x01]);
     }
 
     #[test]

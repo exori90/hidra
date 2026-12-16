@@ -13,6 +13,14 @@ buttons = [
     "Side 7", "Side 8", "Side 9", "Side 10", "Side 11", "Side 12",
 ]
 
+# The button that steps through the DPI stages unless it is bound.
+dpi_button = "DPI"
+dpi_range = [100, 18000]  # omp, probed on the same mouse and firmware
+
+# LED order in the lighting resource (0x01). Names from orgb; olh uses the
+# last one to show the DPI stage.
+leds = ["Logo", "Scroll wheel", "Front right", "Side buttons", "Front left"]
+
 # Buttons the app refuses to disable, so a bad config can't take away the
 # only way to click.
 protected = [0]

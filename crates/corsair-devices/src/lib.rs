@@ -43,6 +43,12 @@ pub struct ModelInfo {
     pub buttons: &'static [&'static str],
     /// Button indices that must never be disabled.
     pub protected: &'static [u8],
+    /// The button that steps through DPI stages, if the model has one.
+    pub dpi_button: Option<u8>,
+    /// Lowest and highest DPI the sensor takes; `None` = DPI not supported.
+    pub dpi_range: Option<(u16, u16)>,
+    /// LED names in the order of the lighting resource; empty = no lighting.
+    pub leds: &'static [&'static str],
 }
 
 include!(concat!(env!("OUT_DIR"), "/table.rs"));
@@ -80,6 +86,9 @@ mod tests {
         let m = model(0x1BE3).unwrap();
         assert_eq!(m.buttons.len(), 17);
         assert_eq!(m.protected, &[0]);
+        assert_eq!(m.dpi_button, Some(3));
+        assert_eq!(m.dpi_range, Some((100, 18000)));
+        assert_eq!(m.leds.len(), 5);
     }
 
     #[test]

@@ -103,8 +103,19 @@ fn models(dir: &std::path::Path) -> String {
         let buttons = strs("buttons");
         let protected = ints("protected");
         assert!(protected.iter().all(|&p| (p as usize) < buttons.len()), "{}: protected out of range", f.display());
+        let dpi_button = v.get("dpi_button").map(|b| {
+            let b = b.as_str().unwrap();
+            buttons.iter().position(|x| x == b).unwrap_or_else(|| panic!("{}: dpi_button {b}", f.display()))
+        });
+        let range = ints("dpi_range");
+        let dpi_range = match range[..] {
+            [] => None,
+            [lo, hi] if lo < hi => Some((lo, hi)),
+            _ => panic!("{}: dpi_range", f.display()),
+        };
+        let leds = strs("leds");
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?} }},\n"
+            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, dpi_button: {dpi_button:?}, dpi_range: {dpi_range:?}, leds: &{leds:?} }},\n"
         ));
     }
     out.push_str("];\n");

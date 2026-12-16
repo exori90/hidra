@@ -10,6 +10,7 @@ pub mod binds;
 pub mod driver;
 pub mod fake;
 pub mod icue;
+pub mod lighting;
 pub mod onboard;
 pub mod safety;
 

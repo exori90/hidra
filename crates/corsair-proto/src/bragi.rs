@@ -1,9 +1,9 @@
 //! Bragi protocol: GET requests and reply parsing (docs/protocol/bragi.md).
 //!
-//! Writes are limited to what software binds need, and only through typed
-//! builders: the mode property, the heartbeat, and the key enable map
-//! resource. There is no generic SET, and no way to build firmware, reset,
-//! pairing or lighting writes. Onboard profile resources can be opened for
+//! Writes are limited to what the app needs, and only through typed builders:
+//! the mode and live DPI properties, the heartbeat, and the key enable map
+//! and live lighting resources. None of these are stored in the device. There
+//! is no generic SET, and no way to build firmware, reset or pairing writes. Onboard profile resources can be opened for
 //! reading only ([`ProfileResource`]); there is no builder that writes them.
 
 use crate::battery::ChargeState;
@@ -44,9 +44,11 @@ pub fn heartbeat_request(target: u8) -> [u8; 2] {
     [target, CMD_HEARTBEAT]
 }
 
-/// Resources we may open. Only the key enable map so far.
+/// Resources we may open for writing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resource {
+    /// Live LED colours: all reds, then all greens, then all blues.
+    Lighting = 0x01,
     KeyEnableMap = 0x02,
 }
 
@@ -106,13 +108,40 @@ pub fn close_handle_request(target: u8, handle: u8) -> [u8; 4] {
 /// button, 1 = normal HID behaviour, 0 = disabled (reported as an event).
 /// `None` if it doesn't fit in one packet or a byte isn't 0/1.
 pub fn write_key_map_request(target: u8, handle: u8, map: &[u8], packet_size: usize) -> Option<Vec<u8>> {
-    if map.iter().any(|&b| b > 1) || 7 + map.len() > packet_size {
+    if map.iter().any(|&b| b > 1) {
         return None;
     }
-    let [lo, hi] = (map.len() as u16).to_le_bytes();
+    write_data(target, handle, map, packet_size)
+}
+
+fn write_data(target: u8, handle: u8, data: &[u8], packet_size: usize) -> Option<Vec<u8>> {
+    if 7 + data.len() > packet_size {
+        return None;
+    }
+    let [lo, hi] = (data.len() as u16).to_le_bytes();
     let mut v = vec![target, CMD_WRITE_DATA, handle, lo, hi, 0, 0];
-    v.extend_from_slice(map);
+    v.extend_from_slice(data);
     Some(v)
+}
+
+/// Write live LED colours to a handle opened on [`Resource::Lighting`].
+/// `None` if they don't fit in one packet.
+pub fn write_lighting_request(target: u8, handle: u8, leds: &[[u8; 3]], packet_size: usize) -> Option<Vec<u8>> {
+    let planes: Vec<u8> = (0..3).flat_map(|c| leds.iter().map(move |l| l[c])).collect();
+    write_data(target, handle, &planes, packet_size)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    X,
+    Y,
+}
+
+/// SET the live DPI of one axis. The device forgets it when it loses power.
+pub fn set_dpi_request(target: u8, axis: Axis, dpi: u16) -> [u8; 6] {
+    let prop = if axis == Axis::X { Property::DPI_X } else { Property::DPI_Y };
+    let ([p0, p1], [v0, v1]) = (prop.0.to_le_bytes(), dpi.to_le_bytes());
+    [target, CMD_SET, p0, p1, v0, v1]
 }
 
 /// Unsolicited input on the event collection.
@@ -291,6 +320,16 @@ mod tests {
         assert_eq!(w, vec![0x08, 0x06, 0x01, 0x03, 0x00, 0x00, 0x00, 1, 1, 0]);
         assert!(write_key_map_request(TARGET_SELF, 1, &[2], 128).is_none());
         assert!(write_key_map_request(TARGET_SELF, 1, &[1; 60], 64).is_none());
+    }
+
+    #[test]
+    fn lighting_and_dpi() {
+        // Same frame layout as the `omp` test vector: planes, not triples.
+        let w = write_lighting_request(TARGET_SELF, 0, &[[255, 0, 0], [0, 128, 1]], 128).unwrap();
+        assert_eq!(w, vec![0x08, 0x06, 0x00, 0x06, 0x00, 0x00, 0x00, 255, 0, 0, 128, 0, 1]);
+        assert!(write_lighting_request(TARGET_SELF, 0, &[[0; 3]; 20], 64).is_none());
+        assert_eq!(set_dpi_request(TARGET_SELF, Axis::X, 1500), [0x08, 0x01, 0x21, 0x00, 0xDC, 0x05]);
+        assert_eq!(set_dpi_request(TARGET_SELF, Axis::Y, 800), [0x08, 0x01, 0x22, 0x00, 0x20, 0x03]);
     }
 
     #[test]

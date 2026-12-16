@@ -74,6 +74,7 @@ pub fn perform(action: &Action, down: bool) {
                 tracing::warn!("launch {path}: {e}");
             }
         }
-        Action::Launch(_) | Action::Disabled => {}
+        // The worker handles DPI; it needs the device.
+        Action::Dpi(_) | Action::Launch(_) | Action::Disabled => {}
     }
 }

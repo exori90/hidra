@@ -262,9 +262,16 @@ unsafe extern "system" fn session_wndproc(
     wparam: usize,
     lparam: isize,
 ) -> isize {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_ENDSESSION, WM_QUERYENDSESSION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, PostQuitMessage, WM_CLOSE, WM_ENDSESSION, WM_QUERYENDSESSION};
     match msg {
         WM_QUERYENDSESSION => 1,
+        // `taskkill` without /F and installers ask programs to close this
+        // way: quit normally, which restores the devices.
+        WM_CLOSE => {
+            // SAFETY: ends this thread's own message loop.
+            unsafe { PostQuitMessage(0) };
+            0
+        }
         WM_ENDSESSION => {
             if wparam != 0 {
                 tracing::info!("session ending: restoring devices");
