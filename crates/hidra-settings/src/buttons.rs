@@ -1,7 +1,9 @@
 //! The Buttons page, "Keys" for a keyboard: a profile row, the buttons as tiles, and an
 //! editor for the selected one.
 
-use hidra_config::ProfileConfig;
+use std::collections::BTreeMap;
+
+use hidra_config::{MacroConfig, ProfileConfig};
 use hidra_core::ModelInfo;
 use eframe::egui::{self, text::{LayoutJob, TextWrapping}, Align, Color32, FontId, Id, Modal, RichText, TextFormat, TextStyle};
 
@@ -48,12 +50,7 @@ fn normal_dpi(model: &ModelInfo, b: u8) -> Option<&'static str> {
 /// Take the next key press while recording, before any widget sees it.
 pub fn record_key(app: &mut SettingsApp, ui: &egui::Ui) {
     let Some(button) = app.buttons.button.filter(|_| app.buttons.recording) else { return };
-    let action = ui.input_mut(|i| {
-        let a = record::recorded(&i.events);
-        i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
-        a
-    });
-    if let Some(a) = action {
+    if let Some(a) = record::take(ui).into_iter().next() {
         let p = &mut app.cfg.profiles[app.buttons.profile];
         let key = bind_key(p, app.mice[app.mouse], button);
         p.binds.insert(key, a);
@@ -257,9 +254,11 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
     let mut action = before.clone();
     let st = &mut app.buttons;
     let current = st.pending.unwrap_or_else(|| kind(&action));
+    let mut edit = false;
 
     ui.label(RichText::new(model.buttons[usize::from(b)]).size(18.0).family(theme::bold()));
     ui.label(RichText::new("What should it do?").weak());
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 2.0);
     for &(k, text) in KINDS {
         if k == Kind::Dpi && model.keyboard.is_some() {
             continue;
@@ -282,23 +281,54 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
         // The details belong to the choice, so they sit right under it.
         if k == current && !matches!(k, Kind::Normal | Kind::Nothing) {
             egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 0, top: 2, bottom: 6 }).show(ui, |ui| {
-                details(ui, k, &mut action, &mut st.recording);
+                ui.spacing_mut().item_spacing.y = gap;
+                if k == Kind::Macro {
+                    edit = pick_macro(ui, &app.cfg.macros, &mut action);
+                } else {
+                    details(ui, k, &mut action, &mut st.recording);
+                }
             });
         }
     }
     if action != before {
-        st.pending = None;
+        // Someone who empties the text is about to type another one.
+        st.pending = (action.is_empty() && current == Kind::Text).then_some(Kind::Text);
         if action.is_empty() {
             p.binds.remove(&key);
         } else {
-            p.binds.insert(key, action);
+            p.binds.insert(key, action.clone());
         }
     }
+    if edit {
+        let name = action.get(6..).filter(|_| kind(&action) == Kind::Macro).map(|n| n.trim().to_string());
+        crate::macros::open(app, name.as_deref());
+    }
+}
+
+/// Choose one of the macros. True when the user wants to go and edit them.
+fn pick_macro(ui: &mut egui::Ui, macros: &BTreeMap<String, MacroConfig>, action: &mut String) -> bool {
+    if macros.is_empty() {
+        ui.label(RichText::new("A macro does several things in a row. You have none yet.").small().weak());
+        return ui.button("Make a macro").clicked();
+    }
+    let names: Vec<_> = macros.keys().map(|n| (n.as_str(), format!("macro:{n}"))).collect();
+    let list: Vec<_> = names.iter().map(|(n, a)| (*n, a.as_str())).collect();
+    choices(ui, &list, action);
+    ui.button("Edit macros").clicked()
 }
 
 fn details(ui: &mut egui::Ui, k: Kind, action: &mut String, recording: &mut bool) {
     match k {
-        Kind::Normal | Kind::Nothing => {}
+        // Macros have `pick_macro`.
+        Kind::Normal | Kind::Nothing | Kind::Macro => {}
+        Kind::Text => {
+            let mut text = action.get(5..).filter(|_| kind(action) == Kind::Text).unwrap_or_default().to_string();
+            let edit = egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(f32::INFINITY).hint_text("The text to type");
+            if ui.add(edit).changed() {
+                *action = if text.is_empty() { String::new() } else { format!("text:{text}") };
+            }
+            ui.label(RichText::new("Not for passwords: it is stored as plain text.").small().weak());
+        }
         Kind::Media => choices(ui, actions::MEDIA, action),
         Kind::Mouse => choices(ui, actions::MOUSE, action),
         Kind::Dpi => {

@@ -131,6 +131,10 @@ others.
   framing, direct and via receiver), `NxpDriver`, `HeadsetLegacyDriver`. Families
   out of scope get no driver.
 - `BragiMouse` implements `Mouse` with the software-mode guard below.
+- Macros live in `[macros]` in the config and binds name them (`macro:Name`). Each
+  plays on its own thread (`macros.rs`). They stop, with all keys up, when the
+  profile or a bind changes and when the device is given back. A macro with a step
+  that can't be read does nothing at all, and neither does its button.
 - Keyboards are a `Mouse` too: the same traits, with a `[keyboard]` table in the model
   file. Their G-keys are the buttons. Keys the app has to perform itself (brightness,
   Windows lock, media on the Fn row, wheel) come after those as fixed actions. Only

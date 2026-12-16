@@ -1,11 +1,20 @@
 //! Turn a key press in the window into an action string ("ctrl+z").
 
-use eframe::egui::{Event, Key, Modifiers};
+use eframe::egui::{Event, Key, Modifiers, Ui};
 
-/// The first usable key press among `events`. egui turns Ctrl+C, Ctrl+X and
+/// Take the key presses of this frame, so no widget sees them.
+pub fn take(ui: &Ui) -> Vec<String> {
+    ui.input_mut(|i| {
+        let keys = recorded(&i.events).collect();
+        i.events.retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_)));
+        keys
+    })
+}
+
+/// The usable key presses among `events`. egui turns Ctrl+C, Ctrl+X and
 /// Ctrl+V into clipboard events, so those are mapped back.
-pub fn recorded(events: &[Event]) -> Option<String> {
-    events.iter().find_map(|e| match e {
+pub fn recorded(events: &[Event]) -> impl Iterator<Item = String> + '_ {
+    events.iter().filter_map(|e| match e {
         Event::Key { key, pressed: true, repeat: false, modifiers, .. } => combo(*key, *modifiers),
         Event::Copy => Some("ctrl+c".into()),
         Event::Cut => Some("ctrl+x".into()),
@@ -57,11 +66,11 @@ mod tests {
     #[test]
     fn records_combos() {
         let ctrl_shift = Modifiers { ctrl: true, shift: true, ..Modifiers::NONE };
-        assert_eq!(recorded(&[press(Key::S, ctrl_shift)]).as_deref(), Some("ctrl+shift+s"));
-        assert_eq!(recorded(&[press(Key::F13, Modifiers::NONE)]).as_deref(), Some("F13"));
-        assert_eq!(recorded(&[press(Key::ArrowUp, Modifiers::NONE)]).as_deref(), Some("up"));
-        assert_eq!(recorded(&[Event::Paste("x".into())]).as_deref(), Some("ctrl+v"));
-        assert_eq!(recorded(&[Event::Text("s".into())]), None);
+        assert_eq!(recorded(&[press(Key::S, ctrl_shift)]).next().as_deref(), Some("ctrl+shift+s"));
+        assert_eq!(recorded(&[press(Key::F13, Modifiers::NONE)]).next().as_deref(), Some("F13"));
+        assert_eq!(recorded(&[press(Key::ArrowUp, Modifiers::NONE)]).next().as_deref(), Some("up"));
+        assert_eq!(recorded(&[Event::Paste("x".into())]).next().as_deref(), Some("ctrl+v"));
+        assert_eq!(recorded(&[Event::Text("s".into())]).next(), None);
     }
 
     #[test]

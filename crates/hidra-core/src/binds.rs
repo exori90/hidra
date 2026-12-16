@@ -11,9 +11,15 @@
 //!   `keyboard:lock`                       Windows key on or off
 //!   `keyboard:brightness|brighter|dimmer` keyboard light: next step, up, down
 //!   `launch:C:\path\to\program.exe`       started on press
+//!   `text:Hello!`                         types this text
+//!   `macro:Name`                          plays the macro with that name
 //!   `disabled`                            the button does nothing
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
 
 /// Windows virtual-key codes. Other platforms map these when they're added.
 pub type Vk = u16;
@@ -54,7 +60,56 @@ pub enum Action {
     Dpi(DpiAction),
     Keyboard(KeyboardAction),
     Launch(String),
+    Text(String),
+    /// From [`parse_action`] it only has its name; the config knows the steps.
+    Macro(Arc<Macro>),
     Disabled,
+}
+
+/// How often a macro plays.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Repeat {
+    #[default]
+    Once,
+    /// Again and again while the button is held.
+    Held,
+    /// Again and again until the button is pressed once more.
+    Toggle,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// Press and let go.
+    Do(Action),
+    Wait(Duration),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Macro {
+    pub name: String,
+    pub repeat: Repeat,
+    pub steps: Vec<Step>,
+}
+
+/// The longest pause in a macro, in milliseconds.
+pub const MAX_WAIT: u32 = 60_000;
+
+/// A step of a macro: `wait 50` (milliseconds), or the action string of
+/// something that needs no device and is no macro itself.
+pub fn parse_step(s: &str) -> Result<Step, String> {
+    if let Some(ms) = s.trim().strip_prefix("wait ") {
+        let ms = ms.trim().parse::<u32>().ok().filter(|ms| *ms <= MAX_WAIT);
+        return ms.map(|ms| Step::Wait(Duration::from_millis(ms.into()))).ok_or_else(|| format!("bad pause {s:?}"));
+    }
+    // Unlike a bind, a step may still be without its text: someone is typing it.
+    if let Some(text) = s.strip_prefix("text:") {
+        return Ok(Step::Do(Action::Text(text.into())));
+    }
+    match parse_action(s)? {
+        Action::Dpi(_) | Action::Keyboard(_) | Action::Macro(_) | Action::Disabled => Err(format!("{s:?} can't be part of a macro")),
+        a => Ok(Step::Do(a)),
+    }
 }
 
 fn key_vk(name: &str) -> Option<Vk> {
@@ -116,8 +171,16 @@ fn key_vk(name: &str) -> Option<Vk> {
 }
 
 pub fn parse_action(s: &str) -> Result<Action, String> {
+    // Spaces at the end of a text count.
+    let start = s.trim_start();
+    if let Some(text) = start.get(5..).filter(|_| start[..5].eq_ignore_ascii_case("text:")) {
+        return if text.is_empty() { Err("text: needs a text".into()) } else { Ok(Action::Text(text.into())) };
+    }
     let s = s.trim();
     let lower = s.to_ascii_lowercase();
+    if let Some(name) = s.get(6..).filter(|_| lower.starts_with("macro:")) {
+        return Ok(Action::Macro(Arc::new(Macro { name: name.trim().into(), ..Macro::default() })));
+    }
     if lower == "disabled" {
         return Ok(Action::Disabled);
     }
@@ -276,6 +339,20 @@ mod tests {
         add_dpi_buttons(&mut ps, &[(3, DpiAction::Next)]);
         assert_eq!(ps[0].binds[&3], Action::Disabled);
         assert_eq!(select_profile(&ps, Some("other.exe")).unwrap().binds[&3], Action::Dpi(DpiAction::Next));
+    }
+
+    #[test]
+    fn texts_and_macro_steps() {
+        assert_eq!(parse_action(" Text:Hi there "), Ok(Action::Text("Hi there ".into())));
+        assert!(parse_action("text:").is_err());
+        assert!(parse_action("é").is_err(), "no panic on a short text with wide characters");
+        assert!(parse_action("ééé").is_err());
+        assert!(matches!(parse_action("macro:My one"), Ok(Action::Macro(m)) if m.name == "My one"));
+        assert_eq!(parse_step("wait 50"), Ok(Step::Wait(Duration::from_millis(50))));
+        assert_eq!(parse_step("F1"), Ok(Step::Do(Action::Keys(vec![0x70]))));
+        for bad in ["wait", "wait -1", "wait 60001", "macro:x", "dpi:next", "disabled", "bogus"] {
+            assert!(parse_step(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

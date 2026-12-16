@@ -11,8 +11,11 @@ pub mod window;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub use hidra_core::lighting::{color_text, parse_color, Effect};
+pub use hidra_core::binds::Repeat;
+use hidra_core::binds::{parse_step, Action, Macro};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,6 +32,8 @@ pub struct Config {
     /// Button binds. The first profile whose `apps` lists the foreground
     /// program wins; otherwise the first profile without `apps`.
     pub profiles: Vec<ProfileConfig>,
+    /// By name; a bind "macro:Name" plays one.
+    pub macros: BTreeMap<String, MacroConfig>,
     pub dpi: DpiConfig,
     pub lighting: LightingConfig,
     pub keyboard_lighting: LightingConfig,
@@ -106,6 +111,24 @@ impl LightingConfig {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct MacroConfig {
+    /// "once", "held" or "toggle".
+    pub repeat: Repeat,
+    /// Action strings and pauses, e.g. "ctrl+c", "wait 100", "text:Hello".
+    pub steps: Vec<String>,
+}
+
+impl MacroConfig {
+    /// `None` if a step is wrong: half a macro could do something unexpected.
+    pub fn resolve(&self, name: &str) -> Option<Macro> {
+        let steps: Result<_, String> = self.steps.iter().map(|s| parse_step(s)).collect();
+        let steps = steps.map_err(|e| tracing::warn!("macro {name:?}: {e}")).ok()?;
+        Some(Macro { name: name.into(), repeat: self.repeat, steps })
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ProfileConfig {
     pub name: String,
     /// Program file names, e.g. "game.exe". Empty = default profile.
@@ -118,7 +141,7 @@ impl ProfileConfig {
     /// Resolve against a model's button names. Buttons it doesn't have are
     /// skipped: they may be on another device. Bad actions are logged and
     /// skipped so one typo doesn't disable every bind.
-    pub fn resolve(&self, buttons: &[&str]) -> hidra_core::binds::Profile {
+    pub fn resolve(&self, buttons: &[&str], macros: &BTreeMap<String, MacroConfig>) -> hidra_core::binds::Profile {
         let mut binds = BTreeMap::new();
         for (button, action) in &self.binds {
             let Some(i) = hidra_core::binds::button_index(buttons, button) else {
@@ -126,6 +149,11 @@ impl ProfileConfig {
                 continue;
             };
             match hidra_core::binds::parse_action(action) {
+                Ok(Action::Macro(m)) => {
+                    // Without its steps the button still must not do its normal thing.
+                    let found = macros.iter().find(|(n, _)| n.eq_ignore_ascii_case(&m.name)).and_then(|(n, c)| c.resolve(n));
+                    binds.insert(i, found.map_or(Action::Disabled, |m| Action::Macro(Arc::new(m))));
+                }
                 Ok(a) => {
                     binds.insert(i, a);
                 }
@@ -138,7 +166,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 
@@ -280,7 +308,7 @@ const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/mode
 # Bound buttons stop sending their normal input; the app performs the action.
 # Actions: "F13", "ctrl+shift+s", "media:play_pause", "mouse:back",
 #          "launch:C:\\Windows\\notepad.exe", "dpi:next", "dpi:sniper",
-#          "disabled".
+#          "text:Hello", "macro:Name", "disabled".
 #
 # [[profiles]]
 # name = "Default"
@@ -293,6 +321,10 @@ const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/mode
 # apps = ["game.exe"]
 # [profiles.binds]
 # "Side 1" = "ctrl+1"
+#
+# [macros."Copy all"]
+# repeat = "once"     # or "held" or "toggle"
+# steps = ["ctrl+a", "wait 50", "ctrl+c"]
 "#;
 
 #[cfg(test)]
@@ -309,11 +341,20 @@ mod tests {
             "Side 1" = "F13"
             "Side 99" = "F14"
             "Side 2" = "nonsense+key"
+            "Side 3" = "macro:good"
+            "Side 4" = "macro:bad"
+            [macros.Good]
+            repeat = "held"
+            steps = ["F1", "wait 20"]
+            [macros.bad]
+            steps = ["F1", "nonsense+key"]
             "#,
         )
         .unwrap();
-        let p = c.profiles[0].resolve(&["Left", "Side 1", "Side 2"]);
-        assert_eq!(p.binds.len(), 1);
+        let p = c.profiles[0].resolve(&["Left", "Side 1", "Side 2", "Side 3", "Side 4"], &c.macros);
+        assert_eq!(p.binds.len(), 3);
+        assert!(matches!(&p.binds[&3], Action::Macro(m) if m.repeat == Repeat::Held && m.steps.len() == 2));
+        assert_eq!(p.binds[&4], Action::Disabled);
         assert!(p.binds.contains_key(&1));
     }
 
@@ -323,6 +364,7 @@ mod tests {
         let text: String = EXAMPLE[start..].lines().map(|l| l.strip_prefix("# ").unwrap_or(l)).filter(|l| !l.starts_with('#')).collect::<Vec<_>>().join("\n");
         let c: Config = toml::from_str(&text).unwrap();
         assert_eq!(c.profiles.len(), 2);
+        assert!(c.macros["Copy all"].resolve("Copy all").is_some());
     }
 
     #[test]

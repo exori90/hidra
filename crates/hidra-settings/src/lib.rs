@@ -7,6 +7,7 @@ mod dpi;
 mod general;
 mod headset;
 mod lighting;
+mod macros;
 pub mod platform;
 mod record;
 pub mod theme;
@@ -31,13 +32,14 @@ const SAVE_DELAY: f64 = 0.3;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Buttons,
+    Macros,
     Lighting,
     Dpi,
     Headset,
     General,
 }
 
-const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Headset, "Headset"), (Page::General, "General")];
+const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Headset, "Headset"), (Page::General, "General")];
 
 pub struct SettingsApp {
     path: PathBuf,
@@ -58,6 +60,7 @@ pub struct SettingsApp {
     mice: Vec<&'static ModelInfo>,
     mouse: usize,
     buttons: buttons::State,
+    macros: macros::State,
     /// `None` when nobody asked Windows (tests).
     tray_running: Option<bool>,
     had_focus: bool,
@@ -85,6 +88,7 @@ impl SettingsApp {
             mice: Vec::new(),
             mouse: 0,
             buttons: buttons::State::default(),
+            macros: macros::State::default(),
             tray_running: None,
             had_focus: false,
             update: general::Update::default(),
@@ -121,7 +125,7 @@ impl SettingsApp {
 
     fn shown(&self, page: Page) -> bool {
         match page {
-            Page::Buttons => self.mice.get(self.mouse).is_some_and(|m| !m.buttons.is_empty()),
+            Page::Buttons | Page::Macros => self.mice.get(self.mouse).is_some_and(|m| !m.buttons.is_empty()),
             Page::Lighting => self.mice.get(self.mouse).is_some_and(|m| !m.leds.is_empty()),
             Page::Dpi => self.mice.get(self.mouse).is_some_and(|m| m.dpi_range.is_some()),
             Page::Headset => self.headset.is_some(),
@@ -178,6 +182,7 @@ impl SettingsApp {
         if let Ok(c) = hidra_config::load_from(&self.path).map(with_default_profile) {
             if c != self.saved {
                 self.buttons = buttons::State::default();
+                self.macros = macros::State::default();
                 self.cfg = c.clone();
                 self.saved = c;
             }
@@ -194,14 +199,17 @@ impl SettingsApp {
         if !self.shown(self.page) {
             self.page = PAGES.iter().map(|p| p.0).find(|p| self.shown(*p)).unwrap_or(Page::General);
             self.buttons.recording = false;
+            self.macros.recording = None;
         }
         let before = self.cfg.clone();
         buttons::record_key(self, ui);
+        macros::record_keys(self, ui);
         egui::Panel::left("nav").exact_size(176.0).resizable(false).show(ui, |ui| self.nav(ui));
         egui::CentralPanel::default().frame(egui::Frame::central_panel(ui.style()).inner_margin(20)).show(ui, |ui| {
             self.banners(ui);
             match (self.page, self.mice.get(self.mouse).copied()) {
                 (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
+                (Page::Macros, Some(_)) => macros::show(self, ui),
                 (Page::Lighting, Some(model)) => {
                     let light = if model.keyboard.is_some() { &mut self.cfg.keyboard_lighting } else { &mut self.cfg.lighting };
                     lighting::show(light, ui, model)
@@ -260,6 +268,7 @@ impl SettingsApp {
             if ui.add(b).clicked() {
                 self.page = *page;
                 self.buttons.recording = false;
+                self.macros.recording = None;
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -274,6 +283,7 @@ impl SettingsApp {
             if undo.on_hover_text("Go back to how it was when you opened this window").clicked() {
                 self.cfg = self.opened.clone();
                 self.buttons = buttons::State::default();
+                self.macros = macros::State::default();
             }
         });
     }

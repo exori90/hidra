@@ -13,7 +13,7 @@ use std::sync::Mutex;
 
 use hidra_core::binds::{Action, MouseButton};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
+    GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
     MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN,
     MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
 };
@@ -93,6 +93,18 @@ fn key(vk: u16, up: bool) -> INPUT {
     }
 }
 
+/// A character that needs no key. Enter is a key, or editors miss it.
+fn characters(text: &str) -> Vec<INPUT> {
+    let unit = |u: u16, up: bool| {
+        let flags = KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { 0 };
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: 0, wScan: u, dwFlags: flags, time: 0, dwExtraInfo: MARK } } }
+    };
+    text.encode_utf16()
+        .filter(|u| *u != u16::from(b'\r'))
+        .flat_map(|u| if u == u16::from(b'\n') { [key(0x0D, false), key(0x0D, true)] } else { [unit(u, false), unit(u, true)] })
+        .collect()
+}
+
 fn mouse(flags: u32, data: i32) -> INPUT {
     INPUT {
         r#type: INPUT_MOUSE,
@@ -137,8 +149,9 @@ pub fn perform(action: &Action, down: bool) {
                 tracing::warn!("launch {path}: {e}");
             }
         }
-        // The worker handles DPI; it needs the device.
-        Action::Dpi(_) | Action::Keyboard(_) | Action::Launch(_) | Action::Disabled => {}
+        Action::Text(text) if down => send(&characters(text)),
+        // The worker handles these; they need the device or a thread.
+        Action::Dpi(_) | Action::Macro(_) | Action::Text(_) | Action::Keyboard(_) | Action::Launch(_) | Action::Disabled => {}
     }
 }
 

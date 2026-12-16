@@ -19,6 +19,7 @@ use hidra_config::{HeadsetConfig, Config, DpiConfig, Effect, LightingConfig};
 
 use crate::brands;
 use crate::dpi::DpiControl;
+use crate::macros::Player;
 use crate::state::{DeviceState, Snapshot};
 
 pub enum Cmd {
@@ -100,6 +101,9 @@ struct Binder {
     profiles: Vec<Profile>,
     map: Vec<u8>,
     active: Arc<Mutex<BTreeMap<usize, Action>>>,
+    /// Plays macros; they stop when another profile takes over.
+    player: Arc<Player>,
+    profile: Option<String>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     dpi: Option<Arc<Mutex<DpiControl>>>,
@@ -117,7 +121,7 @@ struct Wanted {
 /// `None` when the config leaves this model alone, so it needn't be taken
 /// over.
 fn wanted(cfg: &Config, m: &ModelInfo) -> Option<Wanted> {
-    let mut profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons)).collect();
+    let mut profiles: Vec<Profile> = cfg.profiles.iter().map(|p| p.resolve(m.buttons, &cfg.macros)).collect();
     let has_binds = profiles.iter().any(|p| !p.binds.is_empty());
     let has_lighting = cfg.lighting_for(m).effect != Effect::Own && !m.leds.is_empty();
     let has_dpi = cfg.dpi != DpiConfig::default() && m.dpi_range.is_some();
@@ -152,6 +156,8 @@ impl Binder {
             }
         }
         let (dpi_events, key_events, control) = (dpi.clone(), Arc::clone(&keys), Arc::clone(&mouse));
+        let player = Arc::new(Player::new(Arc::clone(&inject)));
+        let macros = Arc::clone(&player);
         let (a, s, device) = (Arc::clone(&active), Arc::clone(&stop), name.to_string());
         let thread = std::thread::spawn(move || {
             let mut perform = |action: &Action, down: bool| match (action, dpi_events.as_ref()) {
@@ -165,6 +171,7 @@ impl Binder {
                         tracing::warn!("{device}: {k:?}: {e}");
                     }
                 }
+                (Action::Macro(m), _) => macros.button(m, down),
                 _ => inject(action, down),
             };
             event_loop(&mut *events, &a, &s, &mut perform, &device);
@@ -177,6 +184,8 @@ impl Binder {
             profiles,
             map: Vec::new(),
             active,
+            player,
+            profile: None,
             stop,
             thread: Some(thread),
             dpi,
@@ -193,8 +202,13 @@ impl Binder {
     /// Take new settings without giving the mouse back, so the lights don't
     /// blink and the binds keep working while someone edits.
     fn update(&mut self, w: Wanted, cfg: &Config, fg: Option<&str>) -> Result<(), String> {
+        let changed = self.profiles != w.profiles;
         self.profiles = w.profiles;
         self.apply(fg)?;
+        if changed {
+            // The button that stops a macro may not be bound to it any more.
+            self.player.stop_all();
+        }
         if let Some(dpi) = &self.dpi {
             dpi.lock().unwrap().reconfigure(&cfg.dpi).map_err(|e| e.to_string())?;
         }
@@ -284,7 +298,12 @@ impl Binder {
             tracing::info!("{}: profile {:?}", self.name, p.map(|p| p.name.as_str()));
             self.map = map;
         }
+        let name = p.map(|p| p.name.clone());
         *self.active.lock().unwrap() = p.map(|p| p.binds.clone()).unwrap_or_default();
+        if name != self.profile {
+            self.player.stop_all();
+            self.profile = name;
+        }
         Ok(())
     }
 }

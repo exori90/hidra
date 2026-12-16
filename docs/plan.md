@@ -86,7 +86,9 @@ Goal: see the real devices before building on assumptions.
     `SendInput`. Needs `SoftwareModeGuard` and heartbeats if software mode is
     required.
 - Per-app profiles from the foreground window; actions: key/combo, media keys,
-  launch program, DPI stage; macros later.
+  launch program, DPI stage.
+- **Macros** (2026-12-16, untested on a real device): keys, texts, clicks, media,
+  programs and pauses in a row; once, while held, or until pressed again.
 - Settings window (egui) to edit binds; button names from `data/models/`.
 - First write to any device happens here, with iCUE quit, behind an explicit
   "I've quit iCUE" check.

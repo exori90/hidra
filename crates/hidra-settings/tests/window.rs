@@ -113,6 +113,49 @@ fn lighting_and_dpi_are_saved() {
 }
 
 #[test]
+fn make_a_macro_and_rename_it() {
+    let path = temp_config("macro");
+    let mut w = window(&path);
+    click_containing(&mut w, "Side 1: ");
+    click(&mut w, "Macro");
+    click(&mut w, "Make a macro");
+    click(&mut w, "Record keys");
+    w.key_press_modifiers(Modifiers::CTRL, Key::A);
+    w.run_steps(1);
+    w.key_press(Key::Space); // recorded, not a click on the button
+    wait(&mut w);
+    click(&mut w, "Stop recording");
+    click(&mut w, "+ Text");
+    w.get_by_label("Type").focus();
+    w.run_steps(2);
+    w.get_by_label("Type").type_text("Hi there ");
+    click(&mut w, "While held");
+
+    click(&mut w, "Buttons");
+    click_containing(&mut w, "Side 1: ");
+    click(&mut w, "Macro");
+    click(&mut w, "Macro 1");
+    click(&mut w, "Edit macros");
+    w.get_by_label("Name:").focus();
+    w.run_steps(2);
+    w.key_press(Key::End);
+    w.get_by_label("Name:").type_text("2");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.profiles[0].binds["Side 1"], "macro:Macro 12");
+    let m = &c.macros["Macro 12"];
+    assert_eq!((m.steps[0].as_str(), m.steps.last().unwrap().as_str()), ("ctrl+a", "text:Hi there "));
+    assert!(m.steps.contains(&"space".to_string()), "{:?}", m.steps);
+    assert!(m.resolve("x").is_some());
+
+    click(&mut w, "Delete");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert!(c.macros.is_empty() && c.profiles[0].binds.is_empty());
+    clean(&path);
+}
+
+#[test]
 fn a_keyboard_has_its_own_lighting_and_keys() {
     let path = temp_config("keyboard");
     let mut w = start_with(Harness::builder(), &path, &["K95 Platinum XT"]);
@@ -178,7 +221,7 @@ fn pictures() {
     for i in 1..=12 {
         text += &format!("\"Side {i}\" = \"F{i}\"\n");
     }
-    text += "[[profiles]]\nname = \"Game\"\napps = [\"game.exe\"]\n[profiles.binds]\n\"Side 1\" = \"ctrl+shift+s\"\n\"Side 2\" = \"media:play_pause\"\n\"Side 3\" = \"launch:C:\\\\Program Files\\\\Some Long Program Name.exe\"\n\"Side 4\" = \"dpi:sniper\"\n";
+    text += "[[profiles]]\nname = \"Game\"\napps = [\"game.exe\"]\n[profiles.binds]\n\"Side 1\" = \"ctrl+shift+s\"\n\"Side 2\" = \"media:play_pause\"\n\"Side 3\" = \"launch:C:\\\\Program Files\\\\Some Long Program Name.exe\"\n\"Side 4\" = \"dpi:sniper\"\n[macros.\"Copy all\"]\nsteps = [\"ctrl+a\", \"wait 50\", \"ctrl+c\", \"text:Copied!\", \"mouse:left\"]\n";
     std::fs::write(&path, text).unwrap();
     for (theme, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
         let mut w = start(Harness::builder().with_theme(theme).wgpu(), &path);
@@ -196,6 +239,8 @@ fn pictures() {
         click(&mut w, "+ Add a program");
         shot(&mut w, "add-program");
         click(&mut w, "Cancel");
+        click(&mut w, "Macros");
+        shot(&mut w, "macros");
         click(&mut w, "Lighting");
         shot(&mut w, "lighting");
         click(&mut w, "Steady colour");

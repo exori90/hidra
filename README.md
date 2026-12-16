@@ -9,7 +9,7 @@ No kernel driver, no service, no CPU or sensor monitoring: one tray app
 started from the user's Run key.
 
 Status: mouse binds, per-program profiles, lighting and DPI work on the
-Corsair Scimitar RGB Elite. The SteelSeries Arctis Pro Wireless shows its battery
+Corsair Scimitar RGB Elite. Macros are new and not tried on a real mouse yet. The SteelSeries Arctis Pro Wireless shows its battery
 and takes sidetone and switch-off time. Batteries of Corsair devices are built but
 untested, for lack of a wireless one. All devices: [supported devices](docs/supported-devices.md). See the [plan](docs/plan.md).
 

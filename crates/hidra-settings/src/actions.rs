@@ -10,6 +10,8 @@ pub enum Kind {
     Media,
     Mouse,
     Dpi,
+    Text,
+    Macro,
     Program,
     Nothing,
 }
@@ -20,6 +22,8 @@ pub const KINDS: &[(Kind, &str)] = &[
     (Kind::Media, "Media and volume"),
     (Kind::Mouse, "Mouse click"),
     (Kind::Dpi, "Change DPI"),
+    (Kind::Text, "Type a text"),
+    (Kind::Macro, "Macro"),
     (Kind::Program, "Open a program"),
     (Kind::Nothing, "Do nothing"),
 ];
@@ -57,6 +61,8 @@ pub fn kind(action: &str) -> Kind {
         _ if a.starts_with("media:") => Kind::Media,
         _ if a.starts_with("mouse:") => Kind::Mouse,
         _ if a.starts_with("dpi:") => Kind::Dpi,
+        _ if a.starts_with("text:") => Kind::Text,
+        _ if a.starts_with("macro:") => Kind::Macro,
         _ if a.starts_with("launch:") => Kind::Program,
         _ => Kind::Key,
     }
@@ -71,6 +77,8 @@ pub fn describe(action: &str) -> String {
     match parse_action(a) {
         Err(_) => format!("Unknown: {a}"),
         Ok(Action::Disabled) => "Nothing".into(),
+        Ok(Action::Text(text)) => format!("Type \"{}\"", text.lines().next().unwrap_or_default()),
+        Ok(Action::Macro(m)) => format!("Macro: {}", m.name),
         Ok(Action::Launch(path)) => format!("Open {}", program_name(&path)),
         Ok(Action::Keyboard(k)) => match k {
             KeyboardAction::Lock => "Windows lock",
@@ -131,6 +139,8 @@ mod tests {
             ("dpi:sniper", "Sniper while held"),
             ("launch:C:\\Windows\\notepad.EXE", "Open notepad"),
             ("disabled", "Nothing"),
+            ("text:Hi\nyou", "Type \"Hi\""),
+            ("macro:Copy all", "Macro: Copy all"),
             ("bogus+key", "Unknown: bogus+key"),
         ] {
             assert_eq!(describe(action), text);

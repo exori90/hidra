@@ -9,6 +9,7 @@
 
 mod brands;
 mod dpi;
+mod macros;
 mod icon;
 #[cfg(windows)]
 mod input;
