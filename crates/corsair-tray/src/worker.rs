@@ -222,6 +222,8 @@ fn event_loop(events: &mut dyn EventSource, active: &Mutex<BTreeMap<usize, Actio
     // Actions whose press we performed, so the release matches even if the
     // profile changes while a button is held.
     let mut held: BTreeMap<usize, Action> = BTreeMap::new();
+    // Log each button once, to tell a dead button from a key a program ignores.
+    let mut logged = 0u32;
     while !stop.load(Ordering::SeqCst) {
         let data = match events.read(200) {
             Ok(d) => d,
@@ -239,6 +241,10 @@ fn event_loop(events: &mut dyn EventSource, active: &Mutex<BTreeMap<usize, Actio
             }
             if bits & (1 << b) != 0 {
                 if let Some(a) = active.lock().unwrap().get(&b).cloned() {
+                    if logged & (1 << b) == 0 {
+                        logged |= 1 << b;
+                        tracing::info!("{name}: first press of button {b}: {a:?}");
+                    }
                     perform(&a, true);
                     held.insert(b, a);
                 }
@@ -309,6 +315,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                 if let Err(e) = b.guard.heartbeat() {
                     tracing::warn!("{}: heartbeat: {e}", b.name);
                     need_discover = true;
+                }
+                // Something else (sleep, a USB reset) may have put the mouse
+                // back in hardware mode, where the binds do nothing.
+                if let Ok(Some(m)) = b.guard.mode() {
+                    if m != bragi::Mode::Software as u16 {
+                        tracing::warn!("{}: left software mode ({m}); taking it over again", b.name);
+                        need_discover = true;
+                    }
                 }
                 b.refresh_lights();
             }

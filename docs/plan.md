@@ -107,6 +107,12 @@ Goal: see the real devices before building on assumptions.
   the DPI button on the real mouse.
 - **Program switching checked (2026-12-16):** the foreground hook reports real
   program changes and the right profile is picked (`foreground` test).
+- **Programs run as administrator (found 2026-12-16):** Windows drops injected
+  keys while such a program is in front (UIPI), without an error. Ways out: run
+  that program normally (preferred), run our app as administrator too (then
+  "Open a program" binds and the user-writable config run with admin rights),
+  or onboard binds, which are parked. Also fixed: keys now carry scan codes, and a
+  bind with a modifier no longer releases one the user holds.
 - **Still to do:** confirm the LED order, confirm the order of the other buttons (DPI, profile switch,
   middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which
