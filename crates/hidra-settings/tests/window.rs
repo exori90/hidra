@@ -36,7 +36,7 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
         },
         SettingsApp::open(path.into()).with_mice(&["Scimitar RGB Elite (Bragi)"]).with_headset(HeadsetState {
             name: "Arctis Pro Wireless".into(),
-            info: HeadsetInfo { sidetone_max: 9, auto_off_max: 90, auto_off_step: 10 },
+            info: HeadsetInfo { sidetone_max: 9, auto_off: (0..=90).step_by(10).collect() },
             set: HeadsetConfig::default(),
         }),
     );

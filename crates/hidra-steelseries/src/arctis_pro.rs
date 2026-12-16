@@ -7,9 +7,8 @@
 
 use std::time::Duration;
 
-use hidra_core::framing::Framing;
 use hidra_core::{Battery, ChargeState, Driver, Headset, HeadsetInfo, TransportError};
-use hidra_hid::Handle;
+use crate::Wire;
 
 const ASK_BATTERY: u8 = 0x40;
 const ASK_STATUS: u8 = 0x41;
@@ -26,9 +25,8 @@ const STATUS_ON: u8 = 0x04;
 const BATTERY_FULL: u8 = 4;
 
 const SIDETONE_MAX: u8 = 9;
-/// The switch-off time counts in units of 10 minutes.
-const AUTO_OFF_STEP: u16 = 10;
-const AUTO_OFF_MAX: u16 = 90;
+/// Sent as the place in this list.
+const AUTO_OFF: [u16; 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
 
 /// How long the base station may take to answer.
 const REPLY_MS: i32 = 200;
@@ -37,35 +35,6 @@ const REPLY_MS: i32 = 200;
 const QUIET_MS: i32 = 80;
 const TRIES: u32 = 4;
 const BETWEEN_TRIES: Duration = Duration::from_millis(150);
-
-/// Raw access to the base station.
-pub trait Wire: Send {
-    fn write(&mut self, payload: &[u8]) -> Result<(), TransportError>;
-    /// One report, or an empty vector after `timeout_ms`.
-    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, TransportError>;
-}
-
-pub struct Link {
-    handle: Handle,
-    framing: Framing,
-}
-
-impl Link {
-    pub fn new(handle: Handle, framing: Framing) -> Self {
-        Self { handle, framing }
-    }
-}
-
-impl Wire for Link {
-    fn write(&mut self, payload: &[u8]) -> Result<(), TransportError> {
-        let report = self.framing.frame(payload).ok_or_else(|| TransportError("command too long".into()))?;
-        self.handle.write(&report).map_err(|e| TransportError(e.to_string()))
-    }
-
-    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, TransportError> {
-        self.handle.read_timeout(64, timeout_ms).map_err(|e| TransportError(e.to_string()))
-    }
-}
 
 pub struct ArctisPro<W> {
     wire: W,
@@ -101,7 +70,7 @@ impl<W: Wire> ArctisPro<W> {
 
 impl<W: Wire> Headset for ArctisPro<W> {
     fn info(&self) -> HeadsetInfo {
-        HeadsetInfo { sidetone_max: SIDETONE_MAX, auto_off_max: AUTO_OFF_MAX, auto_off_step: AUTO_OFF_STEP }
+        HeadsetInfo { sidetone_max: SIDETONE_MAX, auto_off: AUTO_OFF.to_vec() }
     }
 
     fn set_sidetone(&mut self, level: u8) -> Result<(), TransportError> {
@@ -109,7 +78,7 @@ impl<W: Wire> Headset for ArctisPro<W> {
     }
 
     fn set_auto_off(&mut self, minutes: u16) -> Result<(), TransportError> {
-        self.set(SET_AUTO_OFF, (minutes.min(AUTO_OFF_MAX) / AUTO_OFF_STEP) as u8)
+        self.set(SET_AUTO_OFF, self.info().nearest_auto_off(minutes).0 as u8)
     }
 }
 

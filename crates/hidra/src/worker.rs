@@ -451,6 +451,12 @@ fn set_headset(name: &str, driver: &mut dyn Driver, on: bool, want: &HeadsetConf
     let path = headset::path();
     let before = headset::load(&path).filter(|s| s.name == name);
     let mut now = HeadsetState { name: name.into(), info: h.info(), set: before.as_ref().map(|s| s.set.clone()).unwrap_or_default() };
+    // Another headset may not have what is set for this one.
+    let info = &now.info;
+    let want = HeadsetConfig {
+        sidetone: want.sidetone.filter(|_| info.sidetone_max > 0),
+        auto_off_minutes: want.auto_off_minutes.filter(|_| !info.auto_off.is_empty()),
+    };
     let sent = |what: &str, done: Result<(), TransportError>| match done {
         Ok(()) => {
             tracing::info!("{name}: {what} set");

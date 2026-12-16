@@ -76,6 +76,24 @@ Not confirmed on the tested devices yet:
 | Corsair | mouse | Sabre RGB PRO Wireless | battery |
 | Corsair | mouse | Scimitar Elite Wireless SE | battery |
 | Corsair | mouse | Scimitar RGB Elite Wireless | battery |
+| SteelSeries | headset | Arctis 1 Wireless | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis 7 | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis 7+ | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis 7P | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis 7X | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis GameBuds | battery |
+| SteelSeries | headset | Arctis Nova 3P Wireless | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 3X Wireless | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 5 | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 5X | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 7 | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 7 Gen 2 | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 7P | battery, automatic switch-off |
+| SteelSeries | headset | Arctis Nova 7X | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Nova Pro Omni | battery, sidetone |
+| SteelSeries | headset | Arctis Nova Pro Wireless | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Pro (2019) | battery, sidetone, automatic switch-off |
+| SteelSeries | headset | Arctis Pro GameDAC | battery, sidetone, automatic switch-off |
 
 ## Planned
 
@@ -84,4 +102,4 @@ Not confirmed on the tested devices yet:
 - **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K100, K55 Core RGB, K55 Core TKL RGB, K55 PRO RGB, K55 RGB, K55 RGB PRO XT, K60 PRO Mono, K60 PRO RGB SE, K60 PRO TKL, K60 RGB PRO, K60 RGB PRO LP, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB, K65 RGB Mini, K65 RGB Rapidfire, K66, K68 (non-RGB), K68 RGB, K70 Core RGB, K70 Core TKL, K70 LUX, K70 LUX RGB, K70 MAX, K70 PRO, K70 PRO TKL, K70 RGB, K70 RGB MK2, K70 RGB Rapidfire, K70 RGB TKL, K70 RGB TKL CS, K70 Rfire (non-RGB), K95, K95 Platinum, K95 Platinum XT, Strafe (non-RGB), Strafe (non-RGB) 2, Strafe RGB, Strafe RGB MK2, Vanguard 96, Vanguard 96 PRO
 - **Corsair, mouse:** Glaive RGB, Glaive RGB PRO, Harpoon, Harpoon RGB PRO, Ironclaw RGB, Katar, M65, M65 PRO RGB, M65 RGB Elite, M65 RGB Ultra, Nightsword RGB, Sabre L, Sabre N, Sabre O, Sabre O2, Sabre V2 PRO, Sabre V2 PRO CF, Sabre V2 PRO MG, Sabre V3 PRO, Scimitar PRO RGB, Scimitar RGB
 - **Corsair, mousepad:** MM700 3XL RGB, MM700 RGB, MM800 RGB Polaris
-- **SteelSeries, headset:** Arctis 1 Wireless, Arctis 7, Arctis 7+, Arctis 7P, Arctis 7X, Arctis 9, Arctis GameBuds, Arctis Nova 3, Arctis Nova 3P Wireless, Arctis Nova 3X Wireless, Arctis Nova 5, Arctis Nova 5X, Arctis Nova 7, Arctis Nova 7P, Arctis Nova 7X, Arctis Nova Pro Omni, Arctis Nova Pro Wireless, Arctis Pro (2019), Arctis Pro GameDAC
+- **SteelSeries, headset:** Arctis 9, Arctis Nova 3

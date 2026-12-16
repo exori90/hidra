@@ -70,11 +70,19 @@ pub trait Driver: Send {
 /// What can be set on a headset.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HeadsetInfo {
-    /// Loudest sidetone; 0 is off.
+    /// Loudest sidetone; 0 if it can't be set. Level 0 is off.
     pub sidetone_max: u8,
-    /// Automatic switch-off, in minutes; 0 is never.
-    pub auto_off_max: u16,
-    pub auto_off_step: u16,
+    /// Possible times for automatic switch-off in minutes, ascending; 0 is
+    /// never. Empty if it can't be set.
+    #[serde(default)]
+    pub auto_off: Vec<u16>,
+}
+
+impl HeadsetInfo {
+    /// The longest possible time up to `minutes`, and its place in the list.
+    pub fn nearest_auto_off(&self, minutes: u16) -> (usize, u16) {
+        self.auto_off.iter().copied().enumerate().rfind(|(_, m)| *m <= minutes).unwrap_or((0, 0))
+    }
 }
 
 /// Settings the headset stores itself. It can't be asked for them.

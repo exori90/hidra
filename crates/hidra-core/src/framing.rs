@@ -80,6 +80,15 @@ pub fn derive(c: &Collection) -> Option<Framing> {
     })
 }
 
+/// The framing for commands in output report `id` (0 = no report IDs), answered
+/// in the input report of the same number. `None` if there is no such report.
+pub fn with_report(c: &Collection, id: u8) -> Option<Framing> {
+    let len = |kind| c.reports_of(kind).find(|r| r.id == id).map(|r| r.bytes());
+    let out_len = len(ReportKind::Output)?;
+    let in_len = len(ReportKind::Input).unwrap_or(0);
+    Some(if id == 0 { Framing::Unnumbered { out_len, in_len } } else { Framing::Numbered { out_id: id, out_len, in_id: id, in_len } })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

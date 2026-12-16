@@ -208,9 +208,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
   isn't supported: [supported devices](supported-devices.md).
 - **Done, untested:** seven wired Bragi mice (Katar PRO and XT, M55, M55 RGB PRO,
   M75, Sabre RGB PRO and CS), from `olh`.
+- **Done, untested:** the Arctis headsets except the 9 and the Nova 3, from `hsc`.
 - **Next,** by how many devices it adds for the work:
-  1. Arctis headsets: battery, sidetone and switch-off for the Nova and 7 series.
-  2. Corsair's wireless mice: binds, DPI and lighting, by cable and receiver. They
+  1. Corsair's wireless mice: binds, DPI and lighting, by cable and receiver. They
      only show their battery now.
-  3. The older NXP mice, then Corsair keyboards.
-  4. M65 RGB Ultra: needs its tilt gestures and a button for the DPI step down.
+  2. The older NXP mice, then Corsair keyboards.
+  3. M65 RGB Ultra: needs its tilt gestures and a button for the DPI step down.

@@ -1,39 +1,129 @@
 //! SteelSeries headsets. Protocol notes: docs/protocol/steelseries.md.
 
+mod arctis;
 mod arctis_pro;
 
-use hidra_core::{framing, Device};
-use hidra_hid::{enumerate, Brand, Handle, HidApi, Skipped, Supported};
+use arctis::{Arctis, Protocol};
+use arctis_pro::ArctisPro;
+use hidra_core::framing::{self, Framing};
+use hidra_core::{Device, TransportError};
+use hidra_hid::{enumerate, Brand, Handle, HidApi, PhysicalDevice, Skipped, Supported};
 
 const VID: u16 = 0x1038;
+
+enum Speaks {
+    /// The base station whose replies don't name their question.
+    ArctisPro,
+    Arctis(&'static Protocol),
+}
 
 /// A model and where it takes commands.
 struct Model {
     pid: u16,
     name: &'static str,
     interface: i32,
-    usage_page: u16,
+    /// `None` = any vendor page.
+    usage_page: Option<u16>,
+    speaks: Speaks,
     tested: bool,
 }
 
-/// All of these speak the protocol in `arctis_pro`.
-const MODELS: &[Model] = &[Model { pid: 0x1290, name: "Arctis Pro Wireless", interface: 0, usage_page: 0xFF00, tested: true }];
+const fn model(pid: u16, name: &'static str, interface: i32, usage_page: Option<u16>, protocol: &'static Protocol) -> Model {
+    Model { pid, name, interface, usage_page, speaks: Speaks::Arctis(protocol), tested: false }
+}
 
-/// Headsets with documented protocols that aren't built yet (hsc). Each line of
-/// names shares a protocol.
-const PLANNED: &[&str] = &[
-    "Arctis 1 Wireless", "Arctis 7X", "Arctis 7P",
-    "Arctis 7", "Arctis Pro (2019)", "Arctis Pro GameDAC",
-    "Arctis 7+",
-    "Arctis 9",
-    "Arctis GameBuds",
-    "Arctis Nova 3",
-    "Arctis Nova 3P Wireless", "Arctis Nova 3X Wireless",
-    "Arctis Nova 5", "Arctis Nova 5X",
-    "Arctis Nova 7", "Arctis Nova 7X", "Arctis Nova 7P",
-    "Arctis Nova Pro Wireless",
-    "Arctis Nova Pro Omni",
+const FF43: Option<u16> = Some(0xFF43);
+const FFC0: Option<u16> = Some(0xFFC0);
+
+/// Product IDs from `hsc`.
+const MODELS: &[Model] = &[
+    Model { pid: 0x1290, name: "Arctis Pro Wireless", interface: 0, usage_page: Some(0xFF00), speaks: Speaks::ArctisPro, tested: true },
+    model(0x12B3, "Arctis 1 Wireless", 3, FF43, &arctis::ARCTIS_1),
+    model(0x12B6, "Arctis 1 Wireless", 3, FF43, &arctis::ARCTIS_1), // Xbox
+    model(0x12D7, "Arctis 7X", 3, FF43, &arctis::ARCTIS_1),
+    model(0x12D5, "Arctis 7P", 3, FF43, &arctis::ARCTIS_1),
+    model(0x1260, "Arctis 7", 5, FF43, &arctis::ARCTIS_7),
+    model(0x12AD, "Arctis 7", 5, FF43, &arctis::ARCTIS_7), // 2019
+    model(0x1252, "Arctis Pro (2019)", 5, FF43, &arctis::ARCTIS_7),
+    model(0x1280, "Arctis Pro GameDAC", 5, FF43, &arctis::ARCTIS_7),
+    model(0x220E, "Arctis 7+", 3, FFC0, &arctis::ARCTIS_7_PLUS),
+    model(0x2212, "Arctis 7+", 3, FFC0, &arctis::ARCTIS_7_PLUS), // PS5
+    model(0x2216, "Arctis 7+", 3, FFC0, &arctis::ARCTIS_7_PLUS), // Xbox
+    model(0x2236, "Arctis 7+", 3, FFC0, &arctis::ARCTIS_7_PLUS), // Destiny
+    model(0x2269, "Arctis Nova 3P Wireless", 3, FFC0, &arctis::NOVA_3P),
+    model(0x226D, "Arctis Nova 3X Wireless", 3, FFC0, &arctis::NOVA_3P),
+    model(0x2232, "Arctis Nova 5", 3, FFC0, &arctis::NOVA_5),
+    model(0x2253, "Arctis Nova 5X", 3, FFC0, &arctis::NOVA_5),
+    model(0x2202, "Arctis Nova 7", 3, FFC0, &arctis::NOVA_7),
+    model(0x223A, "Arctis Nova 7", 3, FFC0, &arctis::NOVA_7), // Diablo IV
+    model(0x227A, "Arctis Nova 7", 3, FFC0, &arctis::NOVA_7), // World of Warcraft
+    model(0x22A1, "Arctis Nova 7", 3, FFC0, &arctis::NOVA_7_PERCENT), // firmware of January 2026
+    model(0x22A9, "Arctis Nova 7", 3, FFC0, &arctis::NOVA_7_PERCENT), // Diablo IV, same firmware
+    model(0x227E, "Arctis Nova 7 Gen 2", 3, FFC0, &arctis::NOVA_7_GEN_2),
+    model(0x2206, "Arctis Nova 7X", 3, FFC0, &arctis::NOVA_7),
+    model(0x22A4, "Arctis Nova 7X", 3, FFC0, &arctis::NOVA_7),
+    model(0x2258, "Arctis Nova 7X", 3, FFC0, &arctis::NOVA_7_PERCENT),
+    model(0x229E, "Arctis Nova 7X", 3, FFC0, &arctis::NOVA_7_PERCENT),
+    model(0x22A5, "Arctis Nova 7X", 3, FFC0, &arctis::NOVA_7_PERCENT),
+    model(0x22AD, "Arctis Nova 7X", 3, FFC0, &arctis::NOVA_7_PERCENT),
+    model(0x220A, "Arctis Nova 7P", 3, FFC0, &arctis::NOVA_7P),
+    model(0x2298, "Arctis Nova 7P", 3, FFC0, &arctis::NOVA_7P_PERCENT),
+    model(0x22A7, "Arctis Nova 7P", 3, FFC0, &arctis::NOVA_7P_PERCENT),
+    model(0x12E0, "Arctis Nova Pro Wireless", 4, None, &arctis::NOVA_PRO_WIRELESS),
+    model(0x12E5, "Arctis Nova Pro Wireless", 4, None, &arctis::NOVA_PRO_WIRELESS), // Xbox
+    model(0x2290, "Arctis Nova Pro Omni", 3, FFC0, &arctis::NOVA_PRO_OMNI),
+    model(0x230A, "Arctis GameBuds", 3, FFC0, &arctis::GAMEBUDS),
 ];
+
+/// Known, but not built: the Arctis 9 has its own battery scale and sidetone
+/// curve, the Nova 3 has a cable and takes feature reports.
+const PLANNED: &[&str] = &["Arctis 9", "Arctis Nova 3"];
+
+/// Find the collection that takes this model's commands.
+fn connect(api: &HidApi, dev: &PhysicalDevice, m: &Model) -> Result<Link, String> {
+    let report = match m.speaks {
+        Speaks::ArctisPro => 0,
+        Speaks::Arctis(p) => p.report,
+    };
+    let mut reason = "no command collection".to_string();
+    for c in dev.collections.iter().filter(|c| c.interface == m.interface && c.is_vendor() && m.usage_page.is_none_or(|u| u == c.usage_page)) {
+        let found = Handle::open(api, c).and_then(|h| Ok((h.collections()?, h)));
+        match found {
+            Ok((colls, handle)) => {
+                // Windows gives each collection its own path, so this is it.
+                if let Some(framing) = colls.iter().find_map(|c| framing::with_report(c, report)) {
+                    return Ok(Link { handle, framing });
+                }
+            }
+            Err(e) => reason = e.to_string(),
+        }
+    }
+    Err(reason)
+}
+
+/// Raw access to a headset or its receiver.
+pub trait Wire: Send {
+    /// Send a command, without the report ID.
+    fn write(&mut self, payload: &[u8]) -> Result<(), TransportError>;
+    /// One report as it came in, or an empty vector after `timeout_ms`.
+    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, TransportError>;
+}
+
+pub struct Link {
+    handle: Handle,
+    framing: Framing,
+}
+
+impl Wire for Link {
+    fn write(&mut self, payload: &[u8]) -> Result<(), TransportError> {
+        let report = self.framing.frame(payload).ok_or_else(|| TransportError("command too long".into()))?;
+        self.handle.write(&report).map_err(|e| TransportError(e.to_string()))
+    }
+
+    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, TransportError> {
+        self.handle.read_timeout(64, timeout_ms).map_err(|e| TransportError(e.to_string()))
+    }
+}
 
 pub struct SteelSeries;
 
@@ -51,19 +141,18 @@ impl Brand for SteelSeries {
     fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
         let (mut devices, mut skipped) = (Vec::new(), Vec::new());
         for dev in enumerate(api, VID) {
-            let found = (|| {
-                let m = MODELS.iter().find(|m| m.pid == dev.pid).ok_or("not supported")?;
-                let c = dev.collections.iter().find(|c| c.interface == m.interface && c.usage_page == m.usage_page).ok_or("no command collection")?;
-                let handle = Handle::open(api, c).map_err(|e| e.to_string())?;
-                let colls = handle.collections().map_err(|e| e.to_string())?;
-                let framing = colls.iter().find_map(framing::derive).ok_or("no output report")?;
-                Ok::<_, String>((m, arctis_pro::Link::new(handle, framing)))
-            })();
-            match found {
-                Ok((m, link)) => devices.push(Device {
+            let Some(m) = MODELS.iter().find(|m| m.pid == dev.pid) else {
+                skipped.push(Skipped { pid: dev.pid, reason: "not supported".into() });
+                continue;
+            };
+            match connect(api, &dev, m) {
+                Ok(link) => devices.push(Device {
                     key: format!("{:04x}-{}", dev.pid, dev.serial),
                     name: m.name.into(),
-                    driver: Box::new(arctis_pro::ArctisPro::new(link)),
+                    driver: match m.speaks {
+                        Speaks::ArctisPro => Box::new(ArctisPro::new(link)),
+                        Speaks::Arctis(p) => Box::new(Arctis::new(p, link)),
+                    },
                     mouse: None,
                 }),
                 Err(reason) => skipped.push(Skipped { pid: dev.pid, reason }),
@@ -73,8 +162,11 @@ impl Brand for SteelSeries {
     }
 
     fn supported(&self) -> Vec<Supported> {
-        let features = vec!["battery", "sidetone", "automatic switch-off"];
-        let built = MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features.clone(), tested: m.tested });
+        let features = |m: &Model| match m.speaks {
+            Speaks::ArctisPro => vec!["battery", "sidetone", "automatic switch-off"],
+            Speaks::Arctis(p) => p.features(),
+        };
+        let built = MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features(m), tested: m.tested });
         let planned = PLANNED.iter().map(|n| Supported { kind: "headset".into(), name: n.to_string(), features: Vec::new(), tested: false });
         built.chain(planned).collect()
     }
