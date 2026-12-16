@@ -10,6 +10,7 @@ mkdir -p "${1:-target/dist}"
 out=$(cd "${1:-target/dist}" && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 export MACOSX_DEPLOYMENT_TARGET=12.0
+rustup component add rust-docs
 python3 -I tools/gen_licenses.py --check
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

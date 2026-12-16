@@ -38,8 +38,8 @@ EXTRA = {
     "crossbeam-channel": ["LICENSE-THIRD-PARTY"],
     "epaint_default_fonts": ["fonts/Hack-Regular.txt", "fonts/egui-icons.txt", "fonts/emoji-icon-font-mit-license.txt"],
 }
-# Libraries that come without their text: copies from their repositories.
-MISSING = {"block2": "objc2.txt", "dispatch": "dispatch.txt"}
+# Repositories of libraries that come without their text, and our copies of it.
+MISSING = {"https://github.com/madsmtm/objc2": "objc2.txt", "http://github.com/SSheldon/rust-dispatch": "dispatch.txt"}
 NOTICES = ["notice", "copyright"]
 LINE = "=" * 78
 
@@ -91,8 +91,8 @@ def main():
             if not found and "Apache-2.0" in p["license"]:
                 # Some leave the text out. This one is the same for everybody.
                 found = common / "Apache-2.0.txt"
-            if not found and p["name"] in MISSING:
-                found = ROOT / "licenses" / MISSING[p["name"]]
+            if not found and p["repository"] in MISSING:
+                found = ROOT / "licenses" / MISSING[p["repository"]]
             if not found:
                 sys.exit(f"{who}: no text for {licence}")
             if who not in texts.get(read(found), []):

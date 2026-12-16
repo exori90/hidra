@@ -73,7 +73,8 @@ mod tests {
         assert_eq!(recorded(&[press(Key::S, ctrl_shift)]).next().as_deref(), Some("ctrl+shift+s"));
         assert_eq!(recorded(&[press(Key::F13, Modifiers::NONE)]).next().as_deref(), Some("F13"));
         assert_eq!(recorded(&[press(Key::ArrowUp, Modifiers::NONE)]).next().as_deref(), Some("up"));
-        assert_eq!(recorded(&[Event::Paste("x".into())]).next().as_deref(), Some("ctrl+v"));
+        assert_eq!(recorded(&[Event::Paste("x".into())]).next().unwrap(), format!("{COMMAND}+v"));
+        assert_eq!(combo(Key::Z, Modifiers::MAC_CMD).as_deref(), Some("win+z"));
         assert_eq!(recorded(&[Event::Text("s".into())]).next(), None);
     }
 
