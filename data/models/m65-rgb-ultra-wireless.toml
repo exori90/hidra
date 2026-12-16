@@ -1,0 +1,20 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# Tilting reports differently and needs its own commands, so those "buttons" are
+# left alone.
+
+name = "M65 RGB Ultra Wireless"
+pids = [0x1BB5, 0x1BD6]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI +", "DPI -", "Sniper", "Tilt front", "Tilt back", "Tilt left", "Tilt right"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI +", "DPI -"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back", "Sniper"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 26000]
+
+leds = ["Logo", "DPI"]
+
+protected = [0, 8, 9, 10, 11]

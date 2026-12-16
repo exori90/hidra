@@ -103,14 +103,12 @@ fn models(dir: &std::path::Path) -> String {
         let buttons = strs("buttons");
         let protected = ints("protected");
         assert!(protected.iter().all(|&p| (p as usize) < buttons.len()), "{}: protected out of range", f.display());
-        let dpi_button = v.get("dpi_button").map(|b| {
-            let b = b.as_str().unwrap();
-            buttons.iter().position(|x| x == b).unwrap_or_else(|| panic!("{}: dpi_button {b}", f.display()))
-        });
         let index = |b: &toml::Value| {
             let b = b.as_str().unwrap();
             buttons.iter().position(|x| x == b).unwrap_or_else(|| panic!("{}: button {b}", f.display()))
         };
+        let dpi_button = v.get("dpi_button").map(index);
+        let dpi_back_button = v.get("dpi_back_button").map(index);
         let mut grouped = Vec::new();
         let mut groups = String::new();
         for g in v.get("button_groups").and_then(|g| g.as_array()).into_iter().flatten() {
@@ -128,9 +126,10 @@ fn models(dir: &std::path::Path) -> String {
             _ => panic!("{}: dpi_range", f.display()),
         };
         let leds = strs("leds");
+        let is_receiver = v.get("is_receiver").and_then(|t| t.as_bool()).unwrap_or(false);
         let tested = v.get("tested").and_then(|t| t.as_bool()).unwrap_or(false);
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_range: {dpi_range:?}, leds: &{leds:?}, tested: {tested} }},\n"
+            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, leds: &{leds:?}, tested: {tested} }},\n"
         ));
     }
     out.push_str("];\n");

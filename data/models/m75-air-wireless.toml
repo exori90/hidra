@@ -1,0 +1,16 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "M75 AIR Wireless"
+pids = [0x1BF2]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_range = [100, 26000]
+
+leds = ["DPI"]
+
+protected = [0]

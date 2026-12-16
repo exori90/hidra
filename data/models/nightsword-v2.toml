@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Nightsword V2"
+pids = [0x2B1C]
+
+buttons = ["Left", "Right", "Middle", "Scroll left", "Scroll right", "Forward", "Back", "Profile switch", "DPI +", "DPI -", "Extra"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "Scroll left", "Scroll right", "DPI +", "DPI -", "Profile switch", "Extra"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 26000]
+
+leds = ["Logo", "Scroll wheel", "Bottom"]
+
+protected = [0]

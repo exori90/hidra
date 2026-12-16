@@ -231,6 +231,25 @@ pub struct Skipped {
     pub reason: String,
 }
 
+/// Something happened that Windows doesn't announce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// A device came or went behind a receiver.
+    Devices,
+    /// A device we hold woke up and may have forgotten us.
+    Woke,
+}
+
+pub type Notify = std::sync::Arc<dyn Fn(Change) + Send + Sync>;
+
+#[derive(Default)]
+pub struct Found {
+    pub devices: Vec<Device>,
+    pub skipped: Vec<Skipped>,
+    /// Whatever calls `notify`; drop it to stop that.
+    pub watchers: Vec<Box<dyn Send>>,
+}
+
 /// A device in docs/supported-devices.md.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Supported {
@@ -251,7 +270,8 @@ pub trait Brand: Send {
     /// Every device of this brand we know of and want to support.
     fn supported(&self) -> Vec<Supported>;
     /// Open the connected devices we know. Only harmless requests may be sent.
-    fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>);
+    /// `notify` is for changes Windows doesn't announce.
+    fn discover(&self, api: &HidApi, notify: &Notify) -> Found;
     /// Undo everything on every device, also from a panic or at shutdown.
     fn restore_all(&self);
 }

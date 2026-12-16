@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Katar PRO Wireless"
+pids = [0x1B94]
+is_receiver = true
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [200, 10000]
+
+leds = ["DPI"]
+
+protected = [0]

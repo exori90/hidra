@@ -82,6 +82,11 @@ pub fn dpi(t: &SharedTransport, target: u8) -> Result<Option<(u16, u16)>, Transp
 }
 
 fn restore(e: &Entry) -> Result<(), TransportError> {
+    // A mouse behind a receiver may be asleep or gone. Then there is nothing
+    // to undo, and each step would wait for an answer.
+    if e.target != bragi::TARGET_SELF {
+        send(&e.transport, &bragi::heartbeat_request(e.target), bragi::CMD_HEARTBEAT)?;
+    }
     let mut first_err = None;
     if e.lighting_open {
         let _ = send(&e.transport, &bragi::close_handle_request(e.target, LIGHTING_HANDLE), bragi::CMD_CLOSE_HANDLE);
@@ -107,7 +112,8 @@ fn restore(e: &Entry) -> Result<(), TransportError> {
 /// once; meant for panic hooks and shutdown handlers.
 pub fn restore_all() {
     let entries: Vec<Entry> = REGISTRY.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default();
-    for e in &entries {
+    // Last in, first out: a mouse before its receiver.
+    for e in entries.iter().rev() {
         let _ = restore(e);
     }
 }
@@ -147,6 +153,16 @@ impl SoftwareModeGuard {
     /// Send one heartbeat. Call at least every 20 s while holding the guard.
     pub fn heartbeat(&self) -> Result<(), TransportError> {
         send(&self.transport, &bragi::heartbeat_request(self.target), bragi::CMD_HEARTBEAT).map(|_| ())
+    }
+
+    /// Seconds since the device was last used; wireless devices only.
+    pub fn idle(&self) -> Result<Option<u16>, TransportError> {
+        get(&self.transport, self.target, Property::IDLE)
+    }
+
+    /// Switch a wireless device off until it is touched.
+    pub fn sleep(&self) -> Result<(), TransportError> {
+        expect_ok(&self.transport, &bragi::set_mode_request(self.target, Mode::Sleep), bragi::CMD_SET, "sleep")
     }
 
     /// Write the key enable map (1 = normal, 0 = report as event). Protected
@@ -245,7 +261,7 @@ pub fn mode(t: &SharedTransport, target: u8) -> Result<Option<u16>, TransportErr
     get(t, target, Property::MODE)
 }
 
-fn get(t: &SharedTransport, target: u8, prop: Property) -> Result<Option<u16>, TransportError> {
+pub(crate) fn get(t: &SharedTransport, target: u8, prop: Property) -> Result<Option<u16>, TransportError> {
     let reply = t
         .lock()
         .map_err(|_| TransportError("transport lock poisoned".into()))?

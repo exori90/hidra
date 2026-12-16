@@ -32,6 +32,8 @@ pub const CMD_HEARTBEAT: u8 = 0x12;
 pub enum Mode {
     Hardware = 1,
     Software = 2,
+    /// Wireless devices: switch off until touched.
+    Sleep = 4,
 }
 
 /// SET mode: `[target, 0x01, 0x03, 0x00, mode]`.
@@ -190,6 +192,8 @@ impl Property {
     pub const DPI_X: Self = Self(0x21);
     pub const DPI_Y: Self = Self(0x22);
     pub const SUBDEVICE_BITFIELD: Self = Self(0x36);
+    /// Seconds since a wireless device was last used.
+    pub const IDLE: Self = Self(0x40);
     pub const HW_LAYOUT: Self = Self(0x41);
 
     pub fn name(self) -> &'static str {
@@ -214,6 +218,7 @@ impl Property {
             0x21 => "DPI X",
             0x22 => "DPI Y",
             0x36 => "sub-device bitfield",
+            0x40 => "idle time",
             0x41 => "hardware layout",
             _ => "unknown",
         }

@@ -180,15 +180,17 @@ pub fn key_map(profile: Option<&Profile>, buttons: usize, protected: &[u8]) -> V
     m
 }
 
-/// Make `button` step the DPI in every profile that doesn't bind it, and make
+/// Make these buttons step the DPI in every profile that doesn't bind them, and make
 /// sure there is a profile for programs no profile names. In software mode
 /// the device no longer does this by itself.
-pub fn add_dpi_button(profiles: &mut Vec<Profile>, button: usize) {
+pub fn add_dpi_buttons(profiles: &mut Vec<Profile>, buttons: &[(usize, DpiAction)]) {
     if !profiles.iter().any(|p| p.apps.is_empty()) {
         profiles.push(Profile { name: "(none)".into(), apps: Vec::new(), binds: BTreeMap::new() });
     }
     for p in profiles {
-        p.binds.entry(button).or_insert(Action::Dpi(DpiAction::Next));
+        for &(button, action) in buttons {
+            p.binds.entry(button).or_insert(Action::Dpi(action));
+        }
     }
 }
 
@@ -239,7 +241,7 @@ mod tests {
     #[test]
     fn dpi_button_is_added_unless_bound() {
         let mut ps = vec![profile("game", &["game.exe"], &[(3, Action::Disabled)])];
-        add_dpi_button(&mut ps, 3);
+        add_dpi_buttons(&mut ps, &[(3, DpiAction::Next)]);
         assert_eq!(ps[0].binds[&3], Action::Disabled);
         assert_eq!(select_profile(&ps, Some("other.exe")).unwrap().binds[&3], Action::Dpi(DpiAction::Next));
     }

@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Ironclaw Wireless SE"
+pids = [0x2B32]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI +", "DPI -", "Profile up", "Profile down", "Option"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI +", "DPI -"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back", "Profile up", "Profile down", "Option"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 26000]
+
+leds = ["Logo", "Scroll wheel", "Front", "DPI 1", "DPI 2", "DPI 3"]
+
+protected = [0]

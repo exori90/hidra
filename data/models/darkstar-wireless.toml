@@ -1,0 +1,21 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# Tilting reports differently and needs its own commands, so those "buttons" are
+# left alone.
+# olh does not name the third light.
+
+name = "Darkstar RGB Wireless"
+pids = [0x1BB2]
+
+buttons = ["Left", "Right", "Middle", "Scroll left", "Scroll right", "Side front up", "Side front down", "Side back up", "Side back down", "Forward", "Back", "DPI +", "DPI -", "Profile up", "Profile down", "Tilt front", "Tilt back", "Tilt left", "Tilt right"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "Scroll left", "Scroll right", "DPI +", "DPI -", "Profile up", "Profile down"] },
+    { name = "Side", columns = 2, buttons = ["Side front up", "Side front down", "Side back up", "Side back down", "Forward", "Back"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 26000]
+
+leds = ["Front left", "Front right", "Light 3", "Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Side 6", "Logo", "DPI 1", "DPI 2", "DPI 3"]
+
+protected = [0, 15, 16, 17, 18]

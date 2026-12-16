@@ -3,6 +3,7 @@
 //! Only devices the table knows and marks in scope are opened. Unknown
 //! product IDs are left to `corsair-probe`; the app never guesses.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use hidra_core::{share, Device};
@@ -11,9 +12,11 @@ use corsair_proto::bragi;
 use hidra_core::descriptor::{Collection, ReportKind};
 use hidra_core::framing::{self, Framing};
 
-use hidra_hid::{enumerate, Channel, Handle, HidApi, PhysicalDevice, Skipped};
+use hidra_hid::{enumerate, Channel, Found, Handle, HidApi, Notify, PhysicalDevice, Skipped};
 
+use crate::driver::PairedDevice;
 use crate::mouse::BragiMouse;
+use crate::receiver::{self, Receiver, Watcher};
 use crate::{product_name, title_case, BragiControl, BragiDriver, HeadsetLegacyDriver, NxpDriver};
 
 /// Open the vendor collection used for commands. Prefers the interface the
@@ -70,9 +73,10 @@ fn headset_legacy_framing(colls: &[Collection]) -> Option<Framing> {
 
 /// Enumerate and build devices. Opening and descriptor reads send nothing;
 /// receivers are asked (GET only) which devices are paired.
-pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
+pub fn discover(api: &HidApi, notify: &Notify) -> Found {
     let mut devices = Vec::new();
     let mut skipped = Vec::new();
+    let mut watchers: Vec<Box<dyn Send>> = Vec::new();
     for dev in enumerate(api, corsair_proto::CORSAIR_VID) {
         let skip = |reason: &str| Skipped { pid: dev.pid, reason: reason.to_string() };
         if !dev.is_physical() {
@@ -98,15 +102,35 @@ pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
                 let packet_size = channel.framing.packet_size();
                 let t = share(channel);
                 let me = BragiDriver::new(t.clone(), bragi::TARGET_SELF);
-                if info.category.ends_with("receiver") {
-                    let paired = me.paired().unwrap_or_default();
+                let is_mouse_receiver = info.category == "receiver" || model(dev.pid).is_some_and(|m| m.is_receiver);
+                if is_mouse_receiver || info.category == "headset-receiver" {
+                    let receiver = is_mouse_receiver.then(|| Arc::new(Receiver::new(t.clone(), packet_size)));
+                    let known = receiver.as_ref().and_then(|_| receiver::connected(&t));
+                    let mut paired = me.paired().unwrap_or_default();
+                    // A mouse that just woke up may need a moment to answer.
+                    let expected = known.map_or(0, |k| (k & 0xFE).count_ones() as usize);
+                    for _ in 0..2 {
+                        if paired.len() < expected {
+                            std::thread::sleep(Duration::from_millis(700));
+                            paired = me.paired().unwrap_or_default();
+                        }
+                    }
+                    if model(dev.pid).is_some() {
+                        // This receiver belongs to one mouse and has its product ID.
+                        paired = vec![PairedDevice { target: 0x09, pid: dev.pid }];
+                    }
                     for p in &paired {
+                        let ctl = BragiControl { transport: t.clone(), target: p.target, packet_size, receiver: receiver.clone() };
                         devices.push(Device {
                             key: key(p.target),
                             name: product_name(p.pid),
                             driver: Box::new(BragiDriver::new(t.clone(), p.target)),
-                            mouse: mouse(p.pid, BragiControl { transport: t.clone(), target: p.target, packet_size }, None),
+                            mouse: receiver.as_ref().and_then(|_| mouse(p.pid, ctl, event_collection(api, &dev))),
                         });
+                    }
+                    if is_mouse_receiver {
+                        let complete = paired.len() >= expected;
+                        watchers.push(Box::new(Watcher::start(t.clone(), event_collection(api, &dev), known, complete, notify.clone())));
                     }
                     // Headset receivers may not report a bitfield: the headset
                     // is target 0x09 (hsc).
@@ -123,7 +147,7 @@ pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
                         key: key(0x08),
                         name,
                         driver: Box::new(me),
-                        mouse: mouse(dev.pid, BragiControl { transport: t.clone(), target: bragi::TARGET_SELF, packet_size }, event_collection(api, &dev)),
+                        mouse: mouse(dev.pid, BragiControl { transport: t.clone(), target: bragi::TARGET_SELF, packet_size, receiver: None }, event_collection(api, &dev)),
                     });
                 }
             }
@@ -148,5 +172,5 @@ pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
             Protocol::None | Protocol::Legacy | Protocol::SabreUltralight => unreachable!(),
         }
     }
-    (devices, skipped)
+    Found { devices, skipped, watchers }
 }

@@ -1,0 +1,19 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# olh does not name the last light.
+
+name = "Dark Core RGB PRO SE"
+pids = [0x1B7E]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI +", "DPI -", "Profile switch"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI +", "DPI -", "Profile switch"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 18000]
+
+leds = ["Scroll wheel", "Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Logo", "Side 6", "DPI 1", "DPI 2", "DPI 3", "Light 12"]
+
+protected = [0]

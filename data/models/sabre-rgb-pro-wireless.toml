@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# olh does not name the last two lights.
+
+name = "Sabre RGB PRO Wireless"
+pids = [0x1B98]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI", "Profile switch"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI", "Profile switch"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 26000]
+
+leds = ["Logo", "DPI", "Light 3", "Light 4"]
+
+protected = [0]

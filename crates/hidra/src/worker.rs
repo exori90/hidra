@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use hidra_core::binds::{self, Action, Profile};
+use hidra_core::binds::{self, Action, DpiAction, Profile};
 use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
-use hidra_hid::{Brand, HidApi};
+use hidra_hid::{Brand, Found, HidApi, Notify};
 
 use hidra_config::headset::{self, HeadsetState};
 use hidra_config::{HeadsetConfig, Config, DpiConfig, Effect, LightingConfig};
@@ -24,6 +24,8 @@ use crate::state::{DeviceState, Snapshot};
 pub enum Cmd {
     /// Re-enumerate (hot-plug or menu), then read batteries.
     Rediscover,
+    /// A wireless mouse woke up: see if it is still ours.
+    Check,
     /// New config from the UI thread.
     Config(Config),
     /// The foreground program changed.
@@ -68,8 +70,10 @@ fn wanted(cfg: &Config, m: &ModelInfo) -> Option<Wanted> {
     let has_binds = profiles.iter().any(|p| !p.binds.is_empty());
     let has_lighting = cfg.lighting.effect != Effect::Mouse && !m.leds.is_empty();
     let has_dpi = cfg.dpi != DpiConfig::default() && m.dpi_range.is_some();
-    if let (Some(b), Some(_)) = (m.dpi_button, m.dpi_range) {
-        binds::add_dpi_button(&mut profiles, usize::from(b));
+    if m.dpi_range.is_some() {
+        let steps = [(m.dpi_button, DpiAction::Next), (m.dpi_back_button, DpiAction::Prev)];
+        let steps: Vec<_> = steps.into_iter().filter_map(|(b, a)| Some((usize::from(b?), a))).collect();
+        binds::add_dpi_buttons(&mut profiles, &steps);
     }
     (has_binds || has_lighting || has_dpi).then_some(Wanted { profiles })
 }
@@ -261,6 +265,7 @@ fn event_loop(events: &mut dyn ButtonSource, active: &Mutex<BTreeMap<usize, Acti
 struct Held {
     binders: Vec<Binder>,
     devices: Vec<Device>,
+    watchers: Vec<Box<dyn Send>>,
     brand: Box<dyn Brand>,
     need_discover: bool,
     /// The programs we are waiting for, as last logged.
@@ -269,6 +274,7 @@ struct Held {
 
 impl Held {
     fn let_go(&mut self) {
+        self.watchers.clear();
         self.binders.clear();
         self.devices.clear();
         self.need_discover = true;
@@ -291,8 +297,9 @@ impl Held {
         }
     }
 
-    fn discover(&mut self, api: &HidApi, cfg: &Config, fg: Option<&str>, inject: &Injector) {
-        let (found, skipped) = self.brand.discover(api);
+    fn discover(&mut self, api: &HidApi, cfg: &Config, fg: Option<&str>, inject: &Injector, notify: &Notify) {
+        let Found { devices: found, skipped, watchers } = self.brand.discover(api, notify);
+        self.watchers = watchers;
         for s in &skipped {
             tracing::debug!("skipped {:04X}: {}", s.pid, s.reason);
         }
@@ -317,7 +324,7 @@ impl Held {
     }
 }
 
-pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg: Config, inject: Injector) {
+pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg: Config, inject: Injector, notify: Notify) {
     let mut api = match HidApi::new() {
         Ok(a) => Some(a),
         Err(e) => {
@@ -327,7 +334,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     };
     let mut held: Vec<Held> = brands::all()
         .into_iter()
-        .map(|brand| Held { binders: Vec::new(), devices: Vec::new(), brand, need_discover: true, blocked: Vec::new() })
+        .map(|brand| Held { binders: Vec::new(), devices: Vec::new(), watchers: Vec::new(), brand, need_discover: true, blocked: Vec::new() })
         .collect();
     let mut next_poll = Instant::now();
     let mut next_heartbeat = Instant::now() + HEARTBEAT;
@@ -345,11 +352,13 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                         Cmd::Quit => break 'main,
                         Cmd::Config(c) => cfg = c,
                         Cmd::Foreground(f) => foreground = Some(f),
-                        Cmd::Rediscover => {}
+                        Cmd::Rediscover | Cmd::Check => {}
                     }
                 }
                 held.iter_mut().for_each(|h| h.need_discover = true);
             }
+            Ok(Cmd::Check) if busy => next_heartbeat = Instant::now(),
+            Ok(Cmd::Check) => continue,
             Ok(Cmd::Config(c)) => {
                 let headset_changed = c.headset != cfg.headset;
                 cfg = c;
@@ -406,7 +415,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                         tracing::warn!("HID refresh failed: {e}");
                     }
                 }
-                h.discover(api, &cfg, foreground.as_deref(), &inject);
+                h.discover(api, &cfg, foreground.as_deref(), &inject, &notify);
                 if !busy {
                     next_heartbeat = Instant::now() + HEARTBEAT;
                 }

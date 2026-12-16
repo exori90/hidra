@@ -1,0 +1,17 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Harpoon RGB Wireless"
+pids = [0x1B5E]
+
+buttons = ["Left", "Right", "Middle", "DPI", "Back", "Forward"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [200, 10000]
+
+leds = ["DPI", "Logo"]
+
+protected = [0]

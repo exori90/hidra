@@ -21,10 +21,14 @@ pub struct ModelInfo {
     pub groups: &'static [ButtonGroup],
     /// The button that steps through DPI stages, if the model has one.
     pub dpi_button: Option<u8>,
+    /// The button that steps back, if there is one.
+    pub dpi_back_button: Option<u8>,
     /// Lowest and highest DPI the sensor takes; `None` = DPI not supported.
     pub dpi_range: Option<(u16, u16)>,
     /// LED names in the order of the lighting resource; empty = no lighting.
     pub leds: &'static [&'static str],
+    /// The product ID is the receiver's, which belongs to this mouse alone.
+    pub is_receiver: bool,
     /// Used with the real mouse.
     pub tested: bool,
 }

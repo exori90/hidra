@@ -3,7 +3,7 @@ use hidra_hid::{Brand, HidApi};
 
 fn main() {
     let api = HidApi::new().unwrap();
-    let (mut devices, skipped) = hidra_steelseries::SteelSeries.discover(&api);
+    let hidra_hid::Found { mut devices, skipped, .. } = hidra_steelseries::SteelSeries.discover(&api, &(std::sync::Arc::new(|_| {}) as hidra_hid::Notify));
     println!("skipped: {skipped:?}");
     for _ in 0..12 {
         for d in &mut devices {

@@ -72,8 +72,15 @@ fn main() {
     let (snap_tx, snap_rx) = mpsc::channel();
     let worker_cfg = cfg.clone();
     let inject: worker::Injector = std::sync::Arc::new(input::perform);
+    let tx = std::sync::Mutex::new(cmd_tx.clone());
+    let notify: hidra_hid::Notify = std::sync::Arc::new(move |change| {
+        let _ = tx.lock().unwrap().send(match change {
+            hidra_hid::Change::Devices => worker::Cmd::Rediscover,
+            hidra_hid::Change::Woke => worker::Cmd::Check,
+        });
+    });
     let worker = std::thread::spawn(move || {
-        worker::run(cmd_rx, snap_tx, move || win::post_wake(ui_thread), worker_cfg, inject)
+        worker::run(cmd_rx, snap_tx, move || win::post_wake(ui_thread), worker_cfg, inject, notify)
     });
     win::register_hotplug(cmd_tx.clone());
     win::track_foreground(cmd_tx.clone());

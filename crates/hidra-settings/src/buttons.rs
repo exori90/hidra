@@ -34,6 +34,17 @@ impl State {
     }
 }
 
+/// Which way the button steps the DPI unless it is bound.
+fn normal_dpi(model: &ModelInfo, b: u8) -> Option<&'static str> {
+    if model.dpi_button == Some(b) {
+        Some("Next")
+    } else if model.dpi_back_button == Some(b) {
+        Some("Previous")
+    } else {
+        None
+    }
+}
+
 /// Take the next key press while recording, before any widget sees it.
 pub fn record_key(app: &mut SettingsApp, ui: &egui::Ui) {
     let Some(button) = app.buttons.button.filter(|_| app.buttons.recording) else { return };
@@ -189,7 +200,10 @@ fn tiles(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
                 for &b in row {
                     let p = &app.cfg.profiles[app.buttons.profile];
                     let action = p.binds.get(&bind_key(p, model, b)).map_or("", String::as_str);
-                    let text = if action.is_empty() && model.dpi_button == Some(b) { "Next DPI step".into() } else { describe(action) };
+                    let text = match normal_dpi(model, b) {
+                        Some(step) if action.is_empty() => format!("{step} DPI step"),
+                        _ => describe(action),
+                    };
                     let selected = app.buttons.button == Some(b);
                     if tile(ui, model.buttons[usize::from(b)], &text, !action.is_empty(), selected, width).clicked() {
                         app.buttons.select_button(b);
@@ -239,8 +253,11 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
     ui.label(RichText::new(model.buttons[usize::from(b)]).size(18.0).family(theme::bold()));
     ui.label(RichText::new("What should it do?").weak());
     for &(k, text) in KINDS {
-        let text = if k == Kind::Normal && model.dpi_button == Some(b) { "Normal function (next DPI step)" } else { text };
-        let button = crate::row_button(ui, k == current, text, 32.0);
+        let text = match normal_dpi(model, b) {
+            Some(step) if k == Kind::Normal => format!("{text} ({} DPI step)", step.to_lowercase()),
+            _ => text.to_string(),
+        };
+        let button = crate::row_button(ui, k == current, &text, 32.0);
         if ui.add(button).clicked() && k != current {
             st.recording = k == Kind::Key;
             st.pending = None;

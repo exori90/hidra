@@ -6,13 +6,16 @@ pub mod driver;
 pub mod icue;
 mod mouse;
 pub mod onboard;
+mod receiver;
 pub mod safety;
 
 use corsair_devices::{DeviceInfo, Protocol, DEVICES};
 pub use discover::command_channel;
+use receiver::Receiver;
+use std::sync::Arc;
 pub use driver::{BragiDriver, HeadsetLegacyDriver, NxpDriver};
-use hidra_core::{Device, SharedTransport};
-use hidra_hid::{Brand, HidApi, Skipped, Supported};
+use hidra_core::SharedTransport;
+use hidra_hid::{Brand, Found, HidApi, Notify, Supported};
 
 pub struct Corsair;
 
@@ -26,8 +29,8 @@ impl Brand for Corsair {
         icue::running()
     }
 
-    fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
-        discover::discover(api)
+    fn discover(&self, api: &HidApi, notify: &Notify) -> Found {
+        discover::discover(api, notify)
     }
 
     fn supported(&self) -> Vec<Supported> {
@@ -72,6 +75,8 @@ pub struct BragiControl {
     pub transport: SharedTransport,
     pub target: u8,
     pub packet_size: usize,
+    /// The receiver the device is behind, if any.
+    pub receiver: Option<Arc<Receiver>>,
 }
 
 /// Display name for a product ID: the table's name, else a hex placeholder.

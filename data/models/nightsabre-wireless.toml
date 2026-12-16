@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "Nightsabre Wireless"
+pids = [0x1BB8]
+
+buttons = ["Left", "Right", "Middle", "Scroll left", "Scroll right", "Forward", "Back", "DPI +", "DPI -", "Profile up", "Profile down"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "Scroll left", "Scroll right", "DPI +", "DPI -", "Profile up", "Profile down"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 26000]
+
+leds = ["Front left", "Front right", "Left palm 1", "Left palm 2", "Left palm 3", "Right palm 1", "Right palm 2", "Right palm 3", "Logo", "Rear 1", "Rear 2", "Rear 3", "DPI 1", "DPI 2", "DPI 3"]
+
+protected = [0]

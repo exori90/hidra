@@ -115,7 +115,7 @@ Sources: `ckb` bragi_proto.h for 0x01–0x0D, `olh` for 0x12 and 0x24.
 |---|---|---|
 | `0x01` | poll rate | 1 = 8 ms, 2 = 4 ms, 3 = 2 ms, 4 = 1 ms (`ckb`) |
 | `0x02` | brightness | 0–1000 |
-| `0x03` | mode | 1 = hardware, 2 = software (newer keyboards use 6 for software) |
+| `0x03` | mode | 1 = hardware, 2 = software, 4 = sleep (`olh`) (newer keyboards use 6 for software) |
 | `0x07` | angle snap | bool |
 | `0x0D` / `0x0E` | sleep enable / timeout | (`olh`, `hsc`) |
 | `0x0F` | battery level | 0–1000, ÷10 for percent |
@@ -128,6 +128,7 @@ Sources: `ckb` bragi_proto.h for 0x01–0x0D, `olh` for 0x12 and 0x24.
 | `0x20`–`0x22` | DPI values (`0x21` X, `0x22` Y; simpler mice such as Katar PRO and M55 take `0x20` for both, `olh`) | |
 | `0x2F`–`0x31` | DPI stage colours | (`ckb`) |
 | `0x36` | receiver sub-device bitfield | which paired slots are connected |
+| `0x40` | seconds since last use | wireless devices (`olh`) |
 | `0x41` | hardware layout | keyboards (ANSI/ISO…) |
 | `0x44` | coarse brightness | keyboards (`ckb`) |
 | `0x46` / `0x47` | sidetone enable / volume | headsets |
@@ -314,3 +315,23 @@ collection.
   target).
 - Wireless devices on a USB cable (`…WU` in `olh`) enumerate with their own
   PID and are talked to directly.
+
+## Mice behind a receiver
+
+From `olh` (slipstream, katarproW) and not tried by us.
+
+- The receiver goes into software mode first, then the mouse (target `0x08 + n`).
+  On the way out the mouse goes first. Both get heartbeats.
+- Events of all paired devices arrive on the receiver's MI_02. Byte 0 is the
+  device number n, the rest is as on a wired mouse.
+- `xx 01 36` on MI_02 means a device came or went. The app then compares property
+  `0x36` with what it knew; it also asks every 10 s in case an event is lost.
+- `olh` waits a few seconds before it talks to a mouse that has just connected, so
+  discovery tries again for a moment when a connected device doesn't answer.
+- In software mode `olh` puts the mouse to sleep itself: when property `0x40`
+  passes the limit it sets mode 4. We do that after 15 minutes. A mouse that wakes
+  up has lost our settings and is taken over again.
+- The Katar PRO Wireless has a receiver of its own with the mouse's product ID;
+  the mouse is target `0x09`.
+- The tilt "buttons" of the M65 Ultra and Darkstar report as event `09` and need
+  their own commands; the app leaves them alone.

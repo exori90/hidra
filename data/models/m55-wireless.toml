@@ -1,0 +1,17 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+
+name = "M55 Wireless"
+pids = [0x1BFB]
+
+buttons = ["Left", "Right", "Middle", "Forward", "Back", "DPI"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 16000]
+
+leds = ["DPI"]
+
+protected = [0]

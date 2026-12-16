@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and LED order from OpenLinkHub (olh).
+# olh does not name the last light.
+
+name = "Scimitar Elite Wireless SE"
+pids = [0x2B22]
+
+buttons = ["Left", "Right", "Middle", "DPI", "Profile switch", "Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Side 6", "Side 7", "Side 8", "Side 9", "Side 10", "Side 11", "Side 12"]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI", "Profile switch"] },
+    { name = "Side", columns = 3, buttons = ["Side 1", "Side 2", "Side 3", "Side 4", "Side 5", "Side 6", "Side 7", "Side 8", "Side 9", "Side 10", "Side 11", "Side 12"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 33000]
+
+leds = ["Logo", "Side buttons", "DPI", "Light 4"]
+
+protected = [0]

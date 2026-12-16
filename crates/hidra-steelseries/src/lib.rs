@@ -7,7 +7,7 @@ use arctis::{Arctis, Protocol};
 use arctis_pro::ArctisPro;
 use hidra_core::framing::{self, Framing};
 use hidra_core::{Device, TransportError};
-use hidra_hid::{enumerate, Brand, Handle, HidApi, PhysicalDevice, Skipped, Supported};
+use hidra_hid::{enumerate, Brand, Found, Handle, HidApi, Notify, PhysicalDevice, Skipped, Supported};
 
 const VID: u16 = 0x1038;
 
@@ -138,7 +138,7 @@ impl Brand for SteelSeries {
         Vec::new()
     }
 
-    fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
+    fn discover(&self, api: &HidApi, _: &Notify) -> Found {
         let (mut devices, mut skipped) = (Vec::new(), Vec::new());
         for dev in enumerate(api, VID) {
             let Some(m) = MODELS.iter().find(|m| m.pid == dev.pid) else {
@@ -158,7 +158,7 @@ impl Brand for SteelSeries {
                 Err(reason) => skipped.push(Skipped { pid: dev.pid, reason }),
             }
         }
-        (devices, skipped)
+        Found { devices, skipped, ..Found::default() }
     }
 
     fn supported(&self) -> Vec<Supported> {
