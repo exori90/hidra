@@ -128,8 +128,9 @@ fn models(dir: &std::path::Path) -> String {
             _ => panic!("{}: dpi_range", f.display()),
         };
         let leds = strs("leds");
+        let tested = v.get("tested").and_then(|t| t.as_bool()).unwrap_or(false);
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_range: {dpi_range:?}, leds: &{leds:?} }},\n"
+            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_range: {dpi_range:?}, leds: &{leds:?}, tested: {tested} }},\n"
         ));
     }
     out.push_str("];\n");

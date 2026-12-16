@@ -13,3 +13,80 @@ pub fn restore_all() {
         b.restore_all();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const INTRO: &str = "# Supported devices
+
+<!-- Written by a test. After changing a device, run
+     HIDRA_WRITE_DOCS=1 cargo test -p hidra supported_devices -->
+
+- **Tested:** used with the real device. What isn't confirmed yet is noted below.
+- **Should work:** the device speaks a protocol the app has, but nobody has tried
+  it with this app. Please expect surprises.
+- **Planned:** the app knows the device and leaves it alone for now.
+
+Wireless devices count both with a cable and through their receiver. Firmware
+updates and pairing are not planned. Cooling, power supplies, memory and
+displays are out of scope.
+";
+
+    const NOTES: &str = "
+Not confirmed on the tested devices yet:
+
+- **Scimitar RGB Elite:** binds on right, middle and profile switch, the sniper
+  button, and which light is which. There is an older version of this mouse with
+  another protocol (`1B1C:1B8B`); that one is planned.
+- **Arctis Pro Wireless:** sidetone and automatic switch-off.
+";
+
+    fn document() -> String {
+        // (brand, kind, name) -> (features, tested)
+        let mut all: BTreeMap<(&str, String, String), (Vec<&str>, bool)> = BTreeMap::new();
+        for b in super::all() {
+            for d in b.supported() {
+                // The same name can be several product IDs. Show the best one.
+                let e = all.entry((b.name(), d.kind, d.name)).or_default();
+                if (d.tested, d.features.len()) > (e.1, e.0.len()) {
+                    *e = (d.features, d.tested);
+                }
+            }
+        }
+        let mut doc = INTRO.to_string();
+        for (title, tested) in [("Tested", true), ("Should work", false)] {
+            doc += &format!("\n## {title}\n\n| Brand | Kind | Device | What works |\n|---|---|---|---|\n");
+            for ((brand, kind, name), (features, t)) in &all {
+                if *t == tested && !features.is_empty() {
+                    doc += &format!("| {brand} | {kind} | {name} | {} |\n", features.join(", "));
+                }
+            }
+            if tested {
+                doc += NOTES;
+            }
+        }
+        doc += "\n## Planned\n\n";
+        let mut planned: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+        for ((brand, kind, name), (features, _)) in &all {
+            if features.is_empty() {
+                planned.entry((brand, kind)).or_default().insert(name);
+            }
+        }
+        for ((brand, kind), names) in planned {
+            doc += &format!("- **{brand}, {kind}:** {}\n", names.into_iter().collect::<Vec<_>>().join(", "));
+        }
+        doc
+    }
+
+    #[test]
+    fn supported_devices_are_documented() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/supported-devices.md");
+        let doc = document();
+        if std::env::var_os("HIDRA_WRITE_DOCS").is_some() {
+            std::fs::write(path, &doc).unwrap();
+        }
+        let file = std::fs::read_to_string(path).unwrap_or_default().replace("\r\n", "\n");
+        assert!(file == doc, "docs/supported-devices.md is out of date; see the top of that file");
+    }
+}

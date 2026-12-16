@@ -25,4 +25,6 @@ pub struct ModelInfo {
     pub dpi_range: Option<(u16, u16)>,
     /// LED names in the order of the lighting resource; empty = no lighting.
     pub leds: &'static [&'static str],
+    /// Used with the real mouse.
+    pub tested: bool,
 }

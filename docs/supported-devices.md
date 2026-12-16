@@ -1,0 +1,79 @@
+# Supported devices
+
+<!-- Written by a test. After changing a device, run
+     HIDRA_WRITE_DOCS=1 cargo test -p hidra supported_devices -->
+
+- **Tested:** used with the real device. What isn't confirmed yet is noted below.
+- **Should work:** the device speaks a protocol the app has, but nobody has tried
+  it with this app. Please expect surprises.
+- **Planned:** the app knows the device and leaves it alone for now.
+
+Wireless devices count both with a cable and through their receiver. Firmware
+updates and pairing are not planned. Cooling, power supplies, memory and
+displays are out of scope.
+
+## Tested
+
+| Brand | Kind | Device | What works |
+|---|---|---|---|
+| Corsair | mouse | Scimitar RGB Elite | buttons, DPI, lighting |
+| SteelSeries | headset | Arctis Pro Wireless | battery, sidetone, automatic switch-off |
+
+Not confirmed on the tested devices yet:
+
+- **Scimitar RGB Elite:** binds on right, middle and profile switch, the sniper
+  button, and which light is which. There is an older version of this mouse with
+  another protocol (`1B1C:1B8B`); that one is planned.
+- **Arctis Pro Wireless:** sidetone and automatic switch-off.
+
+## Should work
+
+| Brand | Kind | Device | What works |
+|---|---|---|---|
+| Corsair | headset | HS80 MAX V2 Wireless | battery |
+| Corsair | headset | HS80 MAX Wireless | battery |
+| Corsair | headset | HS80 RGB Wireless | battery |
+| Corsair | headset | VOID (family) | battery |
+| Corsair | headset | VOID Elite Wireless | battery |
+| Corsair | headset | VOID MAX Wireless V2 | battery |
+| Corsair | headset | VOID Wireless V2 | battery |
+| Corsair | headset | Virtuoso | battery |
+| Corsair | headset | Virtuoso MAX Wireless | battery |
+| Corsair | headset | Virtuoso RGB Wireless XT | battery |
+| Corsair | headset | Virtuoso SE | battery |
+| Corsair | keyboard | K100 AIR | battery |
+| Corsair | keyboard | K57 RGB Wireless | battery |
+| Corsair | keyboard | K63 (non-RGB) Wireless | battery |
+| Corsair | keyboard | K65 Plus Wireless | battery |
+| Corsair | keyboard | K70 Core TKL | battery |
+| Corsair | keyboard | K70 PPO Mini | battery |
+| Corsair | keyboard | MAKR 75 | battery |
+| Corsair | keyboard | Vanguard 96 Wireless | battery |
+| Corsair | keyboard | Vanguard 99 AIR | battery |
+| Corsair | mouse | Dark Core | battery |
+| Corsair | mouse | Dark Core RGB PRO | battery |
+| Corsair | mouse | Dark Core RGB PRO SE | battery |
+| Corsair | mouse | Dark Core RGB SE | battery |
+| Corsair | mouse | Darkstar RGB Wireless | battery |
+| Corsair | mouse | Harpoon | battery |
+| Corsair | mouse | Harpoon V2 | battery |
+| Corsair | mouse | Ironclaw RGB Wireless | battery |
+| Corsair | mouse | Ironclaw Wireless SE | battery |
+| Corsair | mouse | Katar PRO Wireless | battery |
+| Corsair | mouse | M55 | battery |
+| Corsair | mouse | M65 RGB Ultra Wireless | battery |
+| Corsair | mouse | M75 AIR Wireless | battery |
+| Corsair | mouse | M75 Wireless | battery |
+| Corsair | mouse | Nightsabre Wireless | battery |
+| Corsair | mouse | Nightsword V2 | battery |
+| Corsair | mouse | Sabre RGB PRO Wireless | battery |
+| Corsair | mouse | Scimitar Elite Wireless SE | battery |
+| Corsair | mouse | Scimitar RGB Elite Wireless | battery |
+
+## Planned
+
+- **Corsair, headset:** HS80 RGB USB
+- **Corsair, headset stand:** ST100
+- **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K100, K55 Core RGB, K55 Core TKL RGB, K55 PRO RGB, K55 RGB, K55 RGB PRO XT, K60 PRO Mono, K60 PRO RGB SE, K60 PRO TKL, K60 RGB PRO, K60 RGB PRO LP, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB, K65 RGB Mini, K65 RGB Rapidfire, K66, K68 (non-RGB), K68 RGB, K70 Core RGB, K70 LUX, K70 LUX RGB, K70 MAX, K70 PRO, K70 PRO TKL, K70 RGB, K70 RGB MK2, K70 RGB Rapidfire, K70 RGB TKL, K70 RGB TKL CS, K70 Rfire (non-RGB), K95, K95 Platinum, K95 Platinum XT, Strafe (non-RGB), Strafe (non-RGB) 2, Strafe RGB, Strafe RGB MK2, Vanguard 96, Vanguard 96 PRO
+- **Corsair, mouse:** Glaive RGB, Glaive RGB PRO, Harpoon RGB PRO, Ironclaw RGB, Katar, Katar PRO, Katar PRO XT, M55 RGB PRO, M65, M65 PRO RGB, M65 RGB Elite, M65 RGB Ultra, M75, Nightsword RGB, Sabre L, Sabre N, Sabre O, Sabre O2, Sabre PRO CS, Sabre RGB PRO, Sabre V2 PRO, Sabre V2 PRO CF, Sabre V2 PRO MG, Sabre V3 PRO, Scimitar PRO RGB, Scimitar RGB
+- **Corsair, mousepad:** MM700 3XL RGB, MM700 RGB, MM800 RGB Polaris

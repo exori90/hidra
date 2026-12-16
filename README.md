@@ -11,7 +11,7 @@ started from the user's Run key.
 Status: mouse binds, per-program profiles, lighting and DPI work on the
 Corsair Scimitar RGB Elite. The SteelSeries Arctis Pro Wireless shows its battery
 and takes sidetone and switch-off time. Batteries of Corsair devices are built but
-untested, for lack of a wireless one. See the [plan](docs/plan.md).
+untested, for lack of a wireless one. All devices: [supported devices](docs/supported-devices.md). See the [plan](docs/plan.md).
 
 ## Install
 

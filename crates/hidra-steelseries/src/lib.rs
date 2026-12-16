@@ -3,7 +3,7 @@
 mod arctis_pro;
 
 use hidra_core::{framing, Device};
-use hidra_hid::{enumerate, Brand, Handle, HidApi, Skipped};
+use hidra_hid::{enumerate, Brand, Handle, HidApi, Skipped, Supported};
 
 const VID: u16 = 0x1038;
 
@@ -13,10 +13,11 @@ struct Model {
     name: &'static str,
     interface: i32,
     usage_page: u16,
+    tested: bool,
 }
 
 /// All of these speak the protocol in `arctis_pro`.
-const MODELS: &[Model] = &[Model { pid: 0x1290, name: "Arctis Pro Wireless", interface: 0, usage_page: 0xFF00 }];
+const MODELS: &[Model] = &[Model { pid: 0x1290, name: "Arctis Pro Wireless", interface: 0, usage_page: 0xFF00, tested: true }];
 
 pub struct SteelSeries;
 
@@ -53,6 +54,11 @@ impl Brand for SteelSeries {
             }
         }
         (devices, skipped)
+    }
+
+    fn supported(&self) -> Vec<Supported> {
+        let features = vec!["battery", "sidetone", "automatic switch-off"];
+        MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features.clone(), tested: m.tested }).collect()
     }
 
     /// Nothing is taken over.

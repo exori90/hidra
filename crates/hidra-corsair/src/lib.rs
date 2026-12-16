@@ -8,10 +8,11 @@ mod mouse;
 pub mod onboard;
 pub mod safety;
 
+use corsair_devices::{DeviceInfo, Protocol, DEVICES};
 pub use discover::command_channel;
 pub use driver::{BragiDriver, HeadsetLegacyDriver, NxpDriver};
 use hidra_core::{Device, SharedTransport};
-use hidra_hid::{Brand, HidApi, Skipped};
+use hidra_hid::{Brand, HidApi, Skipped, Supported};
 
 pub struct Corsair;
 
@@ -29,9 +30,35 @@ impl Brand for Corsair {
         discover::discover(api)
     }
 
+    fn supported(&self) -> Vec<Supported> {
+        DEVICES.iter().filter(|d| d.in_scope).filter_map(supported).collect()
+    }
+
     fn restore_all(&self) {
         safety::restore_all();
     }
+}
+
+fn supported(d: &DeviceInfo) -> Option<Supported> {
+    let kind = match d.category {
+        // The devices behind a receiver are listed themselves. Some headsets
+        // are only known by the name of their receiver.
+        "receiver" => return None,
+        "headset-receiver" if d.name == "HEADSET DONGLE" => return None,
+        "headset-receiver" => "headset",
+        "stand" => "headset stand",
+        k => k,
+    };
+    let model = corsair_devices::model(d.pid);
+    let mut features = Vec::new();
+    if let Some(m) = model {
+        features.extend(["buttons"].iter().chain(m.dpi_range.map(|_| &"DPI")).chain((!m.leds.is_empty()).then_some(&"lighting")));
+    }
+    let talks = matches!(d.protocol, Protocol::Bragi | Protocol::Nxp | Protocol::HeadsetLegacy);
+    if talks && (d.wireless || d.name == "VOID (family)") {
+        features.push("battery");
+    }
+    Some(Supported { kind: kind.into(), name: title_case(d.name), features, tested: model.is_some_and(|m| m.tested) })
 }
 
 /// What a Bragi device needs for writes (software mode, key map).

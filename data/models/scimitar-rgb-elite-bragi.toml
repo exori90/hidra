@@ -3,6 +3,7 @@
 
 name = "Scimitar RGB Elite (Bragi)"
 pids = [0x1BE3]
+tested = true
 
 # Index = byte in the key enable map (resource 0x02) = bit in the button
 # event bitfield. Order from OpenLinkHub's scimitar module (olh).

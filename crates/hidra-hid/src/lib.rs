@@ -231,12 +231,25 @@ pub struct Skipped {
     pub reason: String,
 }
 
+/// A device in docs/supported-devices.md.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Supported {
+    pub kind: String,
+    pub name: String,
+    /// What the app can do with it; empty if that is still to come.
+    pub features: Vec<&'static str>,
+    /// Used with the real device. Otherwise built from what others found out.
+    pub tested: bool,
+}
+
 /// One brand's devices. The app knows nothing else about a brand.
 pub trait Brand: Send {
     fn name(&self) -> &'static str;
     /// Running programs that use the same devices and don't go together with
     /// us. While there are any, the app leaves this brand alone.
     fn blocked_by(&self) -> Vec<String>;
+    /// Every device of this brand we know of and want to support.
+    fn supported(&self) -> Vec<Supported>;
     /// Open the connected devices we know. Only harmless requests may be sent.
     fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>);
     /// Undo everything on every device, also from a panic or at shutdown.
