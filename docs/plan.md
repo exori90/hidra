@@ -116,8 +116,10 @@ Goal: see the real devices before building on assumptions.
   Gustav confirmed a side button, alone and with Ctrl held, in a game that runs
   as administrator.
 - **Installer (2026-12-16):** signed setup with Start menu entry, start with
-  Windows and uninstall. Still to check on the PC: `uiAccess` in a program that runs
-  as administrator, and the start after a reboot.
+  Windows and uninstall. Installed on
+  Gustav's PC: the tray has `uiAccess` without administrator rights, the settings
+  window runs with normal rights, and the Run value and Start menu entry are there.
+  Still to check: the start after a reboot.
 - **Still to do:** confirm the LED order, confirm the order of the other buttons (DPI, profile switch,
   middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which
