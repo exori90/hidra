@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-devices"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hidra-core",
  "toml",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-lab"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
@@ -655,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-probe"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
@@ -666,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-proto"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hidra-core",
 ]
@@ -1438,13 +1438,14 @@ dependencies = [
 
 [[package]]
 name = "hidra"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "corsair-devices",
  "hidra-config",
  "hidra-core",
  "hidra-corsair",
  "hidra-hid",
+ "hidra-logitech",
  "hidra-steelseries",
  "tauri-winrt-notification",
  "tracing",
@@ -1456,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-config"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hidra-core",
  "serde",
@@ -1467,7 +1468,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "toml",
@@ -1476,7 +1477,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-corsair"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
@@ -1486,15 +1487,23 @@ dependencies = [
 
 [[package]]
 name = "hidra-hid"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hidapi",
  "hidra-core",
 ]
 
 [[package]]
+name = "hidra-logitech"
+version = "0.5.0"
+dependencies = [
+ "hidra-core",
+ "hidra-hid",
+]
+
+[[package]]
 name = "hidra-settings"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "corsair-devices",
  "eframe",
@@ -1509,7 +1518,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-steelseries"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1517,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-update"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hidra-config",
  "serde",

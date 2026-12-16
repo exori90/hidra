@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -13,6 +13,7 @@ corsair-proto = { path = "crates/corsair-proto" }
 corsair-devices = { path = "crates/corsair-devices" }
 hidra-corsair = { path = "crates/hidra-corsair" }
 hidra-steelseries = { path = "crates/hidra-steelseries" }
+hidra-logitech = { path = "crates/hidra-logitech" }
 hidra-hid = { path = "crates/hidra-hid" }
 hidra-core = { path = "crates/hidra-core" }
 hidra-update = { path = "crates/hidra-update" }

@@ -34,6 +34,8 @@ crates/
   hidra-corsair/     the Corsair module: drivers, discovery, software-mode guard,
                      iCUE detection.
   hidra-steelseries/ the SteelSeries module ([protocol](protocol/steelseries.md)).
+  hidra-logitech/    the Logitech module ([protocol](protocol/logitech.md)). Devices
+                     describe themselves, so it has no table of models.
   corsair-proto/     pure: packet build/parse per Corsair family. Unit tests use
                      captured bytes.
   corsair-devices/   the Corsair device table, generated from data/devices.csv at

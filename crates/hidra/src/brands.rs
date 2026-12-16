@@ -4,7 +4,7 @@
 use hidra_hid::Brand;
 
 pub fn all() -> Vec<Box<dyn Brand>> {
-    vec![Box::new(hidra_corsair::Corsair), Box::new(hidra_steelseries::SteelSeries)]
+    vec![Box::new(hidra_corsair::Corsair), Box::new(hidra_steelseries::SteelSeries), Box::new(hidra_logitech::Logitech)]
 }
 
 /// Give every device back, also from a panic or at shutdown.
@@ -28,10 +28,11 @@ mod tests {
   it with this app. Please expect surprises.
 - **Planned:** not supported yet. The app leaves these devices alone.
 
-Wireless devices count both with a cable and through their receiver. Wireless
-keyboards are different: lighting and G-keys need the cable. Firmware
-updates and pairing are not planned. Cooling, power supplies, memory and
-displays are out of scope.
+Wireless devices count both with a cable and through their receiver. Corsair's
+wireless keyboards are different: lighting and G-keys need the cable. Logitech
+devices say themselves what they can do, so ones that are not listed may work
+too. Firmware updates and pairing are not planned. Cooling, power supplies,
+memory and displays are out of scope.
 ";
 
     const NOTES: &str = "

@@ -41,7 +41,7 @@ keys and card readers included. Always restrict it to the mouse's address.
 2. Record from an **administrator** PowerShell, replacing 13 with the address:
 
    ```powershell
-   & "C:\Program Files\USBPcap\USBPcapCMD.exe" -d "\\.\USBPcap1" --devices 13 --inject-descriptors -o "E:\Repositories\corsair\captures\scimitar-onboard-bind.pcap"
+   & "C:\Program Files\USBPcap\USBPcapCMD.exe" -d "\\.\USBPcap1" --devices 13 --inject-descriptors -o "E:\Repositories\hidra\captures\scimitar-onboard-bind.pcap"
    ```
 
    Stop with Ctrl+C. Don't pass `-A`.

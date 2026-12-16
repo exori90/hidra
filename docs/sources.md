@@ -1,7 +1,7 @@
 # Sources
 
 Everything in this repository is our own work. The projects below were read to
-learn **facts** about Corsair's USB protocols (command bytes, property numbers,
+learn **facts** about USB protocols (command bytes, property numbers,
 product IDs, packet sizes). No code, comments or data structures were copied
 from them, and none may be: most are GPL or AGPL licensed and this project is
 not. We treat the permissively licensed ones the same way.
@@ -19,8 +19,15 @@ USB capture kept under `captures/`).
 | `ckbp` | [ckb-next/corsair-protocol](https://github.com/ckb-next/corsair-protocol) | see repo | `d628c91` (2020-03-13), partly read | ckb-next's own notes on the older NXP protocol; nothing on Bragi found |
 | `omp` | [OpenMouse mouse-protocol](https://github.com/OpenMouse-Project/mouse-protocol) | AGPL-3.0 | `d2b86af` (2026-12-16) | `captures/corsair-*/README.md` and captures, including the wired Scimitar RGB Elite `0x1BE3` on our firmware (1.2.21); `src/corsair/bragi.ts` for the onboard profile layout |
 | `keel` | [keel](https://github.com/twidtwid/keel) | MIT | `08537f6` (2026-12-06) | `docs/PROTOCOLS.md`: onboard key remaps in software mode (keyboards) |
+| `cpg` | [cpg-docs](https://github.com/Logitech/cpg-docs), Logitech's own documents | see repo | `f9107a4` (2020-07-02) | HID++ 2.0 and its features |
+| `rat` | [libratbag](https://github.com/libratbag/libratbag) | MIT | `f77322f` (2026-12-07) | `src/hidpp20.c`, `src/driver-hidpp20.c`, `data/devices/logitech-*.device` |
+| `sol` | [Solaar](https://github.com/pwr-Solaar/Solaar) | GPL-2.0 | `e7304c4` (2026-08-18) | `lib/logitech_receiver/`: receivers, features, device names |
+| `cvu` | [cvuchener/hidpp](https://github.com/cvuchener/hidpp) | GPL-3.0 | `474ac10` (2023-05-31) | onboard profile layout |
+| `gear` | [opengear](https://github.com/MathisBrProton/opengear) | MIT or Apache-2.0 | `2ae4040` (2026-12-13) | HID++ features |
 
-The full commit hashes are pinned in `tools/gen_device_table.py` and printed in
+For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.
+
+The full commit hashes of the Corsair sources are pinned in `tools/gen_device_table.py` and printed in
 the header of `data/devices.csv`.
 
 ## Rules for contributors (and for Claude)

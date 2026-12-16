@@ -225,3 +225,6 @@ as before, so its installer updates version 0.2 and takes over the settings.
   1. ~~Corsair keyboards~~ done, untested; see M5.
   - ~~Mousepads, ST100 stand, seven older mice, battery of the SABRE V2 PRO~~ done,
     untested. The SABRE V3 PRO needs a login first and is left out.
+- **Done, untested (0.5.0):** Logitech devices that speak HID++ 2.0: batteries,
+  buttons, DPI, lighting, G-keys, sidetone ([notes](protocol/logitech.md)). Nobody has
+  tried it on a real device.

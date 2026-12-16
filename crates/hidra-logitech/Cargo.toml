@@ -1,0 +1,11 @@
+[package]
+name = "hidra-logitech"
+description = "Logitech devices that speak HID++ 2.0: batteries, buttons, DPI, lighting and headset settings."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hidra-core.workspace = true
+hidra-hid.workspace = true

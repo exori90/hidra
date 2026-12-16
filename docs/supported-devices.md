@@ -8,10 +8,11 @@
   it with this app. Please expect surprises.
 - **Planned:** not supported yet. The app leaves these devices alone.
 
-Wireless devices count both with a cable and through their receiver. Wireless
-keyboards are different: lighting and G-keys need the cable. Firmware
-updates and pairing are not planned. Cooling, power supplies, memory and
-displays are out of scope.
+Wireless devices count both with a cable and through their receiver. Corsair's
+wireless keyboards are different: lighting and G-keys need the cable. Logitech
+devices say themselves what they can do, so ones that are not listed may work
+too. Firmware updates and pairing are not planned. Cooling, power supplies,
+memory and displays are out of scope.
 
 ## Tested
 
@@ -130,6 +131,82 @@ Not confirmed on the tested devices yet:
 | Corsair | mousepad | MM700 3XL RGB | lighting |
 | Corsair | mousepad | MM700 RGB | lighting |
 | Corsair | mousepad | MM800 RGB Polaris | lighting |
+| Logitech | headset | G Pro | sidetone |
+| Logitech | headset | G Pro X | sidetone |
+| Logitech | headset | G Pro X Wireless | sidetone, automatic switch-off, battery |
+| Logitech | headset | G431 | sidetone |
+| Logitech | headset | G432 | sidetone |
+| Logitech | headset | G433 | sidetone |
+| Logitech | headset | G533 | sidetone, automatic switch-off, battery |
+| Logitech | headset | G535 | sidetone, automatic switch-off, battery |
+| Logitech | headset | G633 Artemis Spectrum | G-keys, lighting, sidetone |
+| Logitech | headset | G635 | G-keys, lighting, sidetone |
+| Logitech | headset | G733 | G-keys, lighting, sidetone, automatic switch-off, battery |
+| Logitech | headset | G933 Artemis Spectrum | G-keys, lighting, sidetone, automatic switch-off, battery |
+| Logitech | headset | G935 | G-keys, lighting, sidetone, automatic switch-off, battery |
+| Logitech | keyboard | Craft | battery |
+| Logitech | keyboard | G Pro Keyboard | lighting |
+| Logitech | keyboard | G213 Prodigy | lighting |
+| Logitech | keyboard | G410 Atlas Spectrum | lighting |
+| Logitech | keyboard | G512 | lighting |
+| Logitech | keyboard | G513 | lighting |
+| Logitech | keyboard | G515 Lightspeed TKL | lighting, battery |
+| Logitech | keyboard | G610 Orion | lighting |
+| Logitech | keyboard | G810 Orion Spectrum | lighting |
+| Logitech | keyboard | G815 | G-keys, lighting |
+| Logitech | keyboard | G910 Orion Spark | G-keys, lighting |
+| Logitech | keyboard | G915 | G-keys, lighting, battery |
+| Logitech | keyboard | G915 TKL | lighting, battery |
+| Logitech | keyboard | K375s | battery |
+| Logitech | keyboard | K380 | battery |
+| Logitech | keyboard | K470 | battery |
+| Logitech | keyboard | K780 | battery |
+| Logitech | keyboard | K800 | battery |
+| Logitech | keyboard | MX Keys | battery |
+| Logitech | mouse | G Pro | buttons, DPI, lighting |
+| Logitech | mouse | G Pro Hero | buttons, DPI, lighting |
+| Logitech | mouse | G Pro Wireless | buttons, DPI, lighting, battery |
+| Logitech | mouse | G102 / G203 | buttons, DPI, lighting |
+| Logitech | mouse | G302 Daedalus Prime | buttons, DPI |
+| Logitech | mouse | G303 Daedalus Apex | buttons, DPI, lighting |
+| Logitech | mouse | G303 Shroud Edition | buttons, DPI, battery |
+| Logitech | mouse | G305 | buttons, DPI, battery |
+| Logitech | mouse | G402 Hyperion Fury | buttons, DPI |
+| Logitech | mouse | G403 | buttons, DPI, lighting |
+| Logitech | mouse | G403 Hero | buttons, DPI, lighting |
+| Logitech | mouse | G403 Wireless | buttons, DPI, lighting, battery |
+| Logitech | mouse | G502 Hero | buttons, DPI, lighting |
+| Logitech | mouse | G502 Lightspeed | buttons, DPI, lighting, battery |
+| Logitech | mouse | G502 Proteus Core | buttons, DPI |
+| Logitech | mouse | G502 Proteus Spectrum | buttons, DPI, lighting |
+| Logitech | mouse | G502 X | buttons, DPI |
+| Logitech | mouse | G502 X Lightspeed | buttons, DPI, battery |
+| Logitech | mouse | G502 X Plus | buttons, DPI, lighting, battery |
+| Logitech | mouse | G602 | buttons, DPI, battery |
+| Logitech | mouse | G603 | buttons, DPI, battery |
+| Logitech | mouse | G604 | buttons, DPI, battery |
+| Logitech | mouse | G703 | buttons, DPI, lighting, battery |
+| Logitech | mouse | G703 Hero | buttons, DPI, lighting, battery |
+| Logitech | mouse | G705 | buttons, DPI, lighting, battery |
+| Logitech | mouse | G900 Chaos Spectrum | buttons, DPI, lighting, battery |
+| Logitech | mouse | G903 | buttons, DPI, lighting, battery |
+| Logitech | mouse | G903 Hero | buttons, DPI, lighting, battery |
+| Logitech | mouse | M500s | buttons, DPI |
+| Logitech | mouse | M585 / M590 | buttons, DPI, battery |
+| Logitech | mouse | M720 Triathlon | buttons, DPI, battery |
+| Logitech | mouse | MX Anywhere 2 | buttons, DPI, battery |
+| Logitech | mouse | MX Anywhere 2S | buttons, DPI, battery |
+| Logitech | mouse | MX Anywhere 3 | buttons, DPI, battery |
+| Logitech | mouse | MX Anywhere 3S | buttons, DPI, battery |
+| Logitech | mouse | MX Ergo | buttons, DPI, battery |
+| Logitech | mouse | MX Master | buttons, DPI, battery |
+| Logitech | mouse | MX Master 2S | buttons, DPI, battery |
+| Logitech | mouse | MX Master 3 | buttons, DPI, battery |
+| Logitech | mouse | MX Master 3S | buttons, DPI, battery |
+| Logitech | mouse | MX Master 4 | buttons, DPI, battery |
+| Logitech | mouse | MX Vertical | buttons, DPI, battery |
+| Logitech | mouse | MX518 Legendary | buttons, DPI |
+| Logitech | mouse | Pro X Superlight | buttons, DPI, battery |
 | SteelSeries | headset | Arctis 1 Wireless | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7 | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7+ | battery, sidetone, automatic switch-off |
@@ -154,4 +231,6 @@ Not confirmed on the tested devices yet:
 - **Corsair, headset:** HS80 RGB USB
 - **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K60 PRO Mono, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB Mini, K66, K68 (non-RGB), K70 LUX, K70 Rfire (non-RGB), Strafe (non-RGB), Strafe (non-RGB) 2, Vanguard 96, Vanguard 96 PRO
 - **Corsair, mouse:** Sabre V3 PRO
+- **Logitech, headset:** Astro A20 X, Astro A50, G522, G735, Pro X 2 Lightspeed, Pro X 3 Lightspeed
+- **Logitech, mouse:** G300, G500, G500s, G600, G700, G700s, G9, G9x, M570, M705
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3

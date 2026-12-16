@@ -1,7 +1,7 @@
 # Logitech HID++
 
-Status: notes and design only. No code exists yet, and nothing here has been
-tried on a real device.
+Status: built in `crates/hidra-logitech` (0.5.0) and tested against a made-up
+device only. Nothing here has been tried on a real one.
 
 Sources, for facts only: Logitech's published HID++ documents (the `cpg-docs`
 repository and the public folder linked from libratbag), libratbag (MIT),
@@ -52,8 +52,8 @@ pings. The other features are found by that index.
 | 0x8010 | G-keys | 0: count, 2: software control; event 0: bits, little endian |
 | 0x8040 | Brightness | 0: highest, 1: get, 2: set |
 | 0x8060, 0x8061 | Report rate | 0x8060: 1 get, 2 set; 0x8061: 2 get, 3 set |
-| 0x8070 | Lights by zone | 0: count, 1: zone info, 2: effect info, 3: `[zone, effect, params]` with byte 12 = 0 for not stored, 8: software control `[1, 1]` |
-| 0x8071 | Lights by zone, newer | 0: info, 1: `[zone, effect, params]`, 5: software control `[1, 3, 5]`, release `[1, 0, 0]` |
+| 0x8070 | Lights by zone | 0: count, 1: zone info, 2: effect info, 3: `[zone, effect, params]` with byte 12 = 0 for not stored; the effect is its place in the list of the zone, not its ID; 8: software control `[1, 1]` |
+| 0x8071 | Lights by zone, newer | 0: info, 1: `[zone, effect, params]` with byte 12 = 1 for not stored, 5: software control `[1, 3, 5]`, release `[1, 0, 0]` |
 | 0x8080 | Light per key | 3: `[group, count, (key, r, g, b)..]`, 5: show; group 1 is keys by HID usage |
 | 0x8081 | Light per key, newer | 0: bitmap of keys, 1: up to 4 `(key, r, g, b)`, 6: `[r, g, b, up to 13 keys]`, 7: show. Key = HID usage - 3, modifiers from 104, G1 180, logo 210. Needs 0x8071 control; repeat the first frame |
 | 0x8100 | Onboard profiles | 1: set mode (1 onboard, 2 host), 2: get mode, 5: read memory `[sector, offset]` |
@@ -76,24 +76,38 @@ Cell voltage to percent: 4186 100, 4067 90, 3989 80, 3922 70, 3859 60, 3811 50,
 
 G522, G735, PRO X 2 and Astro headsets speak another protocol (Centurion).
 
-## Design
+## How the module works
 
-- New crate `crates/hidra-logitech`, added in `crates/hidra/src/brands.rs`.
-- Devices describe themselves, so the `ModelInfo` is built at run time from the
-  features. A table of known models is only for names and the device list, all as
-  "Should work"; Centurion headsets and HID++ 1.0 mice as planned.
-- The settings window looks models up by name in `corsair-devices`. Instead the
-  tray app should write the descriptions of the devices to a file that the window
-  reads. The places of the keys (`data/keys.toml`) should move to `hidra-core`.
-- `Kind::Headset` with its own lighting section, for headsets with lights or
-  G-keys.
-- Taking over: remember the mode, go to host mode, keep the report rate, then
-  button spy with 0 for bound buttons, or 0x1B04 temporary diverting where there
-  is no 0x8110. Only lighting that isn't stored. Undo everything on exit, also from
+- `hidpp.rs`: a `Hub` is one USB or Bluetooth device, a `Link` one device on it.
+  One request at a time; each collection has a thread that reads it.
+- The model is built at run time from the features. The tray app writes it to
+  `devices.toml`, which the settings window reads. `models.rs` is only for the
+  list of supported devices.
+- Taking over: go to host mode, keep the report rate, then button spy with 0 for
+  bound buttons, or 0x1B04 temporary diverting where there is no 0x8110. Only
+  lighting that isn't stored. Everything is undone on exit, also from
   `restore_all`.
-- A sleeping device is no error: keep the settings and send them again after
-  0x1D4B or 0x41. Don't wake it with heartbeats.
+- A sleeping device is no error: nothing is sent to it, and it gets everything
+  again after 0x1D4B or 0x41, or once it answers. Heartbeats don't wake it.
 - A watcher per receiver and headset dongle reads those events, and every 10 s
-  pings only the devices that were away.
-- `blocked_by`: `lghub.exe`, `lghub_agent.exe`, `LCore.exe`, Options, Options+,
-  SetPoint. Not `lghub_updater.exe`, which always runs.
+  pings only the devices that were away. The receiver isn't told to send 0x41,
+  since that is a setting of its own; some never do.
+- Wireless devices play the cycle instead of the rainbow, which would take twenty
+  messages a second.
+- The app pauses Logitech while G HUB, Gaming Software, Options, Options+ or
+  SetPoint runs. Not for `lghub_updater.exe`, which always runs.
+
+To see what the app reads from connected devices, without changing anything:
+
+```powershell
+cargo test -p hidra-logitech on_this_computer -- --ignored --nocapture
+```
+
+## To check on a real device
+
+Anything. First: names of the buttons, binding one, DPI and its button, each
+lighting effect, quitting the app gives all of it back, and a wireless mouse
+that fell asleep.
+
+Later: switching keys off (0x4522), typing keys as binds, the Powerplay mat behind
+its receiver, Centurion headsets.
