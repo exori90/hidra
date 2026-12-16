@@ -48,5 +48,8 @@ if ($SettingsFrom) {
 if ($first) {
     Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'corsair-tray' "`"$dir\corsair-tray.exe`""
 }
-Start-Process "$dir\corsair-tray.exe"
+# Through Explorer, so the app isn't a child of this terminal: some terminals end
+# everything they started when they close, and a killed app leaves the mouse in
+# software mode.
+Start-Process explorer.exe "`"$dir\corsair-tray.exe`""
 Write-Host "Installed in $dir and started."
