@@ -1,6 +1,6 @@
 # Plan
 
-Status: **M2 done**, **M3 in progress** (software binds built, hardware tests pending; onboard-bind capture pending).
+Status: **M2 done**, **M3 in progress** (software binds, lighting and DPI work on the Scimitar; a few buttons still to check).
 
 Order of work, from the brief: probe → tray app with battery → mouse binds →
 headsets → keyboards. Each milestone ends with docs updated and facts we
@@ -113,6 +113,8 @@ Goal: see the real devices before building on assumptions.
   still no service and no driver
   ([details](architecture.md#corsair-tray-milestone-2)). Also fixed: keys carry
   scan codes, and a bind with a modifier no longer releases one the user holds.
+  Gustav confirmed a side button, alone and with Ctrl held, in a game that runs
+  as administrator.
 - **Still to do:** confirm the LED order, confirm the order of the other buttons (DPI, profile switch,
   middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which
