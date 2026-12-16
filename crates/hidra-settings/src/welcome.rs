@@ -25,7 +25,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("Good to know").family(theme::bold()));
     for line in [
         "Nothing on your devices changes until you change it here.",
-        "Buttons, lights and DPI go back to how they were when you quit Hidra.",
+        "Most devices go back to how they were when you quit Hidra. Unplug the others to undo what you set.",
         "Hidra stays next to the clock. Click the blue mouse there to open this window.",
     ] {
         ui.label(format!("•  {line}"));

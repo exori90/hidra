@@ -412,7 +412,7 @@ impl Held {
         let Found { devices: found, skipped, watchers } = self.brand.discover(api, notify);
         self.watchers = watchers;
         for s in &skipped {
-            tracing::debug!("skipped {:04X}: {}", s.pid, s.reason);
+            tracing::info!("{}: skipped {:04X}: {}", self.brand.name(), s.pid, s.reason);
         }
         tracing::info!("{} devices: {:?}", self.brand.name(), found.iter().map(|d| &d.name).collect::<Vec<_>>());
         self.devices = found;

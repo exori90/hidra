@@ -7,6 +7,9 @@ use hidra_config::updates::{self, version_text, Version};
 
 use crate::{platform, theme, SettingsApp};
 
+/// The form for "my device works, or doesn't", with our version filled in.
+const REPORT: &str = concat!("https://github.com/exori90/hidra/issues/new?template=device.yml&version=", env!("CARGO_PKG_VERSION"));
+
 type Checked = Result<Option<Version>, String>;
 
 /// "Check now" and what came of it.
@@ -39,6 +42,13 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
         let l = ui.label("Warn me at");
         ui.add(egui::Slider::new(&mut app.cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
     });
+    ui.add_space(14.0);
+
+    ui.label(RichText::new("Your devices").family(theme::bold()));
+    ui.label(RichText::new("Most devices have never been tried with Hidra. It helps to know that yours works, too.").small().weak());
+    if ui.link("Tell us how Hidra does with your device").on_hover_text("Opens a form on GitHub").clicked() && real {
+        app.save_error = platform::open(REPORT).err();
+    }
     ui.add_space(14.0);
 
     ui.label(RichText::new("Licences").family(theme::bold()));
