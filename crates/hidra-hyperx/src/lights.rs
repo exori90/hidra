@@ -4,12 +4,12 @@
 use std::time::Duration;
 
 use hidra_core::descriptor::ReportKind::{self, Feature, Output};
-use hidra_core::model::{Description, KeyLight, Kind, KEY_PLACES};
+use hidra_core::model::{spread, Description, KeyLight, Kind};
 use hidra_core::panel::Panel;
 use hidra_core::{ModelInfo, TransportError};
+use hidra_hid::raw::Wire;
 
 use crate::keys;
-use crate::Wire;
 
 /// They show their own lighting again a moment after the last colours; how long
 /// exactly nobody says.
@@ -124,11 +124,6 @@ const MORE: [[u8; 22]; 3] = [
     [0x39, 0x38, 0x68, 0x3A, 0x69, 0x2A, 0x6A, 0x2B, 0x6B, 0x2C, 0x6C, 0x2D, 0x6D, 0x2E, 0x5E, 0x5D, 0x2F, 0x5F, 0x72, 0x33, 0x73, 0x32],
 ];
 
-/// How far along the light `i` of `n` is.
-fn spread(i: u8, n: u8) -> u8 {
-    (u16::from(i) * 255 / u16::from(n - 1)) as u8
-}
-
 impl LightModel {
     pub fn find(vid: u16, pid: u16) -> Option<&'static Self> {
         LIGHTS.iter().find(|m| (m.vid, m.pid) == (vid, pid))
@@ -147,14 +142,14 @@ impl LightModel {
     }
 
     pub fn model(&self) -> &'static ModelInfo {
-        let key = |name: &&str| KeyLight { name: name.to_string(), along: KEY_PLACES.iter().find(|p| p.name == *name).map_or(0, |p| p.along) };
+        let key = |name: &&str| KeyLight::new(name, 0);
         let keys = match self.lights {
             Lights::Keys(names) => names.iter().map(key).collect(),
             Lights::KeysAndStrip(names, n, more) => {
-                let strip = (0..n).map(|i| KeyLight { name: String::new(), along: spread(i, n) });
+                let strip = (0..n).map(|i| KeyLight::new("", spread(i, n)));
                 names.iter().map(key).chain(strip).chain(more.iter().map(key)).collect()
             }
-            Lights::Zones(n) => (0..n).map(|i| KeyLight { name: format!("Zone {}", i + 1), along: spread(i, n) }).collect(),
+            Lights::Zones(n) => KeyLight::zones(n),
             _ => Vec::new(),
         };
         let row = |name: &str, n: u8| (1..=n).map(|i| format!("{name} {i}")).collect::<Vec<_>>();
@@ -162,22 +157,9 @@ impl LightModel {
             Lights::Named(names) => names.iter().map(|n| n.to_string()).collect(),
             Lights::Mat(below, strip) => [row("Edge", below), row("Strip", strip)].concat(),
             Lights::Strip(n) => [row("Strip", n), vec!["Logo".into()]].concat(),
-            _ => vec!["Keys".into()],
+            _ => Vec::new(),
         };
-        Description {
-            name: self.name.into(),
-            kind: self.kind,
-            buttons: Vec::new(),
-            protected: Vec::new(),
-            dpi_button: None,
-            dpi_back_button: None,
-            dpi_range: None,
-            dpi_steps: None,
-            leds,
-            keys,
-            groups: Vec::new(),
-        }
-        .model()
+        Description::lights(self.name, self.kind, leds, keys).model()
     }
 }
 
@@ -278,6 +260,7 @@ impl<W: Wire> Panel for Lit<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hidra_core::model::KEY_PLACES;
     use std::collections::BTreeSet;
 
     /// Whether it was a feature report, and the report with its ID.

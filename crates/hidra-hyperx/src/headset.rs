@@ -4,8 +4,7 @@
 use std::time::{Duration, Instant};
 
 use hidra_core::{Battery, ChargeState, Driver, Headset, HeadsetInfo, TransportError};
-
-use crate::Wire;
+use hidra_hid::raw::Wire;
 
 const REPLY_TIME: Duration = Duration::from_millis(1000);
 

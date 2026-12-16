@@ -2,6 +2,8 @@
 //! physical device, read their report descriptors, and run one request/reply
 //! exchange at a time on a vendor collection. Also the [`Brand`] trait.
 
+pub mod raw;
+
 use std::ffi::CString;
 use std::time::{Duration, Instant};
 

@@ -247,7 +247,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Done, untested:** HyperX headsets (battery, sidetone, switch-off), and the lights of
   their keyboards, mice and mousepads, from `hsc` and `orgb`
   ([notes](protocol/hyperx.md)).
-- **Next:** ASUS ROG, Glorious, Wooting.
+- **Done, untested:** the lights of Wooting keyboards, from `wsdk`
+  ([notes](protocol/wooting.md)). Left out: how far a key is pressed.
+- **Next:** ASUS ROG, Glorious.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
   the computer with a restart after a crash, and a README with pictures.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the

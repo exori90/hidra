@@ -1449,6 +1449,7 @@ dependencies = [
  "hidra-logitech",
  "hidra-razer",
  "hidra-steelseries",
+ "hidra-wooting",
  "tauri-winrt-notification",
  "tracing",
  "tracing-subscriber",
@@ -1551,6 +1552,14 @@ dependencies = [
  "serde_json",
  "ureq",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hidra-wooting"
+version = "0.8.2"
+dependencies = [
+ "hidra-core",
+ "hidra-hid",
 ]
 
 [[package]]

@@ -14,7 +14,8 @@ devices say themselves what they can do, so ones that are not listed may work
 too. Newer Razer mice are asked whether their buttons can be bound, so that may
 work on more than the ones listed with it. SteelSeries mice and mousepads can't say
 what they are set to: what you set stays until they lose power. While SteelSeries
-GG runs too, the last change wins. The same goes for HyperX' own program. Firmware updates and pairing are not planned. Cooling, power supplies,
+GG runs too, the last change wins. The same goes for the programs of HyperX and
+Wooting. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 
 ## Tested
@@ -442,6 +443,15 @@ Not confirmed on the tested devices yet:
 | SteelSeries | mousepad | QcK Prism Cloth 5XL | lighting |
 | SteelSeries | mousepad | QcK Prism Cloth M | lighting |
 | SteelSeries | mousepad | QcK Prism Cloth XL | lighting |
+| Wooting | keyboard | Wooting 60HE | lighting |
+| Wooting | keyboard | Wooting 60HE v2 | lighting |
+| Wooting | keyboard | Wooting 60HE+ | lighting |
+| Wooting | keyboard | Wooting 80HE | lighting |
+| Wooting | keyboard | Wooting One | lighting |
+| Wooting | keyboard | Wooting Two | lighting |
+| Wooting | keyboard | Wooting Two HE | lighting |
+| Wooting | keyboard | Wooting Two Lekker Edition | lighting |
+| Wooting | keyboard | Wooting UwU RGB | lighting |
 
 ## Planned
 

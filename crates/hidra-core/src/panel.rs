@@ -262,20 +262,7 @@ mod tests {
     static ONE: Mutex<()> = Mutex::new(());
 
     fn fake(repeat: Option<Duration>, broken: bool) -> (Device, Arc<Mutex<Vec<Did>>>) {
-        let model = Description {
-            name: "Test".into(),
-            kind: Kind::Mousepad,
-            buttons: Vec::new(),
-            protected: Vec::new(),
-            dpi_button: None,
-            dpi_back_button: None,
-            dpi_range: None,
-            dpi_steps: None,
-            leds: vec!["Logo".into()],
-            keys: Vec::new(),
-            groups: Vec::new(),
-        }
-        .model();
+        let model = Description::lights("Test", Kind::Mousepad, vec!["Logo".into()], Vec::new()).model();
         let log = Arc::default();
         (device("k".into(), model, Fake { log: Arc::clone(&log), repeat, broken }), log)
     }

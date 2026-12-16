@@ -214,7 +214,42 @@ impl From<&ModelInfo> for Description {
     }
 }
 
+impl KeyLight {
+    /// The light of a key with a known place; any other name is at `along`.
+    pub fn new(name: &str, along: u8) -> Self {
+        let along = KEY_PLACES.iter().find(|p| p.name == name).map_or(along, |p| p.along);
+        Self { name: name.into(), along }
+    }
+
+    /// `count` zones from left to right.
+    pub fn zones(count: u8) -> Vec<Self> {
+        (0..count).map(|i| Self { name: format!("Zone {}", i + 1), along: spread(i, count) }).collect()
+    }
+}
+
+/// How far to the right number `i` of `count` is, 0 to 255.
+pub fn spread(i: u8, count: u8) -> u8 {
+    (u16::from(i) * 255 / u16::from(count.max(2) - 1)) as u8
+}
+
 impl Description {
+    /// A device with nothing but lights: `keys` for a keyboard, `leds` for others.
+    pub fn lights(name: &str, kind: Kind, leds: Vec<String>, keys: Vec<KeyLight>) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            buttons: Vec::new(),
+            protected: Vec::new(),
+            dpi_button: None,
+            dpi_back_button: None,
+            dpi_range: None,
+            dpi_steps: None,
+            leds: if kind == Kind::Keyboard { vec!["Keys".into()] } else { leds },
+            keys,
+            groups: Vec::new(),
+        }
+    }
+
     /// As a model. Each different description is kept for as long as the program
     /// runs; there are only as many as there are devices.
     pub fn model(&self) -> &'static ModelInfo {

@@ -28,9 +28,10 @@ USB capture kept under `captures/`).
 | `rqd` | [razerqdhid](https://github.com/geezmolycos/razerqdhid) | MIT | `4363a88` (2026-01-10) | `docs/*-en.md`: the Basilisk V3, with buttons and profiles |
 | `rbr` | [razer-battery-report](https://github.com/xzeldon/razer-battery-report) | MIT | `a2dbf9d` (2026-12-16) | `crates/razer-hid`: which collection answers on Windows |
 | `rvl` | [rivalcfg](https://github.com/flozz/rivalcfg) | WTFPL | `189ff05` (2026-11-16) | `rivalcfg/devices/`, `rivalcfg/handlers/`: the commands of SteelSeries mice |
+| `wsdk` | [wooting-rgb-sdk](https://github.com/WootingKb/wooting-rgb-sdk), Wooting's own library | MPL-2.0 | `master` on 2026-12-16 | `src/`: commands, layouts and light numbers |
 | `uch` | [uchroma](https://github.com/hyperb1iss/uchroma) | LGPL-3.0 | `ab05c7f` (2026-01-24) | `docs/reference/` |
 
-For SteelSeries mice, `orgb` was read too; their keyboards and mousepads are from `orgb` alone. HyperX headsets are from `hsc` (`hyperx_*.hpp`), their other devices from `orgb`. For Razer, `orgb` gave the lights of each product and the key positions.
+For SteelSeries mice, `orgb` was read too; their keyboards and mousepads are from `orgb` alone. HyperX headsets are from `hsc` (`hyperx_*.hpp`), their other devices from `orgb`. Wooting keyboards are from `wsdk`, with `orgb` for the layouts. For Razer, `orgb` gave the lights of each product and the key positions.
 For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.
 
 The full commit hashes of the Corsair sources are pinned in `tools/gen_device_table.py` and printed in
