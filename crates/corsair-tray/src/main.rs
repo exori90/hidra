@@ -34,18 +34,19 @@ fn main() {
     if std::env::args().any(|a| a == "--quit") {
         std::process::exit(i32::from(!win::quit_running_instance()));
     }
+    // Windows starts us this way at login. Started by hand, from the Start menu,
+    // the app also opens the settings, so that something is seen to happen.
+    let background = std::env::args().any(|a| a == "--background");
     init_logging();
     if !win::single_instance() {
         tracing::info!("already running");
+        if !background {
+            open_settings();
+        }
         return;
     }
+    tracing::info!("corsair-tray {} starting, uiAccess: {}", env!("CARGO_PKG_VERSION"), win::has_ui_access());
     let mut cfg = config::load();
-    // Given by the login task.
-    if std::env::args().any(|a| a == "--login") && !cfg.start_with_windows {
-        tracing::info!("not set to start with Windows");
-        return;
-    }
-    tracing::info!("corsair-tray {} starting, administrator: {}", env!("CARGO_PKG_VERSION"), win::is_elevated());
     std::panic::set_hook(Box::new(|info| {
         tracing::error!("panic: {info}; restoring devices");
         corsair_core::safety::restore_all();
@@ -81,7 +82,7 @@ fn main() {
 
     let menu = Menu::new();
     let refresh = MenuItem::new("Look for devices again", true, None);
-    let autostart = CheckMenuItem::new("Start with Windows", true, cfg.start_with_windows, None);
+    let autostart = CheckMenuItem::new("Start with Windows", true, config::autostart::enabled(), None);
     let settings = MenuItem::new("Settings", true, None);
     let open_cfg = MenuItem::new("Open settings file", true, None);
     let open_log = MenuItem::new("Open log folder", true, None);
@@ -97,7 +98,11 @@ fn main() {
         let _ = menu.append(item);
     }
 
-    let make_icon = |p, s, t| Icon::from_rgba(icon::battery_rgba(p, s, t), icon::SIZE, icon::SIZE).ok();
+    // A battery when there is one to show, else the app's own icon.
+    let make_icon = |p: Option<u8>, s, t| {
+        let px = if p.is_some() { icon::battery_rgba(p, s, t) } else { corsair_core::icon::app_icon(icon::SIZE) };
+        Icon::from_rgba(px, icon::SIZE, icon::SIZE).ok()
+    };
     let tray = match TrayIconBuilder::new()
         .with_menu(Box::new(menu.clone()))
         .with_menu_on_left_click(false)
@@ -112,12 +117,17 @@ fn main() {
         }
     };
 
+    if !background {
+        open_settings();
+    }
+
     let mut device_items: Vec<MenuItem> = Vec::new();
     let mut notifier = state::LowBatteryNotifier::default();
 
     win::message_loop(|| {
         // Snapshots from the worker.
         while let Ok(snap) = snap_rx.try_recv() {
+            autostart.set_checked(config::autostart::enabled());
             let _ = tray.set_tooltip(Some(snap.tooltip()));
             let (p, s) = snap.lowest().map_or((None, None), |(p, s)| (Some(p), Some(s)));
             let _ = tray.set_icon(make_icon(p, s, cfg.low_battery_percent));
@@ -149,7 +159,6 @@ fn main() {
                 Ok(new) if new != cfg => {
                     tracing::info!("settings changed");
                     cfg = new;
-                    autostart.set_checked(cfg.start_with_windows);
                     let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
                 }
                 Ok(_) => {}
@@ -166,16 +175,14 @@ fn main() {
                 let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
                 let _ = cmd_tx.send(worker::Cmd::Rediscover);
             } else if e.id == autostart.id() {
-                // Saving makes the folder watcher apply it, like any change.
-                let path = config::config_path();
-                let saved = config::load_from(&path).and_then(|mut c| {
-                    c.start_with_windows = !cfg.start_with_windows;
-                    config::save_to(&path, &c)
-                });
-                if let Err(err) = saved {
-                    tracing::warn!("start with Windows: {err}");
-                    autostart.set_checked(cfg.start_with_windows);
+                // The settings window can change this too, so go by the real
+                // state rather than the tick.
+                let want = !config::autostart::enabled();
+                let done = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| config::autostart::set(&exe, want));
+                if let Err(err) = done {
+                    tracing::warn!("autostart: {err}");
                 }
+                autostart.set_checked(config::autostart::enabled());
             } else if e.id == settings.id() {
                 open_settings();
             } else if e.id == open_cfg.id() {

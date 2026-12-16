@@ -1,13 +1,11 @@
 //! What the window asks Windows: programs with an open window, the tray app,
-//! and file dialogs. Read-only except for starting the tray app.
+//! and file dialogs. Read-only except for "Start with Windows"
+//! and starting the tray app.
 
 #[cfg(windows)]
 mod imp {
     use windows_sys::core::BOOL;
-    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
         SetForegroundWindow, ShowWindow, SW_RESTORE,
@@ -63,28 +61,12 @@ mod imp {
         unsafe { EnumWindows(Some(collect), &mut pids as *mut Vec<u32> as LPARAM) };
         pids.sort_unstable();
         pids.dedup();
-        let mut names: Vec<String> = pids.into_iter().filter_map(exe_name).collect();
+        let mut names: Vec<String> =
+            corsair_core::icue::processes().into_iter().filter(|(pid, _)| pids.binary_search(pid).is_ok()).map(|(_, name)| name).collect();
         names.retain(|n| !HIDDEN.iter().any(|h| h.eq_ignore_ascii_case(n)));
         names.sort_by_key(|n| n.to_ascii_lowercase());
         names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         names
-    }
-
-    fn exe_name(pid: u32) -> Option<String> {
-        // SAFETY: the process handle is checked and closed; the buffer length
-        // is passed along.
-        unsafe {
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if h.is_null() {
-                return None;
-            }
-            let mut buf = [0u16; 1024];
-            let mut len = buf.len() as u32;
-            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0;
-            CloseHandle(h);
-            let path = ok.then(|| String::from_utf16_lossy(&buf[..len as usize]))?;
-            path.rsplit('\\').next().map(str::to_string)
-        }
     }
 
     pub fn pick_program() -> Option<String> {
@@ -95,21 +77,30 @@ mod imp {
             .map(|p| p.display().to_string())
     }
 
-    /// Start the tray app through its scheduled task, which gives it the rights
-    /// it needs without a question from Windows. Without the task (a build that
-    /// isn't installed) start the exe next to this one.
+    /// The tray app's exe, next to this one.
+    fn tray_exe() -> Result<std::path::PathBuf, String> {
+        std::env::current_exe().map(|p| p.with_file_name("corsair-tray.exe")).map_err(|e| e.to_string())
+    }
+
+    /// Through the shell: Windows refuses to start an exe with uiAccess in the
+    /// plain way.
     pub fn start_tray() -> Result<(), String> {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let task = std::process::Command::new("schtasks.exe")
-            .args(["/run", "/tn", "\\corsair-tray\\Start"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
-        if task.is_ok_and(|o| o.status.success()) {
-            return Ok(());
-        }
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("corsair-tray.exe");
-        std::process::Command::new(exe).spawn().map(drop).map_err(|e| e.to_string())
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let (exe, args) = (wide(&tray_exe()?.to_string_lossy()), wide("--background"));
+        let null = std::ptr::null();
+        // SAFETY: valid NUL-terminated strings.
+        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), null, exe.as_ptr(), args.as_ptr(), null, SW_SHOWNORMAL) } as usize;
+        // Above 32 means success, by the function's own documentation.
+        if r > 32 { Ok(()) } else { Err(format!("cannot start corsair-tray.exe ({r})")) }
+    }
+
+    pub fn autostart() -> bool {
+        corsair_config::autostart::enabled()
+    }
+
+    pub fn set_autostart(on: bool) -> Result<(), String> {
+        corsair_config::autostart::set(&tray_exe()?, on)
     }
 }
 
@@ -126,6 +117,12 @@ mod imp {
     }
     pub fn pick_program() -> Option<String> {
         None
+    }
+    pub fn autostart() -> bool {
+        false
+    }
+    pub fn set_autostart(_: bool) -> Result<(), String> {
+        Err("not supported on this system".into())
     }
     pub fn start_tray() -> Result<(), String> {
         Err("not supported on this system".into())

@@ -108,13 +108,16 @@ Goal: see the real devices before building on assumptions.
 - **Program switching checked (2026-12-16):** the foreground hook reports real
   program changes and the right profile is picked (`foreground` test).
 - **Programs run as administrator (2026-12-16):** Windows drops injected keys
-  while such a program is in front, without an error. The tray app now runs as
-  administrator through a scheduled task, replacing the Run key of the brief;
-  still no service and no driver
+  while such a program is in front, without an error. The first fix ran the
+  app as administrator through a scheduled task. Version 0.2 uses `uiAccess`
+  instead, which the code-signing certificate makes possible
   ([details](architecture.md#corsair-tray-milestone-2)). Also fixed: keys carry
   scan codes, and a bind with a modifier no longer releases one the user holds.
   Gustav confirmed a side button, alone and with Ctrl held, in a game that runs
   as administrator.
+- **Installer (2026-12-16):** signed setup with Start menu entry, start with
+  Windows and uninstall. Still to check on the PC: `uiAccess` in a program that runs
+  as administrator, and the start after a reboot.
 - **Still to do:** confirm the LED order, confirm the order of the other buttons (DPI, profile switch,
   middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which

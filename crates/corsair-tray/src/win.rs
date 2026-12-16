@@ -1,7 +1,8 @@
 //! Windows glue: message loop wake-up, hot-plug notifications, single
-//! instance, toasts, and starting programs without administrator rights.
+//! instance, toasts, and starting programs.
 
 use std::ffi::c_void;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::sync::OnceLock;
 
@@ -67,11 +68,13 @@ pub fn single_instance() -> bool {
     }
 }
 
-// --- administrator rights --------------------------------------------------
+// --- rights ----------------------------------------------------------------
 //
 // Windows drops injected keys while a program that runs as administrator is in
-// front, unless the sender is one too. So the login task starts this app as
-// administrator. Everything it starts runs with the user's normal rights.
+// front, unless the sender has "uiAccess". Windows gives that to our installed,
+// signed exe because its manifest asks for it (see build.rs). It is not
+// administrator rights, but it isn't nothing either, so programs we start don't
+// get it.
 
 struct OwnedHandle(HANDLE);
 
@@ -82,67 +85,51 @@ impl Drop for OwnedHandle {
     }
 }
 
-fn process_token(process: HANDLE, access: u32) -> std::io::Result<OwnedHandle> {
+/// Whether our keys reach programs that run as administrator.
+pub fn has_ui_access() -> bool {
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUIAccess, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     let mut token: HANDLE = std::ptr::null_mut();
-    // SAFETY: `process` is a live process handle and `token` a valid out pointer.
-    if unsafe { windows_sys::Win32::System::Threading::OpenProcessToken(process, access, &mut token) } == 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(OwnedHandle(token))
-}
-
-/// Whether this process runs as administrator.
-pub fn is_elevated() -> bool {
-    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    // SAFETY: the pseudo handle is always valid.
-    let Ok(token) = process_token(unsafe { GetCurrentProcess() }, TOKEN_QUERY) else { return false };
-    let mut e = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut value = 0u32;
     let mut len = 0;
-    let size = std::mem::size_of::<TOKEN_ELEVATION>() as u32;
-    // SAFETY: buffer and size belong together.
-    let ok = unsafe { GetTokenInformation(token.0, TokenElevation, (&raw mut e).cast(), size, &mut len) } != 0;
-    ok && e.TokenIsElevated != 0
+    // SAFETY: the pseudo handle is always valid; buffer and size belong
+    // together; the token is closed by OwnedHandle.
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let token = OwnedHandle(token);
+        GetTokenInformation(token.0, TokenUIAccess, (&raw mut value).cast(), 4, &mut len) != 0 && value != 0
+    }
 }
 
-/// Start a program with the user's normal rights, also when this app runs as
-/// administrator. It never falls back to starting it as administrator.
-pub fn start_program(program: &std::path::Path, arg: Option<&std::path::Path>) -> std::io::Result<()> {
+pub fn windows_dir() -> PathBuf {
+    std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()).into()
+}
+
+/// Start a program with the user's normal rights, whatever this app has.
+pub fn start_program(program: &Path, arg: Option<&Path>) -> std::io::Result<()> {
     const ERROR_ELEVATION_REQUIRED: i32 = 740;
-    let start = |program: &std::path::Path, arg: Option<&std::path::Path>| {
-        if is_elevated() {
-            start_as_shell_user(program, arg)
-        } else {
-            std::process::Command::new(program).args(arg).spawn().map(drop)
-        }
-    };
-    match start(program, arg) {
+    match start_under_explorer(program, arg) {
         // The program itself asks for administrator rights. Explorer shows
         // Windows' usual question for it.
         Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) && arg.is_none() => {
-            start(&windows_dir().join("explorer.exe"), Some(program))
+            start_under_explorer(&windows_dir().join("explorer.exe"), Some(program))
         }
         r => r,
     }
 }
 
-pub fn windows_dir() -> std::path::PathBuf {
-    std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()).into()
-}
-
-/// Start a program with the rights of the desktop (Explorer), which belongs to
-/// the logged-in user and doesn't run as administrator.
-fn start_as_shell_user(program: &std::path::Path, arg: Option<&std::path::Path>) -> std::io::Result<()> {
-    use windows_sys::Win32::Security::{
-        DuplicateTokenEx, SecurityImpersonation, TokenPrimary, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY,
-        TOKEN_DUPLICATE, TOKEN_QUERY,
-    };
+/// Start a program as a child of the desktop (Explorer). It gets Explorer's
+/// rights, which are the user's normal ones, instead of ours.
+fn start_under_explorer(program: &Path, arg: Option<&Path>) -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{
-        CreateProcessWithTokenW, OpenProcess, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+        CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList, OpenProcess, UpdateProcThreadAttribute,
+        EXTENDED_STARTUPINFO_PRESENT, PROCESS_CREATE_PROCESS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, STARTUPINFOEXW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
 
-    let quote = |p: &std::path::Path| format!("\"{}\"", p.display());
+    let quote = |p: &Path| format!("\"{}\"", p.display());
     let mut line = quote(program);
     if let Some(a) = arg {
         line += &format!(" {}", quote(a));
@@ -150,28 +137,55 @@ fn start_as_shell_user(program: &std::path::Path, arg: Option<&std::path::Path>)
     let mut line = wide(&line);
     let dir = program.parent().filter(|d| d.is_dir()).map(|d| wide(&d.to_string_lossy()));
 
-    // SAFETY: every pointer is to a live local; handles are checked before use
-    // and closed by OwnedHandle.
+    // SAFETY: every pointer is to a live local; the attribute list lives in
+    // `list`, which is big enough as Windows told us, and is deleted before it
+    // and the parent handle go away.
     unsafe {
         let mut pid = 0;
         GetWindowThreadProcessId(GetShellWindow(), &mut pid);
-        let shell = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if shell.is_null() {
+        let parent = OpenProcess(PROCESS_CREATE_PROCESS, 0, pid);
+        if parent.is_null() {
             return Err(std::io::Error::last_os_error());
         }
-        let shell = OwnedHandle(shell);
-        let token = process_token(shell.0, TOKEN_DUPLICATE)?;
-        let access = TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
-        let mut primary: HANDLE = std::ptr::null_mut();
-        if DuplicateTokenEx(token.0, access, std::ptr::null(), SecurityImpersonation, TokenPrimary, &mut primary) == 0 {
+        let parent = OwnedHandle(parent);
+
+        let mut size = 0;
+        InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size);
+        let mut list = vec![0usize; size.div_ceil(std::mem::size_of::<usize>())];
+        let list = list.as_mut_ptr().cast();
+        if InitializeProcThreadAttributeList(list, 1, 0, &mut size) == 0 {
             return Err(std::io::Error::last_os_error());
         }
-        let primary = OwnedHandle(primary);
-        let si = STARTUPINFOW { cb: std::mem::size_of::<STARTUPINFOW>() as u32, ..std::mem::zeroed() };
+        let mut si: STARTUPINFOEXW = std::mem::zeroed();
+        si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+        si.lpAttributeList = list;
         let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
         let dir = dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr());
-        if CreateProcessWithTokenW(primary.0, 0, std::ptr::null(), line.as_mut_ptr(), 0, std::ptr::null(), dir, &si, &mut pi) == 0 {
-            return Err(std::io::Error::last_os_error());
+        let ok = UpdateProcThreadAttribute(
+            list,
+            0,
+            PROC_THREAD_ATTRIBUTE_PARENT_PROCESS as usize,
+            (&raw const parent.0).cast(),
+            std::mem::size_of::<HANDLE>(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+        ) != 0
+            && CreateProcessW(
+                std::ptr::null(),
+                line.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                EXTENDED_STARTUPINFO_PRESENT,
+                std::ptr::null(),
+                dir,
+                (&raw const si).cast(),
+                &mut pi,
+            ) != 0;
+        let err = std::io::Error::last_os_error();
+        DeleteProcThreadAttributeList(list);
+        if !ok {
+            return Err(err);
         }
         drop((OwnedHandle(pi.hProcess), OwnedHandle(pi.hThread)));
     }
@@ -222,7 +236,7 @@ pub fn register_hotplug(tx: Sender<Cmd>) {
 
 /// Call `changed` whenever a file in `dir` is created, renamed or written.
 /// Waits on a Windows notification on its own thread; no polling.
-pub fn watch_dir(dir: std::path::PathBuf, changed: impl Fn() + Send + 'static) {
+pub fn watch_dir(dir: PathBuf, changed: impl Fn() + Send + 'static) {
     use windows_sys::Win32::Foundation::{INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
     use windows_sys::Win32::Storage::FileSystem::{
         FindFirstChangeNotificationW, FindNextChangeNotification, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
@@ -282,7 +296,8 @@ fn exe_of_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<String> {
         }
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
-            return None;
+            // Runs as administrator, or protects itself.
+            return corsair_core::icue::processes().into_iter().find(|(p, _)| *p == pid).map(|(_, name)| name);
         }
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;

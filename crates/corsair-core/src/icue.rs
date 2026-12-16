@@ -2,13 +2,22 @@
 //! or performance counters.
 
 /// Names of running processes that belong to iCUE / Corsair's services.
-#[cfg(windows)]
 pub fn running() -> Vec<String> {
+    let me = std::process::id();
+    let mut found: Vec<String> = processes().into_iter().filter(|(pid, name)| *pid != me && is_icue(name)).map(|(_, name)| name).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Id and file name of every running process. Unlike opening a process, this
+/// also works for programs that run as administrator.
+#[cfg(windows)]
+pub fn processes() -> Vec<(u32, String)> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 
     let mut found = Vec::new();
     // SAFETY: plain Win32 calls with a correctly sized, zeroed PROCESSENTRY32W;
@@ -18,27 +27,21 @@ pub fn running() -> Vec<String> {
         if snap == INVALID_HANDLE_VALUE {
             return found;
         }
-        let me = GetCurrentProcessId();
         let mut e: PROCESSENTRY32W = std::mem::zeroed();
         e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut ok = Process32FirstW(snap, &mut e) != 0;
         while ok {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            let name = String::from_utf16_lossy(&e.szExeFile[..len]);
-            if e.th32ProcessID != me && is_icue(&name) {
-                found.push(name);
-            }
+            found.push((e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..len])));
             ok = Process32NextW(snap, &mut e) != 0;
         }
         CloseHandle(snap);
     }
-    found.sort();
-    found.dedup();
     found
 }
 
 #[cfg(not(windows))]
-pub fn running() -> Vec<String> {
+pub fn processes() -> Vec<(u32, String)> {
     Vec::new()
 }
 

@@ -12,8 +12,10 @@ fn main() -> eframe::Result {
     if platform::focus_existing(TITLE) {
         return Ok(());
     }
+    const ICON: u32 = 64;
+    let icon = egui::IconData { rgba: corsair_core::icon::app_icon(ICON), width: ICON, height: ICON };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title(TITLE).with_inner_size([980.0, 720.0]).with_min_inner_size([900.0, 560.0]),
+        viewport: egui::ViewportBuilder::default().with_title(TITLE).with_icon(icon).with_inner_size([980.0, 720.0]).with_min_inner_size([900.0, 560.0]),
         ..Default::default()
     };
     eframe::run_native(

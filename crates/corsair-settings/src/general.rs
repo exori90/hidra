@@ -2,11 +2,15 @@
 
 use eframe::egui::{self, RichText};
 
-use crate::{theme, SettingsApp};
+use crate::{platform, theme, SettingsApp};
 
 pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     crate::heading(ui, "General", "The app itself.");
-    ui.checkbox(&mut app.cfg.start_with_windows, "Start with Windows");
+    // Tests don't look at the real machine.
+    let mut on = app.tray_running.is_some() && platform::autostart();
+    if ui.checkbox(&mut on, "Start with Windows").changed() {
+        app.save_error = platform::set_autostart(on).err();
+    }
     ui.label(RichText::new("Your buttons, lights and DPI steps work while the app is running.").small().weak());
     ui.add_space(14.0);
     ui.label(RichText::new("Battery").family(theme::bold()));

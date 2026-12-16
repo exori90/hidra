@@ -164,23 +164,23 @@ trait Driver {
   would avoid that (see open questions).
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to
   `%LOCALAPPDATA%\<app>\logs`, rotated.
-- Single instance via a named mutex. *Start with Windows* is a setting the app
-  checks when the login task starts it (`--login`).
-- **Runs as administrator.** Windows (UIPI) silently drops injected input while
-  a program that runs as administrator is in front, unless the sender does too.
-  A scheduled task with highest privileges starts the app at login without a
-  question. What follows from that:
-  - It is installed in Program Files. An exe that other programs could replace
-    must not be started as administrator.
-  - Everything it starts (bound programs, the settings window, Notepad) gets
-    Explorer's token, so it runs with the user's normal rights
-    (`win::start_program`). There is no fallback to administrator rights.
-  - The config file is writable by the user's programs, so nothing in it may
-    lead to an action with administrator rights other than sending input.
-  - Considered instead: `uiAccess` in the manifest, which needs no
-    administrator rights. Windows only honours it for a signed exe, so every PC
-    would have to trust a certificate we make ourselves. Worth another look if
-    the app ever gets a real code-signing certificate.
+- Single instance via a named mutex. *Start with Windows* is the user's Run value.
+- **Keys for programs that run as administrator.** Windows (UIPI) silently drops
+  injected input while such a program is in front, unless the sender has
+  `uiAccess`. Our manifest asks for it in release builds (`CORSAIR_UIACCESS`,
+  `crates/corsair-tray/build.rs`); Windows grants it to a signed exe in Program
+  Files. What follows from that:
+  - Windows refuses to start such an exe unsigned, from elsewhere, or with plain
+    `CreateProcess`; it has to go through the shell (`ShellExecute`).
+  - What the app starts (bound programs, the settings window, Notepad) becomes a
+    child of Explorer and gets its normal rights (`win::start_program`).
+  - Such programs can't be opened to read their name, so the name then comes
+    from the process list.
+  - Version 0.1 ran as administrator through a scheduled task instead. That
+    worked, but gave the app far more rights than it needs.
+- **Installer:** `installer/corsair-tray.iss` (Inno Setup), built and signed by
+  `tools/Publish.ps1`. It asks the running app to quit and waits, so the mouse is
+  never left in software mode.
 
 - Lighting and DPI steps (M3): live values sent through the same
   `SoftwareModeGuard`, which puts the old DPI back and closes the lighting

@@ -6,7 +6,7 @@ low-battery notification, and keyboard functions as needed, for Corsair's
 whole peripheral range. Rust, Windows first, portable design.
 
 No kernel driver, no service, no CPU or sensor monitoring: one tray app
-started at login by a scheduled task.
+started from the user's Run key.
 
 Status: mouse binds, per-program profiles, lighting and DPI work on the
 Scimitar RGB Elite. Battery is built but untested, for lack of a wireless
@@ -14,24 +14,29 @@ device. See the [plan](docs/plan.md).
 
 ## Install
 
+Run `corsair-tray-setup-<version>.exe`. It installs to Program Files, adds a
+Start menu entry and, if you leave the box ticked, starts the app with Windows.
+Run a newer one to update. Uninstall from Windows' Settings; your settings file
+stays.
+
+To build the installer:
+
 ```powershell
-cargo build --release -p corsair-tray -p corsair-settings
-.\tools\install-local.ps1
+.\tools\Publish.ps1
 ```
 
-Windows asks once for administrator rights. The script copies both programs to
-`C:\Program Files\corsair-tray` and adds two scheduled tasks, one that starts the
-app at login and one to start it by hand. Run it again to update, or with
-`-Uninstall` to remove it. Use a normal terminal, not one inside a packaged
-(MSIX) app, which may get private copies of the settings.
+It needs the Windows SDK, Inno Setup 6, and SimplySign Desktop connected, because
+both programs and the installer are signed. The result is in `target\dist`.
 
-The tray app runs as administrator because Windows otherwise drops the keys it
-sends to programs that do, such as some games. The settings window and
-everything a mouse button opens run with your normal rights.
+The signature isn't decoration. Windows drops the keys an app sends to programs
+that run as administrator, such as some games, unless the app has `uiAccess`, and
+it gives that only to signed programs in Program Files. The app itself doesn't
+run as administrator. A plain `cargo build` works too, only without reaching those
+programs.
 
 ## Use
 
-Click the tray icon to open the settings. Changes are saved and applied as you
+Click the tray icon, or *Corsair Tray* in the Start menu, to open the settings. Changes are saved and applied as you
 make them; *Undo changes* goes back to how things were when the window opened.
 
 - **Buttons:** click a button, then choose what it does. *Add a program* gives
