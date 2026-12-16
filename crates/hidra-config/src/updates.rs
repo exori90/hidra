@@ -21,9 +21,13 @@ pub fn version_text((a, b, c): Version) -> String {
     format!("{a}.{b}.{c}")
 }
 
+/// What the installer is called, around its version. On Linux the package
+/// manager does that work, so there it is only a note that there is something new.
+const NAME: (&str, &str) = if cfg!(windows) { ("hidra-setup-", ".exe") } else { ("new-", ".txt") };
+
 /// The installer's file name, as `tools/Publish.ps1` makes it.
 pub fn file_name(v: Version) -> String {
-    format!("hidra-setup-{}.exe", version_text(v))
+    format!("{}{}{}", NAME.0, version_text(v), NAME.1)
 }
 
 pub fn dir() -> PathBuf {
@@ -42,7 +46,7 @@ pub fn installers(dir: &Path) -> Vec<(Version, PathBuf)> {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let v = parse_version(name.strip_prefix("hidra-setup-")?.strip_suffix(".exe")?)?;
+            let v = parse_version(name.strip_prefix(NAME.0)?.strip_suffix(NAME.1)?)?;
             Some((v, e.path()))
         })
         .collect()
@@ -65,7 +69,8 @@ mod tests {
     fn only_newer_installers_are_pending() {
         let dir = std::env::temp_dir().join(format!("hidra-updates-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        for name in ["hidra-setup-0.0.1.exe", "hidra-setup-900.2.0.exe", "hidra-setup-900.10.0.exe", "hidra-setup-999.0.0.part", "x.exe"] {
+        let names = [(0, 0, 1), (900, 2, 0), (900, 10, 0)].map(file_name);
+        for name in names.iter().map(String::as_str).chain(["hidra-setup-999.0.0.part", "x.exe"]) {
             std::fs::write(dir.join(name), "").unwrap();
         }
         assert_eq!(pending(&dir).unwrap().0, (900, 10, 0));

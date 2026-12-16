@@ -17,8 +17,8 @@ use hidra_hid::{Brand, Found, HidApi, Notify, Supported};
 pub struct Logitech;
 
 /// G HUB, Gaming Software, Options, Options+ and SetPoint. G HUB's updater
-/// always runs and doesn't touch devices.
-const PROGRAMS: [&str; 7] = ["lghub.exe", "lghub_agent.exe", "lcore.exe", "logioptions.exe", "logioptionsplus.exe", "logioptionsplus_agent.exe", "setpoint.exe"];
+/// always runs and doesn't touch devices. On Linux: Solaar and LogiOps.
+const PROGRAMS: [&str; 9] = ["solaar", "logid", "lghub.exe", "lghub_agent.exe", "lcore.exe", "logioptions.exe", "logioptionsplus.exe", "logioptionsplus_agent.exe", "setpoint.exe"];
 
 impl Brand for Logitech {
     fn name(&self) -> &'static str {

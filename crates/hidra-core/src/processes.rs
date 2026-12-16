@@ -1,5 +1,5 @@
-//! Running programs, from a process snapshot (ToolHelp), not WMI or performance
-//! counters.
+//! Running programs: from a process snapshot (ToolHelp) on Windows, not WMI or
+//! performance counters, and from /proc on Linux.
 
 /// Id and file name of every running process. Unlike opening a process, this
 /// also works for programs that run as administrator.
@@ -31,7 +31,62 @@ pub fn processes() -> Vec<(u32, String)> {
     found
 }
 
-#[cfg(not(windows))]
+/// Id and name of every running program.
+#[cfg(target_os = "linux")]
+pub fn processes() -> Vec<(u32, String)> {
+    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse().ok());
+    pids.filter_map(|pid: u32| {
+        let dir = format!("/proc/{pid}");
+        let line = std::fs::read(format!("{dir}/cmdline")).ok()?;
+        let args: Vec<_> = line.split(|b| *b == 0).filter(|a| !a.is_empty()).map(String::from_utf8_lossy).collect();
+        // Other users' programs don't say where their file is.
+        let exe = std::fs::read_link(format!("{dir}/exe")).ok().map(|p| p.to_string_lossy().into_owned());
+        Some((pid, name(exe.as_deref(), &args)?))
+    })
+    .collect()
+}
+
+/// What people call a program: the name of its file, or of the script or
+/// Windows program that the file runs.
+#[cfg(any(target_os = "linux", test))]
+fn name<S: AsRef<str>>(exe: Option<&str>, args: &[S]) -> Option<String> {
+    let file = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
+    let first = args.first()?.as_ref();
+    // Wine puts the path of the Windows program first.
+    if first.contains('\\') || first.to_ascii_lowercase().ends_with(".exe") {
+        return Some(file(first));
+    }
+    let program = file(exe.map_or(first, |e| e.trim_end_matches(" (deleted)")));
+    let runs_others = ["python", "perl", "ruby", "bash", "dash", "sh", "node", "wine"].iter().any(|i| {
+        program.strip_prefix(i).is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') || rest == "64-preloader" || rest == "-preloader")
+    });
+    let script = args[1..].iter().map(AsRef::as_ref).find(|a| !a.starts_with('-')).filter(|_| runs_others);
+    Some(script.map_or(program, file))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn processes() -> Vec<(u32, String)> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_this_program() {
+        let us = processes().into_iter().find(|(pid, _)| *pid == std::process::id()).unwrap().1;
+        assert!(us.starts_with("hidra_core-"), "{us}");
+    }
+
+    #[test]
+    fn names() {
+        let name = |exe, args: &[&str]| name(exe, args).unwrap();
+        assert_eq!(name(Some("/usr/lib/firefox/firefox (deleted)"), &["firefox"]), "firefox");
+        assert_eq!(name(Some("/usr/bin/python3.12"), &["/usr/bin/python3", "-u", "/usr/bin/openrazer-daemon", "-F"]), "openrazer-daemon");
+        assert_eq!(name(Some("/usr/bin/python3.12"), &["python3"]), "python3.12");
+        assert_eq!(name(Some("/opt/wine64-preloader"), &["Z:\\Games\\My Game.exe", "-windowed"]), "My Game.exe");
+        assert_eq!(name(None, &["/usr/sbin/cupsd", "-l"]), "cupsd");
+        assert_eq!(name(Some("/usr/bin/shotwell"), &["shotwell", "a.png"]), "shotwell");
+    }
 }

@@ -12,6 +12,10 @@ hidra-core.workspace = true
 hidra-update.workspace = true
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wayland", "x11"] }
+rfd = { version = "0.18", default-features = false, features = ["wayland", "xdg-portal"] }
+
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18", default-features = false }
 windows-sys = { version = "0.61", features = [

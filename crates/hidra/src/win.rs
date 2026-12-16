@@ -26,33 +26,43 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-pub fn current_thread_id() -> u32 {
+/// Wakes the main thread.
+#[derive(Clone)]
+pub struct Waker(u32);
+
+impl Waker {
+    pub fn wake(&self) {
+        // SAFETY: posting a message with no pointers to a thread id.
+        unsafe { PostThreadMessageW(self.0, WM_WAKE, 0, 0) };
+    }
+}
+
+/// The main thread's message loop.
+pub struct MainLoop(std::marker::PhantomData<*const ()>);
+
+/// For the thread that calls this.
+pub fn main_loop() -> (Waker, MainLoop) {
     // SAFETY: no arguments, no preconditions.
-    unsafe { GetCurrentThreadId() }
+    (Waker(unsafe { GetCurrentThreadId() }), MainLoop(std::marker::PhantomData))
 }
 
-/// Wake the UI thread's message loop.
-pub fn post_wake(thread: u32) {
-    // SAFETY: posting a message with no pointers to a thread id.
-    unsafe { PostThreadMessageW(thread, WM_WAKE, 0, 0) };
-}
-
-/// Run the message loop. `on_wake` is called for our wake messages; tray and
-/// menu messages are dispatched to their hidden windows. Returns when
-/// `on_wake` returns false.
-pub fn message_loop(mut on_wake: impl FnMut() -> bool) {
-    // SAFETY: standard Win32 loop on a zeroed MSG owned by this frame.
-    unsafe {
-        let mut msg: MSG = std::mem::zeroed();
-        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-            if msg.hwnd.is_null() && msg.message == WM_WAKE {
-                if !on_wake() {
-                    return;
+impl MainLoop {
+    /// Calls `on_wake` for each wake-up; tray and menu messages are dispatched to
+    /// their hidden windows. Ends when `on_wake` returns false or Windows asks.
+    pub fn run(&self, mut on_wake: impl FnMut() -> bool) {
+        // SAFETY: standard Win32 loop on a zeroed MSG owned by this frame.
+        unsafe {
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                if msg.hwnd.is_null() && msg.message == WM_WAKE {
+                    if !on_wake() {
+                        return;
+                    }
+                    continue;
                 }
-                continue;
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
             }
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
         }
     }
 }
@@ -86,7 +96,7 @@ impl Drop for OwnedHandle {
 }
 
 /// Whether our keys reach programs that run as administrator.
-pub fn has_ui_access() -> bool {
+fn has_ui_access() -> bool {
     use windows_sys::Win32::Security::{GetTokenInformation, TokenUIAccess, TOKEN_QUERY};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     let mut token: HANDLE = std::ptr::null_mut();
@@ -103,18 +113,32 @@ pub fn has_ui_access() -> bool {
     }
 }
 
-pub fn windows_dir() -> PathBuf {
+/// For the log.
+pub fn about() -> String {
+    format!("uiAccess: {}", has_ui_access())
+}
+
+/// Show the settings file in an editor that everyone has.
+pub fn open_config(file: &Path) -> std::io::Result<()> {
+    start_program(&windows_dir().join("System32\\notepad.exe"), Some(&file.to_string_lossy()))
+}
+
+pub fn open_folder(folder: &Path) -> std::io::Result<()> {
+    start_program(&windows_dir().join("explorer.exe"), Some(&folder.to_string_lossy()))
+}
+
+fn windows_dir() -> PathBuf {
     std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()).into()
 }
 
 /// Start a program with the user's normal rights, whatever this app has.
-pub fn start_program(program: &Path, arg: Option<&Path>) -> std::io::Result<()> {
+pub fn start_program(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
     const ERROR_ELEVATION_REQUIRED: i32 = 740;
     match start_under_explorer(program, arg) {
         // The program itself asks for administrator rights. Explorer shows
         // Windows' usual question for it.
         Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) && arg.is_none() => {
-            start_under_explorer(&windows_dir().join("explorer.exe"), Some(program))
+            start_under_explorer(&windows_dir().join("explorer.exe"), Some(&program.to_string_lossy()))
         }
         r => r,
     }
@@ -122,17 +146,16 @@ pub fn start_program(program: &Path, arg: Option<&Path>) -> std::io::Result<()> 
 
 /// Start a program as a child of the desktop (Explorer). It gets Explorer's
 /// rights, which are the user's normal ones, instead of ours.
-fn start_under_explorer(program: &Path, arg: Option<&Path>) -> std::io::Result<()> {
+fn start_under_explorer(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{
         CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList, OpenProcess, UpdateProcThreadAttribute,
         EXTENDED_STARTUPINFO_PRESENT, PROCESS_CREATE_PROCESS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, STARTUPINFOEXW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
 
-    let quote = |p: &Path| format!("\"{}\"", p.display());
-    let mut line = quote(program);
+    let mut line = format!("\"{}\"", program.display());
     if let Some(a) = arg {
-        line += &format!(" {}", quote(a));
+        line += &format!(" \"{a}\"");
     }
     let mut line = wide(&line);
     let dir = program.parent().filter(|d| d.is_dir()).map(|d| wide(&d.to_string_lossy()));
@@ -433,12 +456,12 @@ mod tests {
     fn foreground() {
         let (tx, rx) = std::sync::mpsc::channel();
         track_foreground(tx);
-        let ui = current_thread_id();
+        let (waker, main_loop) = main_loop();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(90));
-            post_wake(ui);
+            waker.wake();
         });
-        message_loop(|| false);
+        main_loop.run(|| false);
         let seen: Vec<String> = rx.try_iter().filter_map(|c| if let Cmd::Foreground(f) = c { Some(f) } else { None }).collect();
         let profile = |name: &str, apps: Vec<String>| Profile { name: name.into(), apps, binds: Default::default() };
         let profiles = [profile("default", vec![]), profile("first program", seen.first().cloned().into_iter().collect())];

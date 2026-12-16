@@ -1,6 +1,6 @@
-//! What the window asks Windows: programs with an open window, the tray app,
-//! and file dialogs. Read-only except for "Start with Windows"
-//! and starting the tray app.
+//! What the window asks the system: programs with an open window, the tray app,
+//! and file dialogs. Read-only except for starting at login and starting the tray
+//! app.
 
 #[cfg(windows)]
 mod imp {
@@ -112,35 +112,69 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod imp {
+    use hidra_config::{linux, window};
+
     pub fn tray_running() -> bool {
-        true
+        window::holder(window::APP).is_some()
     }
+
+    /// Be the only settings window, or bring the one there is to the front.
     pub fn only_window() -> bool {
-        true
-    }
-    pub fn open_programs() -> Vec<String> {
-        Vec::new()
-    }
-    pub fn pick_program() -> Option<String> {
-        None
-    }
-    pub fn autostart() -> bool {
+        for _ in 0..200 {
+            if window::claim() {
+                return true;
+            }
+            if let Some(pid) = window::holder(window::SETTINGS) {
+                window::signal(pid, window::SHOW);
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         false
     }
-    pub fn set_autostart(_: bool) -> Result<(), String> {
-        Err("not supported on this system".into())
+
+    pub fn open_programs() -> Vec<String> {
+        linux::desktop::open_programs()
     }
-    pub fn open_next_to_us(_: &str) -> Result<(), String> {
-        Err("not supported on this system".into())
+
+    pub fn pick_program() -> Option<String> {
+        rfd::FileDialog::new().set_title("Choose a program").pick_file().map(|p| p.display().to_string())
     }
-    pub fn open(_: &str) -> Result<(), String> {
-        Err("not supported on this system".into())
+
+    fn tray_exe() -> Result<std::path::PathBuf, String> {
+        std::env::current_exe().map(|p| p.with_file_name("hidra")).map_err(|e| e.to_string())
     }
+
     pub fn start_tray() -> Result<(), String> {
-        Err("not supported on this system".into())
+        window::open(&tray_exe()?.to_string_lossy(), "--background")
+    }
+
+    /// Open a file or web page in the program for it.
+    pub fn open(what: &str) -> Result<(), String> {
+        window::open(what, "")
+    }
+
+    /// Open a file that was installed with this program: next to it, or where
+    /// packages put texts.
+    pub fn open_next_to_us(name: &str) -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let places = [exe.with_file_name(name), exe.with_file_name("../share/doc/hidra").join(name)];
+        let file = places.iter().find(|p| p.exists()).ok_or_else(|| format!("{name} is missing"))?;
+        open(&file.to_string_lossy())
+    }
+
+    pub fn autostart() -> bool {
+        hidra_config::autostart::enabled()
+    }
+
+    pub fn set_autostart(on: bool) -> Result<(), String> {
+        hidra_config::autostart::set(&tray_exe()?, on)
     }
 }
+
+/// How people here say "start at login".
+pub const AUTOSTART: &str = if cfg!(windows) { "Start with Windows" } else { "Start at login" };
 
 pub use imp::*;

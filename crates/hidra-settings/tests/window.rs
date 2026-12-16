@@ -107,10 +107,11 @@ fn new_user(builder: HarnessBuilder<SettingsApp>, path: &Path, status: Status) -
 #[test]
 fn the_welcome_page_is_shown_once() {
     let path = temp_config("welcome");
-    let status = Status { devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }] };
+    let status = Status { devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }], denied: vec!["G502".into()] };
     let mut w = new_user(Harness::builder(), &path, status);
     w.get_by_label_contains("Basilisk V3 Pro");
     w.get_by_label_contains("Corsair devices are left alone while its.exe is running");
+    w.get_by_label_contains("Linux doesn't let Hidra use G502");
     click(&mut w, "Look for new versions by itself");
     click(&mut w, "Get started");
     wait(&mut w);
@@ -329,7 +330,7 @@ fn pictures() {
         click(&mut w, "General");
         shot(&mut w, "general");
         let found = ["Basilisk V3 Pro", "K95 Platinum XT", "Arctis Pro Wireless"].map(String::from).to_vec();
-        shot(&mut new_user(Harness::builder().with_theme(theme).wgpu(), &temp_config("new"), Status { devices: found, paused: vec![] }), "welcome");
+        shot(&mut new_user(Harness::builder().with_theme(theme).wgpu(), &temp_config("new"), Status { devices: found, ..Status::default() }), "welcome");
         let mut c = run(Harness::builder().with_theme(theme).wgpu(), SettingsApp::open(path.clone()).with_crash("crash-1.txt".into()));
         shot(&mut c, "crash");
         let mut k = start_with(Harness::builder().with_theme(theme).wgpu(), &path, &["K95 Platinum XT", "Scimitar RGB Elite (Bragi)"]);

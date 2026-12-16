@@ -10,13 +10,14 @@ pub fn running() -> Vec<String> {
 
 /// iCUE's UI (`iCUE.exe`), its plugin hosts, and Corsair's services
 /// (`Corsair.Service.exe`, `CorsairCpuIdService.exe`, ...). Our own tools are
-/// named `corsair-*` (test programs `corsair_*`) and are excluded.
+/// named `corsair-*` (test programs `corsair_*`) and are excluded. On Linux:
+/// ckb-next and OpenLinkHub.
 pub fn is_icue(exe: &str) -> bool {
     let n = exe.to_ascii_lowercase();
     if n.starts_with("corsair-") || n.starts_with("corsair_") {
         return false;
     }
-    n.starts_with("icue") || n.starts_with("corsair") || n.starts_with("cuell")
+    n.starts_with("icue") || n.starts_with("corsair") || n.starts_with("cuell") || n == "ckb-next-daemon" || n == "openlinkhub"
 }
 
 #[cfg(test)]

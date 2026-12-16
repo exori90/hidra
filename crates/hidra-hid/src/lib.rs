@@ -2,12 +2,14 @@
 //! physical device, read their report descriptors, and run one request/reply
 //! exchange at a time on a vendor collection. Also the [`Brand`] trait.
 
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod raw;
 
 use std::ffi::CString;
 use std::time::{Duration, Instant};
 
-use hidra_core::descriptor::{self, Collection};
+use hidra_core::descriptor::{self, Collection, Report, ReportKind};
 use hidra_core::framing::Framing;
 use hidra_core::Device;
 pub use hidapi::{BusType, HidApi, HidError};
@@ -45,6 +47,10 @@ pub struct PhysicalDevice {
 pub fn enumerate(api: &HidApi, vid: u16) -> Vec<PhysicalDevice> {
     let mut out: Vec<PhysicalDevice> = Vec::new();
     for d in api.device_list().filter(|d| d.vendor_id() == vid) {
+        #[cfg(target_os = "linux")]
+        if linux::behind_receiver(d.path()) {
+            continue;
+        }
         let serial = d.serial_number().unwrap_or_default().to_string();
         let info = CollectionInfo {
             path: d.path().to_owned(),
@@ -101,6 +107,41 @@ impl From<HidError> for Error {
 /// the device (on Windows the descriptor is rebuilt from cached data).
 pub struct Handle {
     dev: hidapi::HidDevice,
+    /// `None` on Windows, where each collection has its own path.
+    part: Option<Part>,
+}
+
+/// One collection of an interface. Other systems only give us the interface as a
+/// whole, so we do what Windows does: only this collection's reports come in,
+/// and what we send is made as long as the device wants it.
+struct Part {
+    collections: Vec<Collection>,
+    /// Whether any report of the interface has a number.
+    numbered: bool,
+}
+
+impl Part {
+    fn new(all: Vec<Collection>, usage_page: u16, usage: u16) -> Self {
+        let numbered = all.iter().flat_map(|c| &c.reports).any(|r| r.id != 0);
+        let ours = |c: &Collection| (c.usage_page, c.usage) == (usage_page, usage);
+        let collections = if all.iter().any(ours) { all.into_iter().filter(ours).collect() } else { all };
+        Self { collections, numbered }
+    }
+
+    fn reports(&self, kind: ReportKind) -> impl Iterator<Item = &Report> {
+        self.collections.iter().flat_map(move |c| c.reports_of(kind))
+    }
+
+    fn has_input(&self, report: &[u8]) -> bool {
+        !self.numbered || self.reports(ReportKind::Input).any(|r| report.first() == Some(&r.id))
+    }
+
+    fn full(&self, kind: ReportKind, report: &[u8]) -> Vec<u8> {
+        let len = self.reports(kind).find(|r| report.first() == Some(&r.id)).map_or(0, |r| r.bytes() + 1);
+        let mut full = report.to_vec();
+        full.resize(len.max(report.len()), 0);
+        full
+    }
 }
 
 impl PhysicalDevice {
@@ -112,7 +153,11 @@ impl PhysicalDevice {
 
 impl Handle {
     pub fn open(api: &HidApi, info: &CollectionInfo) -> Result<Self, Error> {
-        Ok(Self { dev: api.open_path(&info.path)? })
+        let mut handle = Self { dev: api.open_path(&info.path)?, part: None };
+        if !cfg!(windows) {
+            handle.part = Some(Part::new(handle.collections()?, info.usage_page, info.usage));
+        }
+        Ok(handle)
     }
 
     pub fn raw_descriptor(&self) -> Result<Vec<u8>, Error> {
@@ -126,20 +171,40 @@ impl Handle {
     /// Returns an empty vector on timeout.
     pub fn read_timeout(&self, buf_len: usize, timeout_ms: i32) -> Result<Vec<u8>, Error> {
         let mut buf = vec![0u8; buf_len];
-        let n = self.dev.read_timeout(&mut buf, timeout_ms)?;
+        let n = self.read_into(&mut buf, timeout_ms)?;
         buf.truncate(n);
         Ok(buf)
     }
 
+    /// Like `read_timeout`; returns the length, 0 on timeout.
+    fn read_into(&self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, Error> {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(0) as u64);
+        let mut left = timeout_ms;
+        loop {
+            let n = self.dev.read_timeout(buf, left)?;
+            if n == 0 || self.part.as_ref().is_none_or(|p| p.has_input(&buf[..n])) {
+                return Ok(n);
+            }
+            // Below 0 means to wait forever.
+            if timeout_ms > 0 {
+                left = deadline.saturating_duration_since(Instant::now()).as_millis() as i32;
+            }
+        }
+    }
+
+    fn full<'a>(&self, kind: ReportKind, report: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+        self.part.as_ref().map_or(report.into(), |p| p.full(kind, report).into())
+    }
+
     /// Send one output report, report ID first (0 if the device has none).
     pub fn write(&self, report: &[u8]) -> Result<(), Error> {
-        self.dev.write(report)?;
+        self.dev.write(&self.full(ReportKind::Output, report))?;
         Ok(())
     }
 
     /// Send one feature report, report ID first (0 if the device has none).
     pub fn send_feature(&self, report: &[u8]) -> Result<(), Error> {
-        self.dev.send_feature_report(report)?;
+        self.dev.send_feature_report(&self.full(ReportKind::Feature, report))?;
         Ok(())
     }
 
@@ -150,7 +215,10 @@ impl Handle {
     }
 
     pub fn collections(&self) -> Result<Vec<Collection>, Error> {
-        descriptor::parse(&self.raw_descriptor()?).map_err(Error::Descriptor)
+        match &self.part {
+            Some(p) => Ok(p.collections.clone()),
+            None => descriptor::parse(&self.raw_descriptor()?).map_err(Error::Descriptor),
+        }
     }
 }
 
@@ -194,7 +262,7 @@ impl Channel {
 
         // Drain stale input so an old report isn't taken for the reply.
         for _ in 0..64 {
-            let n = self.handle.dev.read_timeout(&mut buf, 0)?;
+            let n = self.handle.read_into(&mut buf, 0)?;
             if n == 0 {
                 break;
             }
@@ -202,7 +270,7 @@ impl Channel {
         }
 
         ex.sent = self.framing.frame(payload).ok_or(Error::PayloadTooLong)?;
-        self.handle.dev.write(&ex.sent)?;
+        self.handle.write(&ex.sent)?;
 
         let deadline = Instant::now() + self.timeout;
         while ex.received.len() < 32 {
@@ -210,7 +278,7 @@ impl Channel {
             if left.is_zero() {
                 break;
             }
-            let n = self.handle.dev.read_timeout(&mut buf, left.as_millis().max(1) as i32)?;
+            let n = self.handle.read_into(&mut buf, left.as_millis().max(1) as i32)?;
             if n == 0 {
                 break;
             }
@@ -250,7 +318,7 @@ pub struct Skipped {
     pub reason: String,
 }
 
-/// Something happened that Windows doesn't announce.
+/// Something happened that the system doesn't announce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     /// A device came or went behind a receiver.
@@ -289,8 +357,37 @@ pub trait Brand: Send {
     /// Every device of this brand we know of and want to support.
     fn supported(&self) -> Vec<Supported>;
     /// Open the connected devices we know. Only harmless requests may be sent.
-    /// `notify` is for changes Windows doesn't announce.
+    /// `notify` is for changes the system doesn't announce.
     fn discover(&self, api: &HidApi, notify: &Notify) -> Found;
     /// Undo everything on every device, also from a panic or at shutdown.
     fn restore_all(&self);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_collection_of_an_interface() {
+        // A mouse in report 1, and vendor reports 6 (3 bytes in) and 7 (4 bytes out).
+        let desc = [
+            0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 1, 0x75, 8, 0x95, 4, 0x81, 2, 0xC0, //
+            0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x85, 6, 0x95, 3, 0x81, 2, 0x85, 7, 0x95, 4, 0x91, 2, 0xC0,
+        ];
+        let p = Part::new(descriptor::parse(&desc).unwrap(), 0xFF00, 1);
+        assert_eq!(p.collections.len(), 1);
+        assert!(p.has_input(&[6, 1, 2, 3]) && !p.has_input(&[1, 0, 0, 0, 0]));
+        assert_eq!(p.full(ReportKind::Output, &[7, 9]), [7, 9, 0, 0, 0]);
+        assert_eq!(p.full(ReportKind::Feature, &[7, 9]), [7, 9], "there is none, so as it is");
+        let p = Part::new(descriptor::parse(&desc).unwrap(), 0, 0);
+        assert_eq!(p.collections.len(), 2, "the system doesn't say which");
+    }
+
+    #[test]
+    fn reports_without_numbers() {
+        let desc = [0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x75, 8, 0x95, 3, 0x81, 2, 0x95, 2, 0x91, 2, 0xC0];
+        let p = Part::new(descriptor::parse(&desc).unwrap(), 0xFF00, 1);
+        assert!(p.has_input(&[6, 1, 2]));
+        assert_eq!(p.full(ReportKind::Output, &[0, 9]), [0, 9, 0]);
+    }
 }

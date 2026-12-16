@@ -14,6 +14,9 @@ fn main() -> eframe::Result {
     if std::env::args().any(|a| a == "--check-update") {
         std::process::exit(i32::from(hidra_update::check().is_err()));
     }
+    // Before anything starts a thread.
+    #[cfg(target_os = "linux")]
+    listen();
     let mut error = None;
     if std::env::args().any(|a| a == "--install-update") {
         match hidra_update::install() {
@@ -26,13 +29,12 @@ fn main() -> eframe::Result {
     }
     #[cfg(windows)]
     hidra_config::set_app_id();
-    #[cfg(windows)]
-    hidra_config::crash::install("hidra-settings.exe", env!("CARGO_PKG_VERSION"), || {});
+    hidra_config::crash::install(if cfg!(windows) { "hidra-settings.exe" } else { "hidra-settings" }, env!("CARGO_PKG_VERSION"), || {});
     hidra_config::migrate();
     const ICON: u32 = 64;
     let icon = egui::IconData { rgba: hidra_core::icon::app_icon(ICON), width: ICON, height: ICON };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title(TITLE).with_icon(icon).with_inner_size([980.0, 720.0]).with_min_inner_size([900.0, 560.0]),
+        viewport: egui::ViewportBuilder::default().with_title(TITLE).with_icon(icon).with_app_id("hidra").with_inner_size([980.0, 720.0]).with_min_inner_size([900.0, 560.0]),
         ..Default::default()
     };
     eframe::run_native(
@@ -40,7 +42,34 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::apply(&cc.egui_ctx);
+            #[cfg(target_os = "linux")]
+            let _ = WINDOW.set(cc.egui_ctx.clone());
             Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check().with_welcome().with_error(error)))
         }),
     )
+}
+
+#[cfg(target_os = "linux")]
+static WINDOW: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
+
+/// The tray app closes this window, and starting the settings again brings it to
+/// the front. Both come as signals.
+#[cfg(target_os = "linux")]
+fn listen() {
+    use hidra_config::{linux::on_signals, window::SHOW};
+    const END: [i32; 3] = [15, 2, 1];
+    on_signals(&[END[0], END[1], END[2], SHOW], |signal| {
+        if let Some(w) = WINDOW.get() {
+            use egui::ViewportCommand::{Close, Focus, Minimized};
+            let commands = if signal == SHOW { vec![Minimized(false), Focus] } else { vec![Close] };
+            commands.into_iter().for_each(|c| w.send_viewport_cmd(c));
+            w.request_repaint();
+        }
+        if END.contains(&signal) {
+            // A hidden window doesn't draw, and so wouldn't see it. Changes are
+            // saved a moment after they are made.
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            std::process::exit(0);
+        }
+    });
 }

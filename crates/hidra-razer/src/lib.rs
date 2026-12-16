@@ -15,8 +15,8 @@ use hidra_hid::{Brand, Found, HidApi, Notify, Supported};
 
 pub struct Razer;
 
-/// Synapse 4, 3 and 2.
-const PROGRAMS: [&str; 5] = ["razerappengine.exe", "razer synapse 3.exe", "razer synapse service process.exe", "rzsynapse.exe", "razer synapse.exe"];
+/// Synapse 4, 3 and 2, and OpenRazer on Linux.
+const PROGRAMS: [&str; 6] = ["openrazer-daemon", "razerappengine.exe", "razer synapse 3.exe", "razer synapse service process.exe", "rzsynapse.exe", "razer synapse.exe"];
 
 impl Brand for Razer {
     fn name(&self) -> &'static str {

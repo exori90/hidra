@@ -1,0 +1,42 @@
+# Lets whoever sits at the screen use these devices without being root, and lets
+# Hidra press keys for the buttons you bind. Only for the person who is logged in
+# there (uaccess), not for other accounts.
+
+# HyperX (HP)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:03F0:*", TAG+="uaccess"
+
+# Logitech
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:046D:*", TAG+="uaccess"
+
+# Wooting, older
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:03EB:FF0*", TAG+="uaccess"
+
+# Glorious (PixArt)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:093A:*", TAG+="uaccess"
+
+# HyperX (Kingston)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:0951:*", TAG+="uaccess"
+
+# ASUS
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:0B05:*", TAG+="uaccess"
+
+# SteelSeries
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:1038:*", TAG+="uaccess"
+
+# Razer
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:1532:*", TAG+="uaccess"
+
+# Corsair
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:1B1C:*", TAG+="uaccess"
+
+# Glorious (Sinowealth)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:258A:*", TAG+="uaccess"
+
+# Wooting
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:31E3:*", TAG+="uaccess"
+
+# Glorious
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="*:3794:*", TAG+="uaccess"
+
+# A keyboard and mouse made by software
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"

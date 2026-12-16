@@ -19,6 +19,8 @@ pub struct Snapshot {
     pub devices: Vec<DeviceState>,
     /// Brands we leave alone because of their own software.
     pub paused: Vec<Paused>,
+    /// What the system doesn't let us use, on Linux.
+    pub denied: Vec<String>,
 }
 
 impl DeviceState {
@@ -56,11 +58,12 @@ impl Snapshot {
     }
 
     pub fn lines(&self) -> Vec<String> {
-        if self.paused.is_empty() && self.devices.is_empty() {
+        if self.paused.is_empty() && self.devices.is_empty() && self.denied.is_empty() {
             return vec!["No devices found".into()];
         }
         let paused = self.paused.iter().map(|p| format!("{}: paused, {} is running", p.brand, p.program));
-        paused.chain(self.devices.iter().map(DeviceState::line)).collect()
+        let denied = self.denied.iter().map(|d| format!("{d}: not allowed to use it"));
+        paused.chain(denied).chain(self.devices.iter().map(DeviceState::line)).collect()
     }
 
     pub fn tooltip(&self) -> String {
@@ -113,7 +116,7 @@ mod tests {
                 battery: Some(Battery { percent: Some(p), state: s }),
                 step: 1,
             }],
-            paused: vec![],
+            ..Snapshot::default()
         }
     }
 

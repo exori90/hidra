@@ -543,6 +543,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             }
         }
 
+        #[cfg(target_os = "linux")]
+        {
+            snap.denied = api.as_ref().map(hidra_hid::linux::denied).unwrap_or_default();
+            if !crate::input::init() {
+                snap.denied.push("a virtual keyboard for your buttons".into());
+            }
+        }
+
         // Only what is there now; with none, the last ones stay.
         let mut mice: Vec<&ModelInfo> = held.iter().flat_map(|h| &h.devices).filter_map(|d| Some(d.mouse.as_deref()?.model())).collect();
         mice.dedup();
@@ -552,7 +560,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             }
         }
 
-        let status = Status { devices: snap.devices.iter().map(|d| d.name.clone()).collect(), paused: snap.paused.clone() };
+        let status = Status { devices: snap.devices.iter().map(|d| d.name.clone()).collect(), paused: snap.paused.clone(), denied: snap.denied.clone() };
         if let Err(e) = status::save(&status::path(), &status) {
             tracing::warn!("{e}");
         }

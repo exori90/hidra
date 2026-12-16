@@ -1,4 +1,4 @@
-//! The General page: start with Windows, updates and the battery warning.
+//! The General page: start at login, updates and the battery warning.
 
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
@@ -24,7 +24,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     // Tests don't look at the real machine.
     let real = app.tray_running.is_some();
     let mut on = real && platform::autostart();
-    if ui.checkbox(&mut on, "Start with Windows").changed() {
+    if ui.checkbox(&mut on, platform::AUTOSTART).changed() {
         app.save_error = platform::set_autostart(on).err();
     }
     ui.label(RichText::new("Your buttons, lights and DPI steps work while the app is running.").small().weak());
@@ -81,7 +81,7 @@ fn update(app: &mut SettingsApp, ui: &mut egui::Ui, real: bool) {
     let ready = real.then(|| updates::pending(&updates::dir())).flatten();
     ui.horizontal(|ui| {
         if let Some((v, _)) = ready {
-            if ui.button(format!("Install version {}", version_text(v))).clicked() {
+            if ui.button(format!("{} version {}", if cfg!(windows) { "Install" } else { "Get" }, version_text(v))).clicked() {
                 app.save();
                 app.save_error = hidra_update::install().err();
             }

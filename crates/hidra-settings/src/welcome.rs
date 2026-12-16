@@ -26,7 +26,11 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     for line in [
         "Nothing on your devices changes until you change it here.",
         "Most devices go back to how they were when you quit Hidra. Unplug the others to undo what you set.",
-        "Hidra stays next to the clock. Click the blue mouse there to open this window.",
+        if cfg!(windows) {
+            "Hidra stays next to the clock. Click the blue mouse there to open this window."
+        } else {
+            "Hidra stays in the panel. Click the blue mouse there to open this window, or start Hidra again."
+        },
     ] {
         ui.label(format!("•  {line}"));
     }
@@ -34,7 +38,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
 
     let real = app.tray_running.is_some();
     let mut on = real && platform::autostart();
-    if ui.checkbox(&mut on, "Start with Windows").changed() && real {
+    if ui.checkbox(&mut on, platform::AUTOSTART).changed() && real {
         app.save_error = platform::set_autostart(on).err();
     }
     crate::general::look_for_updates(app, ui);

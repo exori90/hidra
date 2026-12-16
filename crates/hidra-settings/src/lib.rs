@@ -22,10 +22,7 @@ use hidra_config::{Config, ProfileConfig};
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText};
 
-#[cfg(windows)]
 pub use hidra_config::window::TITLE;
-#[cfg(not(windows))]
-pub const TITLE: &str = "Hidra settings";
 /// Seconds to wait after the last change before saving, so dragging a slider
 /// is one save.
 const SAVE_DELAY: f64 = 0.3;
@@ -62,7 +59,7 @@ pub struct SettingsApp {
     mouse: usize,
     buttons: buttons::State,
     macros: macros::State,
-    /// `None` when nobody asked Windows (tests).
+    /// `None` when nobody asked the system (tests).
     tray_running: Option<bool>,
     had_focus: bool,
     update: general::Update,
@@ -363,6 +360,14 @@ impl SettingsApp {
                 });
             });
         } else {
+            if !self.status.denied.is_empty() {
+                banner(ui, |ui| {
+                    ui.label(format!("Linux doesn't let Hidra use {}.", self.status.denied.join(", ")));
+                    if ui.link("How to allow it").clicked() && self.tray_running.is_some() {
+                        self.save_error = platform::open(ACCESS).err();
+                    }
+                });
+            }
             for p in &self.status.paused {
                 banner(ui, |ui| {
                     ui.label(format!("{} devices are left alone while {} is running. Quit it to use them here.", p.brand, p.program));
@@ -400,6 +405,8 @@ impl SettingsApp {
         });
     }
 }
+
+const ACCESS: &str = "https://github.com/exori90/hidra/blob/main/docs/linux.md#access-to-devices";
 
 fn banner(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
     let fill = if ui.visuals().dark_mode { Color32::from_rgb(72, 54, 18) } else { Color32::from_rgb(255, 240, 205) };
