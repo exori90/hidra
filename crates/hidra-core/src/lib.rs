@@ -1,22 +1,23 @@
-//! Family drivers and the device model (docs/architecture.md).
+//! What every brand shares: the device model, button actions, lighting
+//! effects, and the traits a brand module implements (docs/architecture.md).
 //!
 //! Drivers talk to hardware only through [`Transport`], so they can be tested
-//! with [`fake::FakeTransport`] replaying recorded exchanges. Milestone 2
-//! scope: battery only, GET requests only.
+//! with [`fake::FakeTransport`] replaying recorded exchanges.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod battery;
 pub mod binds;
-pub mod driver;
+pub mod descriptor;
 pub mod fake;
+pub mod framing;
 pub mod icon;
-pub mod icue;
 pub mod lighting;
-pub mod onboard;
-pub mod safety;
+mod model;
+pub mod processes;
 
-pub use corsair_proto::battery::ChargeState;
-pub use driver::{BragiDriver, Driver, HeadsetLegacyDriver, NxpDriver};
+pub use battery::{Battery, ChargeState};
+pub use model::{ButtonGroup, ModelInfo};
 
 use std::sync::{Arc, Mutex};
 
@@ -43,21 +44,6 @@ pub trait Transport: Send {
     ) -> Result<Option<Vec<u8>>, TransportError>;
 }
 
-/// Unsolicited input reports (button events) from a device's event
-/// collection.
-pub trait EventSource: Send {
-    /// One report, or an empty vector after `timeout_ms`.
-    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, TransportError>;
-}
-
-/// What a Bragi device needs for writes (software mode, key map).
-#[derive(Clone)]
-pub struct BragiControl {
-    pub transport: SharedTransport,
-    pub target: u8,
-    pub packet_size: usize,
-}
-
 /// A transport shared by a receiver and its paired devices.
 pub type SharedTransport = Arc<Mutex<Box<dyn Transport>>>;
 
@@ -65,12 +51,46 @@ pub fn share(t: impl Transport + 'static) -> SharedTransport {
     Arc::new(Mutex::new(Box::new(t)))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Battery {
-    /// `None` when the device reports a state but no usable level
-    /// (e.g. a headset that is switched off).
-    pub percent: Option<u8>,
-    pub state: ChargeState,
+pub trait Driver: Send {
+    /// `Ok(None)` when the device has no battery (wired device, property not
+    /// supported) or doesn't answer.
+    fn battery(&mut self) -> Result<Option<Battery>, TransportError>;
+}
+
+/// The button states of a mouse we have taken over.
+pub trait ButtonSource: Send {
+    /// One bit per button, or `None` if nothing changed within `timeout_ms`.
+    fn read(&mut self, timeout_ms: i32) -> Result<Option<u32>, TransportError>;
+}
+
+/// A mouse we have taken over. Dropping it gives the mouse back as it was.
+pub trait MouseControl: Send + Sync {
+    /// Keep the mouse ours; call this at least every 20 s. `false` if
+    /// something else took it away.
+    fn heartbeat(&self) -> Result<bool, TransportError>;
+    /// 1 = the button works as usual, 0 = it only reports to us.
+    fn set_key_map(&self, map: &[u8]) -> Result<(), TransportError>;
+    /// Show live colours, one per LED in the model's order.
+    fn set_lighting(&self, leds: &[[u8; 3]]) -> Result<(), TransportError>;
+    /// Make sure the device's own brightness doesn't dim our colours. True if
+    /// it had to be changed.
+    fn ensure_full_brightness(&self) -> Result<bool, TransportError>;
+    /// Set the live DPI on both axes.
+    fn set_dpi(&self, value: u16) -> Result<(), TransportError>;
+    fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError>;
+}
+
+/// What taking a mouse over gives.
+pub type TakenOver = (Arc<dyn MouseControl>, Box<dyn ButtonSource>);
+
+/// A mouse whose buttons, lights and DPI the app can handle.
+pub trait Mouse: Send {
+    fn model(&self) -> &'static ModelInfo;
+    /// Take the mouse over. Works once per discovery.
+    fn take_over(&mut self) -> Result<TakenOver, TransportError>;
+    /// Put the mouse back to normal if a crash or another program left it
+    /// taken over. True if it was.
+    fn tidy_up(&mut self) -> Result<bool, TransportError>;
 }
 
 /// A device the app shows: a directly connected peripheral, or a device paired
@@ -78,56 +98,13 @@ pub struct Battery {
 pub struct Device {
     /// Stable identity across polls: product ID, serial and target.
     pub key: String,
-    pub pid: u16,
     pub name: String,
-    pub category: String,
     pub driver: Box<dyn Driver>,
-    /// Bragi devices: what software binds need.
-    pub bragi: Option<BragiControl>,
-    /// The event collection, when the device has one we can open.
-    pub events: Option<Box<dyn EventSource>>,
+    pub mouse: Option<Box<dyn Mouse>>,
 }
 
 impl std::fmt::Debug for Device {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Device").field("key", &self.key).field("name", &self.name).finish()
-    }
-}
-
-/// Display name for a product ID: the table's name, else a hex placeholder.
-pub fn product_name(pid: u16) -> String {
-    match corsair_devices::lookup(pid) {
-        Some(i) => title_case(i.name),
-        None => format!("Corsair device {pid:04X}"),
-    }
-}
-
-/// Product words Corsair itself writes in capitals.
-const KEEP_UPPER: &[&str] = &["VOID", "SCUF", "MAKR"];
-
-/// "SCIMITAR RGB ELITE" -> "Scimitar RGB Elite". Short all-caps words and
-/// words with digits (RGB, K70, HS80) stay as they are.
-pub fn title_case(name: &str) -> String {
-    name.split(' ')
-        .map(|w| {
-            if w.len() <= 3 || KEEP_UPPER.contains(&w) || w.chars().any(|c| c.is_ascii_digit()) || !w.chars().all(|c| c.is_ascii_uppercase()) {
-                w.to_string()
-            } else {
-                let mut c = w.chars();
-                let first = c.next().unwrap();
-                first.to_string() + &c.as_str().to_ascii_lowercase()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn title_case() {
-        assert_eq!(super::title_case("SCIMITAR RGB ELITE"), "Scimitar RGB Elite");
-        assert_eq!(super::title_case("HS80 MAX WIRELESS"), "HS80 MAX Wireless");
-        assert_eq!(super::title_case("VOID (family)"), "VOID (family)");
     }
 }

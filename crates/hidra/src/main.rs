@@ -1,12 +1,13 @@
-//! hidra: battery for Corsair wireless devices in the notification
-//! area (milestone 2) and software mouse binds (milestone 3).
+//! Hidra: batteries in the notification area, and mouse buttons, lighting and
+//! DPI done in software.
 //!
-//! Battery is read-only. Binds switch the mouse to software mode only when a
-//! profile binds something; the mode and key map are restored on Quit, on
-//! logoff/shutdown, on panic, and at the next start after a crash.
+//! Batteries are only read. A mouse is taken over only when the settings ask
+//! for something; it is given back on Quit, on logoff/shutdown, on panic, and
+//! at the next start after a crash.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod brands;
 mod dpi;
 mod icon;
 #[cfg(windows)]
@@ -50,7 +51,7 @@ fn main() {
     let mut cfg = config::load();
     std::panic::set_hook(Box::new(|info| {
         tracing::error!("panic: {info}; restoring devices");
-        hidra_core::safety::restore_all();
+        brands::restore_all();
     }));
     win::watch_session_end();
 
@@ -135,13 +136,7 @@ fn main() {
             for it in device_items.drain(..) {
                 let _ = menu.remove(&it);
             }
-            let lines: Vec<String> = if !snap.icue.is_empty() {
-                vec![format!("Paused: iCUE is running ({})", snap.icue.join(", "))]
-            } else if snap.devices.is_empty() {
-                vec!["No devices found".into()]
-            } else {
-                snap.devices.iter().map(state::DeviceState::line).collect()
-            };
+            let lines = snap.lines();
             status.set_text(lines.first().cloned().unwrap_or_default());
             for (i, l) in lines.iter().enumerate().skip(1) {
                 let it = MenuItem::new(l, false, None);

@@ -1,16 +1,9 @@
 //! One driver per protocol family. Milestone 2: battery via GET only.
 
-use corsair_proto::battery::ChargeState;
 use corsair_proto::bragi::{self, Property, Status};
 use corsair_proto::{headset_legacy, nxp};
 
-use crate::{Battery, SharedTransport, TransportError};
-
-pub trait Driver: Send {
-    /// `Ok(None)` when the device has no battery (wired device, property not
-    /// supported) or doesn't answer.
-    fn battery(&mut self) -> Result<Option<Battery>, TransportError>;
-}
+use hidra_core::{Battery, ChargeState, Driver, SharedTransport, TransportError};
 
 // ---------------------------------------------------------------------------
 // Bragi
@@ -166,8 +159,8 @@ impl Driver for HeadsetLegacyDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake::FakeTransport;
-    use crate::share;
+    use hidra_core::fake::FakeTransport;
+    use hidra_core::share;
 
     // Replies as observed on the Scimitar RGB Elite (docs/protocol/bragi.md).
     const NOT_SUPPORTED: &[u8] = &[0x00, 0x02, 0x05, 0x00];

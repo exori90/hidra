@@ -1,9 +1,9 @@
-# corsair
+# Hidra
 
-A small user-mode replacement for Corsair iCUE: mouse button binds with
-per-app profiles, battery level and charging state in the tray with a
-low-battery notification, and keyboard functions as needed, for Corsair's
-whole peripheral range. Rust, Windows first, portable design.
+One small user-mode app for gaming peripherals of different brands, instead of
+one big program per brand: mouse button binds with per-app profiles, lighting,
+DPI steps, and batteries in the tray with a low-battery notification. Rust,
+Windows first, portable design. Not connected to any of the brands.
 
 No kernel driver, no service, no CPU or sensor monitoring: one tray app
 started from the user's Run key.

@@ -1,6 +1,6 @@
 //! NXP protocol: GET field requests (docs/protocol/nxp.md). GET only.
 
-use crate::battery::ChargeState;
+use hidra_core::ChargeState;
 
 pub const CMD_GET: u8 = 0x0E;
 pub const FIELD_IDENT: u8 = 0x01;

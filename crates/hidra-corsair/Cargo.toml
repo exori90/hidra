@@ -1,0 +1,13 @@
+[package]
+name = "hidra-corsair"
+description = "Corsair devices: drivers, discovery, software mode and iCUE detection."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corsair-devices.workspace = true
+corsair-proto.workspace = true
+hidra-core.workspace = true
+hidra-hid.workspace = true

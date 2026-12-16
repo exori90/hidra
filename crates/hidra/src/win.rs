@@ -297,7 +297,7 @@ fn exe_of_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<String> {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
             // Runs as administrator, or protects itself.
-            return hidra_core::icue::processes().into_iter().find(|(p, _)| *p == pid).map(|(_, name)| name);
+            return hidra_core::processes::processes().into_iter().find(|(p, _)| *p == pid).map(|(_, name)| name);
         }
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;
@@ -367,7 +367,7 @@ unsafe extern "system" fn session_wndproc(
         WM_ENDSESSION => {
             if wparam != 0 {
                 tracing::info!("session ending: restoring devices");
-                hidra_core::safety::restore_all();
+                crate::brands::restore_all();
             }
             0
         }

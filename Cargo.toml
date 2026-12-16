@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 corsair-proto = { path = "crates/corsair-proto" }
 corsair-devices = { path = "crates/corsair-devices" }
+hidra-corsair = { path = "crates/hidra-corsair" }
 hidra-hid = { path = "crates/hidra-hid" }
 hidra-core = { path = "crates/hidra-core" }
 hidra-update = { path = "crates/hidra-update" }

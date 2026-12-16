@@ -8,10 +8,7 @@
 
 #![forbid(unsafe_code)]
 
-pub mod battery;
 pub mod bragi;
-pub mod descriptor;
-pub mod framing;
 pub mod headset_legacy;
 pub mod nxp;
 

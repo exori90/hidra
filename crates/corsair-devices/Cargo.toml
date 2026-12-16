@@ -7,5 +7,8 @@ license.workspace = true
 publish.workspace = true
 build = "build.rs"
 
+[dependencies]
+hidra-core.workspace = true
+
 [build-dependencies]
 toml = "1"

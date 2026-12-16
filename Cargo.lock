@@ -637,6 +637,7 @@ dependencies = [
 name = "corsair-devices"
 version = "0.3.0"
 dependencies = [
+ "hidra-core",
  "toml",
 ]
 
@@ -647,6 +648,7 @@ dependencies = [
  "corsair-devices",
  "corsair-proto",
  "hidra-core",
+ "hidra-corsair",
  "hidra-hid",
  "windows-sys 0.61.2",
 ]
@@ -658,12 +660,16 @@ dependencies = [
  "corsair-devices",
  "corsair-proto",
  "hidra-core",
+ "hidra-corsair",
  "hidra-hid",
 ]
 
 [[package]]
 name = "corsair-proto"
 version = "0.3.0"
+dependencies = [
+ "hidra-core",
+]
 
 [[package]]
 name = "crc32fast"
@@ -1434,10 +1440,9 @@ dependencies = [
 name = "hidra"
 version = "0.3.0"
 dependencies = [
- "corsair-devices",
- "corsair-proto",
  "hidra-config",
  "hidra-core",
+ "hidra-corsair",
  "hidra-hid",
  "tauri-winrt-notification",
  "tracing",
@@ -1462,18 +1467,24 @@ dependencies = [
 name = "hidra-core"
 version = "0.3.0"
 dependencies = [
- "corsair-devices",
- "corsair-proto",
  "serde",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hidra-corsair"
+version = "0.3.0"
+dependencies = [
+ "corsair-devices",
+ "corsair-proto",
+ "hidra-core",
+ "hidra-hid",
 ]
 
 [[package]]
 name = "hidra-hid"
 version = "0.3.0"
 dependencies = [
- "corsair-devices",
- "corsair-proto",
  "hidapi",
  "hidra-core",
 ]

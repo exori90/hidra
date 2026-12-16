@@ -5,11 +5,10 @@ use std::sync::Arc;
 
 use hidra_config::DpiConfig;
 use hidra_core::binds::DpiAction;
-use hidra_core::safety::SoftwareModeGuard;
-use hidra_core::TransportError;
+use hidra_core::{MouseControl, TransportError};
 
 pub struct DpiControl {
-    guard: Arc<SoftwareModeGuard>,
+    mouse: Arc<dyn MouseControl>,
     stages: Vec<u16>,
     sniper: u16,
     stage: usize,
@@ -17,8 +16,8 @@ pub struct DpiControl {
 }
 
 impl DpiControl {
-    pub fn new(guard: Arc<SoftwareModeGuard>, cfg: &DpiConfig, range: (u16, u16)) -> Self {
-        let mut d = Self { guard, stages: Vec::new(), sniper: 0, stage: 0, range };
+    pub fn new(mouse: Arc<dyn MouseControl>, cfg: &DpiConfig, range: (u16, u16)) -> Self {
+        let mut d = Self { mouse, stages: Vec::new(), sniper: 0, stage: 0, range };
         d.set(cfg);
         d
     }
@@ -42,14 +41,14 @@ impl DpiControl {
     pub fn start(&mut self) -> Result<(), TransportError> {
         self.stage = match hidra_config::load_dpi_stage().filter(|&s| s < self.stages.len()) {
             Some(s) => s,
-            None => nearest(&self.stages, self.guard.dpi()?.map_or(0, |(x, _)| x)),
+            None => nearest(&self.stages, self.mouse.dpi()?.map_or(0, |(x, _)| x)),
         };
         self.apply()
     }
 
     fn apply(&self) -> Result<(), TransportError> {
         let dpi = self.stages[self.stage];
-        self.guard.set_dpi(dpi)?;
+        self.mouse.set_dpi(dpi)?;
         tracing::info!("DPI step {}: {dpi}", self.stage + 1);
         Ok(())
     }
@@ -57,7 +56,7 @@ impl DpiControl {
     pub fn perform(&mut self, action: DpiAction, down: bool) -> Result<(), TransportError> {
         let n = self.stages.len();
         match (action, down) {
-            (DpiAction::Sniper, true) => return self.guard.set_dpi(self.sniper),
+            (DpiAction::Sniper, true) => return self.mouse.set_dpi(self.sniper),
             (DpiAction::Sniper, false) => return self.apply(),
             (_, false) => return Ok(()),
             (DpiAction::Next, true) => self.stage = (self.stage + 1) % n,

@@ -11,11 +11,11 @@ use std::time::Duration;
 use corsair_devices::{lookup, DeviceInfo, Protocol};
 use hidra_hid::{enumerate, Channel, CollectionInfo, Exchange, Handle, HidApi, PhysicalDevice};
 use corsair_proto::bragi::{self, Property};
-use corsair_proto::descriptor::{Collection, ReportKind};
-use corsair_proto::framing::{self, Framing};
+use hidra_core::descriptor::{Collection, ReportKind};
+use hidra_core::framing::{self, Framing};
 use corsair_proto::{headset_legacy, nxp};
 
-use hidra_core::icue;
+use hidra_corsair::icue;
 
 struct Opts {
     raw: bool,
@@ -73,7 +73,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let devices = enumerate(&api);
+    let devices = enumerate(&api, corsair_proto::CORSAIR_VID);
     if devices.is_empty() {
         println!("No Corsair HID devices found.");
     }

@@ -1,6 +1,6 @@
 [package]
 name = "hidra"
-description = "Tray app: battery for Corsair wireless devices and software mouse binds."
+description = "Tray app: batteries, mouse binds, lighting and DPI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,7 @@ publish.workspace = true
 hidra-core.workspace = true
 hidra-config.workspace = true
 hidra-hid.workspace = true
-corsair-proto.workspace = true
-corsair-devices.workspace = true
+hidra-corsair.workspace = true
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 

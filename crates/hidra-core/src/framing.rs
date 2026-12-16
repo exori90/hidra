@@ -1,4 +1,4 @@
-//! How a Corsair command channel is framed, derived from the HID report
+//! How a command channel is framed, derived from the HID report
 //! descriptor of its vendor collection (see docs/protocol/bragi.md#framing).
 
 use crate::descriptor::{Collection, ReportKind};

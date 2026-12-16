@@ -1,14 +1,12 @@
 [package]
 name = "hidra-hid"
-description = "HID transport for Corsair peripherals: discovery, collections, request/reply."
+description = "HID transport and the trait every brand implements."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-corsair-proto.workspace = true
-corsair-devices.workspace = true
 hidra-core.workspace = true
 
 [target.'cfg(windows)'.dependencies]

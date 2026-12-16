@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use corsair_proto::bragi::{self, Axis, Mode, Property, Resource, Status};
 
-use crate::{SharedTransport, TransportError};
+use hidra_core::{SharedTransport, TransportError};
 
 /// Handle number used for short key-map writes (closed right after use).
 const KEY_MAP_HANDLE: u8 = 0x01;
@@ -258,8 +258,8 @@ impl Drop for SoftwareModeGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake::FakeTransport;
-    use crate::share;
+    use hidra_core::fake::FakeTransport;
+    use hidra_core::share;
     use std::sync::Arc;
 
     const OK_SET: &[u8] = &[0x00, 0x01, 0x00];

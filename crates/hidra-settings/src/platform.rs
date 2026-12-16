@@ -62,7 +62,7 @@ mod imp {
         pids.sort_unstable();
         pids.dedup();
         let mut names: Vec<String> =
-            hidra_core::icue::processes().into_iter().filter(|(pid, _)| pids.binary_search(pid).is_ok()).map(|(_, name)| name).collect();
+            hidra_core::processes::processes().into_iter().filter(|(pid, _)| pids.binary_search(pid).is_ok()).map(|(_, name)| name).collect();
         names.retain(|n| !HIDDEN.iter().any(|h| h.eq_ignore_ascii_case(n)));
         names.sort_by_key(|n| n.to_ascii_lowercase());
         names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));

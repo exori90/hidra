@@ -1,24 +1,20 @@
-//! Turn enumerated HID devices into `hidra_core::Device`s with drivers.
+//! Turn enumerated Corsair HID devices into `hidra_core::Device`s with drivers.
 //!
 //! Only devices the table knows and marks in scope are opened. Unknown
 //! product IDs are left to `corsair-probe`; the app never guesses.
 
 use std::time::Duration;
 
-use hidra_core::{share, BragiControl, BragiDriver, Device, EventSource, HeadsetLegacyDriver, NxpDriver};
-use corsair_devices::{lookup, DeviceInfo, Protocol};
+use hidra_core::{share, Device};
+use corsair_devices::{lookup, model, DeviceInfo, Protocol};
 use corsair_proto::bragi;
-use corsair_proto::descriptor::{Collection, ReportKind};
-use corsair_proto::framing::{self, Framing};
+use hidra_core::descriptor::{Collection, ReportKind};
+use hidra_core::framing::{self, Framing};
 
-use crate::{enumerate, Channel, Handle, HidApi, PhysicalDevice};
+use hidra_hid::{enumerate, Channel, Handle, HidApi, PhysicalDevice, Skipped};
 
-/// Why a physical device produced no `Device`.
-#[derive(Debug)]
-pub struct Skipped {
-    pub pid: u16,
-    pub reason: String,
-}
+use crate::mouse::BragiMouse;
+use crate::{product_name, title_case, BragiControl, BragiDriver, HeadsetLegacyDriver, NxpDriver};
 
 /// Open the vendor collection used for commands. Prefers the interface the
 /// table names; otherwise the first vendor collection with an output report.
@@ -54,6 +50,11 @@ pub fn event_collection(api: &HidApi, dev: &PhysicalDevice) -> Option<Handle> {
         })
 }
 
+/// Only models with a file in `data/models` can be taken over.
+fn mouse(pid: u16, ctl: BragiControl, events: Option<Handle>) -> Option<Box<dyn hidra_core::Mouse>> {
+    Some(Box::new(BragiMouse::new(model(pid)?, ctl, events)))
+}
+
 /// Framing for the VOID battery request: output report 0xC9, input 0x64.
 fn headset_legacy_framing(colls: &[Collection]) -> Option<Framing> {
     let len = |kind, id| {
@@ -72,7 +73,7 @@ fn headset_legacy_framing(colls: &[Collection]) -> Option<Framing> {
 pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
     let mut devices = Vec::new();
     let mut skipped = Vec::new();
-    for dev in enumerate(api) {
+    for dev in enumerate(api, corsair_proto::CORSAIR_VID) {
         let skip = |reason: &str| Skipped { pid: dev.pid, reason: reason.to_string() };
         if !dev.is_physical() {
             skipped.push(skip("virtual device"));
@@ -91,8 +92,7 @@ pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
             continue;
         };
         let key = |target: u8| format!("{:04x}-{}-{target:02x}", dev.pid, dev.serial);
-        let name = hidra_core::title_case(info.name);
-        let category = info.category.to_string();
+        let name = title_case(info.name);
         match info.protocol {
             Protocol::Bragi => {
                 let packet_size = channel.framing.packet_size();
@@ -101,15 +101,11 @@ pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
                 if info.category.ends_with("receiver") {
                     let paired = me.paired().unwrap_or_default();
                     for p in &paired {
-                        let child_info = lookup(p.pid);
                         devices.push(Device {
                             key: key(p.target),
-                            pid: p.pid,
-                            name: hidra_core::product_name(p.pid),
-                            category: child_info.map_or("unknown", |i| i.category).to_string(),
+                            name: product_name(p.pid),
                             driver: Box::new(BragiDriver::new(t.clone(), p.target)),
-                            bragi: Some(BragiControl { transport: t.clone(), target: p.target, packet_size }),
-                            events: None,
+                            mouse: mouse(p.pid, BragiControl { transport: t.clone(), target: p.target, packet_size }, None),
                         });
                     }
                     // Headset receivers may not report a bitfield: the headset
@@ -117,46 +113,34 @@ pub fn discover(api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
                     if paired.is_empty() && info.category == "headset-receiver" {
                         devices.push(Device {
                             key: key(0x09),
-                            pid: dev.pid,
                             name: name.trim_end_matches(" (receiver)").to_string(),
-                            category: "headset".into(),
                             driver: Box::new(BragiDriver::new(t.clone(), 0x09)),
-                            bragi: None,
-                            events: None,
+                            mouse: None,
                         });
                     }
                 } else {
                     devices.push(Device {
                         key: key(0x08),
-                        pid: dev.pid,
                         name,
-                        category,
                         driver: Box::new(me),
-                        bragi: Some(BragiControl { transport: t.clone(), target: bragi::TARGET_SELF, packet_size }),
-                        events: event_collection(api, &dev).map(|h| Box::new(h) as Box<dyn EventSource>),
+                        mouse: mouse(dev.pid, BragiControl { transport: t.clone(), target: bragi::TARGET_SELF, packet_size }, event_collection(api, &dev)),
                     });
                 }
             }
             Protocol::Nxp => devices.push(Device {
                 key: key(0x08),
-                pid: dev.pid,
                 name,
-                category,
                 driver: Box::new(NxpDriver::new(share(channel))),
-                bragi: None,
-                events: None,
+                mouse: None,
             }),
             Protocol::HeadsetLegacy => match headset_legacy_framing(&colls) {
                 Some(f) => {
                     channel.framing = f;
                     devices.push(Device {
                         key: key(0x08),
-                        pid: dev.pid,
                         name,
-                        category,
                         driver: Box::new(HeadsetLegacyDriver::new(share(channel))),
-                        bragi: None,
-                        events: None,
+                        mouse: None,
                     });
                 }
                 None => skipped.push(skip("no 0xC9 output report")),

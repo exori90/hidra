@@ -13,7 +13,8 @@ pub mod theme;
 use std::path::PathBuf;
 
 use hidra_config::{Config, ProfileConfig};
-use corsair_devices::{ModelInfo, MODELS};
+use corsair_devices::MODELS;
+use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText};
 
 pub const TITLE: &str = "Hidra settings";

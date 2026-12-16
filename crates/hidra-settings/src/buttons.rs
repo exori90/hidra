@@ -2,7 +2,7 @@
 //! editor for the selected one.
 
 use hidra_config::ProfileConfig;
-use corsair_devices::ModelInfo;
+use hidra_core::ModelInfo;
 use eframe::egui::{self, text::{LayoutJob, TextWrapping}, Align, Color32, FontId, Id, Modal, RichText, TextFormat, TextStyle};
 
 use crate::actions::{self, describe, kind, Kind, KINDS};

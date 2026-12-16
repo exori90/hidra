@@ -1,0 +1,81 @@
+//! Corsair: everything the app knows about this brand. The protocol codecs are
+//! in `corsair-proto`, the device table in `corsair-devices`.
+
+mod discover;
+pub mod driver;
+pub mod icue;
+mod mouse;
+pub mod onboard;
+pub mod safety;
+
+pub use discover::command_channel;
+pub use driver::{BragiDriver, HeadsetLegacyDriver, NxpDriver};
+use hidra_core::{Device, SharedTransport};
+use hidra_hid::{Brand, HidApi, Skipped};
+
+pub struct Corsair;
+
+impl Brand for Corsair {
+    fn name(&self) -> &'static str {
+        "Corsair"
+    }
+
+    /// Two programs on one device confuse request/reply matching.
+    fn blocked_by(&self) -> Vec<String> {
+        icue::running()
+    }
+
+    fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>) {
+        discover::discover(api)
+    }
+
+    fn restore_all(&self) {
+        safety::restore_all();
+    }
+}
+
+/// What a Bragi device needs for writes (software mode, key map).
+#[derive(Clone)]
+pub struct BragiControl {
+    pub transport: SharedTransport,
+    pub target: u8,
+    pub packet_size: usize,
+}
+
+/// Display name for a product ID: the table's name, else a hex placeholder.
+pub fn product_name(pid: u16) -> String {
+    match corsair_devices::lookup(pid) {
+        Some(i) => title_case(i.name),
+        None => format!("Corsair device {pid:04X}"),
+    }
+}
+
+/// Product words Corsair itself writes in capitals.
+const KEEP_UPPER: &[&str] = &["VOID", "SCUF", "MAKR"];
+
+/// "SCIMITAR RGB ELITE" -> "Scimitar RGB Elite". Short all-caps words and
+/// words with digits (RGB, K70, HS80) stay as they are.
+pub fn title_case(name: &str) -> String {
+    name.split(' ')
+        .map(|w| {
+            if w.len() <= 3 || KEEP_UPPER.contains(&w) || w.chars().any(|c| c.is_ascii_digit()) || !w.chars().all(|c| c.is_ascii_uppercase()) {
+                w.to_string()
+            } else {
+                let mut c = w.chars();
+                let first = c.next().unwrap();
+                first.to_string() + &c.as_str().to_ascii_lowercase()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn title_case() {
+        assert_eq!(super::title_case("SCIMITAR RGB ELITE"), "Scimitar RGB Elite");
+        assert_eq!(super::title_case("HS80 MAX WIRELESS"), "HS80 MAX Wireless");
+        assert_eq!(super::title_case("VOID (family)"), "VOID (family)");
+    }
+}

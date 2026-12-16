@@ -1,9 +1,8 @@
 # Architecture
 
-A small user-mode replacement for the parts of Corsair iCUE we use: mouse
-button binds, battery for wireless mice and headsets, and keyboard functions
-as needed, for Corsair's whole peripheral range. Rust, Windows first, portable
-design.
+A small user-mode app for peripherals of several brands: mouse button binds,
+lighting, DPI steps and batteries. It began as a replacement for Corsair iCUE;
+each brand is now a module of its own. Rust, Windows first, portable design.
 
 ## Hard constraints
 
@@ -15,7 +14,7 @@ design.
 - **Device safety.** Read-only GETs until a feature needs a write. Never send
   firmware, reset, bootloader, pairing or encryption-key commands. Every switch
   to software mode is undone on exit and, as far as possible, on crash. No
-  writes while iCUE is running.
+  writes to Corsair devices while iCUE is running.
 - **No model checks in code.** Model-specific facts live in data
   (`data/devices.csv`, later `data/models/*.toml`) and protocol modules, not in
   `if pid == …` branches.
@@ -24,22 +23,34 @@ design.
 
 ```
 crates/
-  corsair-proto/     pure: packet build/parse per family, HID report-descriptor
-                     parser, framing. No I/O. Unit tests use captured bytes.
-  corsair-devices/   the device table (generated from data/devices.csv at build
-                     time into a static slice) + per-model overlays.
-  hidra-hid/       transport: hidapi discovery, hot-plug, open vendor
-                     collections, framing, one reader thread per handle,
-                     request/reply matching, event stream.
-  hidra-core/      family drivers behind one trait, device model (receivers
-                     expose paired devices), safety guards, iCUE detection.
-                     Depends on a Transport trait, not on hidapi.
-  corsair-probe/     read-only CLI (milestone 1).
-  hidra/      the tray app (milestone 2 onward).
+  hidra/             the tray app. `brands.rs` lists the brands; nothing else in
+                     the app knows one.
+  hidra-settings/    the settings window, a program of its own.
+  hidra-config/      the settings file, start with Windows, downloaded updates.
+  hidra-update/      finds, downloads and checks new versions.
+  hidra-core/        what brands share: device model and traits, binds, lighting
+                     effects, HID descriptor parser and framing. No I/O.
+  hidra-hid/         transport over hidapi, and the `Brand` trait.
+  hidra-corsair/     the Corsair module: drivers, discovery, software-mode guard,
+                     iCUE detection.
+  corsair-proto/     pure: packet build/parse per Corsair family. Unit tests use
+                     captured bytes.
+  corsair-devices/   the Corsair device table, generated from data/devices.csv at
+                     build time, and the per-model files.
+  corsair-probe/     read-only CLI. corsair-lab/ holds experiments.
 tools/gen_device_table.py
 data/devices.csv     generated; data/models/*.toml hand-written overlays
 captures/            pcapng files + notes that back "observed" facts
 ```
+
+### Adding a brand
+
+A brand implements `hidra_hid::Brand`: its name, which programs it can't share
+its devices with, discovery, and giving everything back. Discovery returns
+`Device`s. Each has a driver that reads the battery and, for a mouse the app can
+take over, a `Mouse`. The app asks what a device can do and never which brand or
+model it is. A brand that is paused because of its own software doesn't stop the
+others.
 
 ### What changed from the suggested design, and why
 
@@ -100,7 +111,7 @@ captures/            pcapng files + notes that back "observed" facts
 
 ### `hidra-hid`
 
-- Enumerate VID `0x1B1C` (and later SCUF's VID only to recognise and skip).
+- Enumerate one vendor ID per brand.
   Skip devices whose bus type isn't USB or Bluetooth: iCUE's virtual input
   driver enumerates as a Corsair PID (`0x1BF0`) with bus type "unknown".
 - Group the per-collection device paths by physical device (container ID /
@@ -113,24 +124,12 @@ captures/            pcapng files + notes that back "observed" facts
   Before each request, drain stale input. Timeouts and retries live here.
 - Output: `Transport` objects for drivers and an event channel.
 
-### `hidra-core`
+### `hidra-corsair`
 
-```rust
-trait Driver {
-    fn identity(&self) -> &DeviceIdentity;          // pid, name, firmware
-    fn battery(&mut self) -> Result<Option<Battery>>; // level %, charging state
-    fn children(&mut self) -> Result<Vec<ChildRef>>;  // receivers: paired devices
-    fn set_key_map(&mut self, map: &KeyMap) -> Result<()>;   // mice
-    fn set_dpi(&mut self, stages: &DpiStages) -> Result<()>;
-    fn events(&self) -> Receiver<DeviceEvent>;
-}
-```
-
-- Methods a family can't do return `Unsupported`; capabilities are also
-  learned at runtime (GET reply status `0x05` turns a capability off).
-- One implementation per family: `BragiDriver` (covers unnumbered and
-  `report-02/01` framing, direct and via receiver), `NxpDriver`,
-  `HeadsetLegacyDriver`. Families out of scope get no driver.
+- One driver per family: `BragiDriver` (covers unnumbered and `report-02/01`
+  framing, direct and via receiver), `NxpDriver`, `HeadsetLegacyDriver`. Families
+  out of scope get no driver.
+- `BragiMouse` implements `Mouse` with the software-mode guard below.
 - A receiver's paired devices are devices of their own (same handle, target
   `0x09 + n`), so the UI and battery code don't care how a device is
   connected.
@@ -167,7 +166,7 @@ trait Driver {
 - Single instance via a named mutex. *Start with Windows* is the user's Run value.
 - **Keys for programs that run as administrator.** Windows (UIPI) silently drops
   injected input while such a program is in front, unless the sender has
-  `uiAccess`. Our manifest asks for it in release builds (`CORSAIR_UIACCESS`,
+  `uiAccess`. Our manifest asks for it in release builds (`HIDRA_UIACCESS`,
   `crates/hidra/build.rs`); Windows grants it to a signed exe in Program
   Files. What follows from that:
   - Windows refuses to start such an exe unsigned, from elsewhere, or with plain

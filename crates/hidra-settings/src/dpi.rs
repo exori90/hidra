@@ -1,7 +1,7 @@
 //! The DPI page: the steps the DPI button goes through, and sniper.
 
 use hidra_config::{Config, DpiConfig};
-use corsair_devices::ModelInfo;
+use hidra_core::ModelInfo;
 use eframe::egui::{self, RichText};
 
 use crate::theme;

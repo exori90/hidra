@@ -1,7 +1,7 @@
 //! VOID-family headset protocol (docs/protocol/headset-legacy.md).
 //! The first byte of a request is the HID report ID and also the command.
 
-use crate::battery::ChargeState;
+use hidra_core::ChargeState;
 
 /// Battery request: report ID 0xC9, then 0x64.
 pub const BATTERY_REQUEST: [u8; 2] = [0xC9, 0x64];

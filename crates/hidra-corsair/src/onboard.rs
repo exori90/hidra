@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use corsair_proto::bragi::{self, ProfileResource, Status};
 
-use crate::{SharedTransport, TransportError};
+use hidra_core::{SharedTransport, TransportError};
 
 /// Same short-lived handle as the key map uses.
 const HANDLE: u8 = 0x01;
@@ -74,7 +74,7 @@ pub fn dump(t: &SharedTransport, target: u8) -> Dump {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{share, Transport};
+    use hidra_core::{share, Transport};
     use std::sync::{Arc, Mutex};
 
     /// Serves resources in 4-byte chunks and logs every command byte.

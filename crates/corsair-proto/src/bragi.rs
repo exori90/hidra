@@ -6,7 +6,7 @@
 //! the device. There is no generic SET, and no way to build firmware, reset or pairing writes. Onboard profile resources can be opened for
 //! reading only ([`ProfileResource`]); there is no builder that writes them.
 
-use crate::battery::ChargeState;
+use hidra_core::ChargeState;
 
 /// Target byte for the device the handle belongs to (a receiver itself when
 /// talking to a receiver).

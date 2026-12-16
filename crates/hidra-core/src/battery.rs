@@ -1,4 +1,12 @@
-//! Battery state, shared by all families.
+//! Battery state, shared by all brands.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Battery {
+    /// `None` when the device reports a state but no usable level
+    /// (e.g. a headset that is switched off).
+    pub percent: Option<u8>,
+    pub state: ChargeState,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChargeState {

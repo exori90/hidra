@@ -1,16 +1,13 @@
-//! HID transport for Corsair peripherals.
-//!
-//! Milestone 1 scope: enumerate Corsair HID collections, group them per
+//! HID transport: list the collections of a brand's devices, group them per
 //! physical device, read their report descriptors, and run one request/reply
-//! exchange at a time on a vendor collection. Hot-plug and reader threads come
-//! with the tray app.
+//! exchange at a time on a vendor collection. Also the [`Brand`] trait.
 
 use std::ffi::CString;
 use std::time::{Duration, Instant};
 
-use corsair_proto::descriptor::{self, Collection};
-use corsair_proto::framing::Framing;
-use corsair_proto::CORSAIR_VID;
+use hidra_core::descriptor::{self, Collection};
+use hidra_core::framing::Framing;
+use hidra_core::Device;
 pub use hidapi::{HidApi, HidError};
 
 /// One HID top-level collection as the OS lists it. On Windows each collection
@@ -42,10 +39,10 @@ pub struct PhysicalDevice {
     pub collections: Vec<CollectionInfo>,
 }
 
-/// List Corsair devices, grouped by (product ID, serial number).
-pub fn enumerate(api: &HidApi) -> Vec<PhysicalDevice> {
+/// List the devices of one vendor, grouped by (product ID, serial number).
+pub fn enumerate(api: &HidApi, vid: u16) -> Vec<PhysicalDevice> {
     let mut out: Vec<PhysicalDevice> = Vec::new();
-    for d in api.device_list().filter(|d| d.vendor_id() == CORSAIR_VID) {
+    for d in api.device_list().filter(|d| d.vendor_id() == vid) {
         let serial = d.serial_number().unwrap_or_default().to_string();
         let info = CollectionInfo {
             path: d.path().to_owned(),
@@ -209,12 +206,6 @@ impl Channel {
     }
 }
 
-impl hidra_core::EventSource for Handle {
-    fn read(&mut self, timeout_ms: i32) -> Result<Vec<u8>, hidra_core::TransportError> {
-        self.read_timeout(65, timeout_ms).map_err(|e| hidra_core::TransportError(e.to_string()))
-    }
-}
-
 impl hidra_core::Transport for Channel {
     fn request(
         &mut self,
@@ -227,4 +218,21 @@ impl hidra_core::Transport for Channel {
     }
 }
 
-pub mod discover;
+/// Why a device the system lists produced no [`Device`].
+#[derive(Debug)]
+pub struct Skipped {
+    pub pid: u16,
+    pub reason: String,
+}
+
+/// One brand's devices. The app knows nothing else about a brand.
+pub trait Brand: Send {
+    fn name(&self) -> &'static str;
+    /// Running programs that use the same devices and don't go together with
+    /// us. While there are any, the app leaves this brand alone.
+    fn blocked_by(&self) -> Vec<String>;
+    /// Open the connected devices we know. Only harmless requests may be sent.
+    fn discover(&self, api: &HidApi) -> (Vec<Device>, Vec<Skipped>);
+    /// Undo everything on every device, also from a panic or at shutdown.
+    fn restore_all(&self);
+}

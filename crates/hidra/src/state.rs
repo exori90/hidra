@@ -14,8 +14,8 @@ pub struct DeviceState {
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub devices: Vec<DeviceState>,
-    /// Names of iCUE processes; while non-empty the worker doesn't touch devices.
-    pub icue: Vec<String>,
+    /// One line per brand we leave alone because of its own software.
+    pub paused: Vec<String>,
 }
 
 impl DeviceState {
@@ -42,14 +42,15 @@ impl Snapshot {
             .min_by_key(|(p, _)| *p)
     }
 
+    pub fn lines(&self) -> Vec<String> {
+        if self.paused.is_empty() && self.devices.is_empty() {
+            return vec!["No devices found".into()];
+        }
+        self.paused.iter().cloned().chain(self.devices.iter().map(DeviceState::line)).collect()
+    }
+
     pub fn tooltip(&self) -> String {
-        let mut t = if !self.icue.is_empty() {
-            "Paused: iCUE is running".to_string()
-        } else if self.devices.is_empty() {
-            "No devices found".to_string()
-        } else {
-            self.devices.iter().map(DeviceState::line).collect::<Vec<_>>().join("\n")
-        };
+        let mut t = self.lines().join("\n");
         // Windows limits tray tooltips to 127 characters.
         if t.chars().count() > 127 {
             t = t.chars().take(124).collect::<String>() + "...";
@@ -96,7 +97,7 @@ mod tests {
                 name: "Mouse".into(),
                 battery: Some(Battery { percent: Some(p), state: s }),
             }],
-            icue: vec![],
+            paused: vec![],
         }
     }
 
@@ -114,7 +115,8 @@ mod tests {
     fn tooltip_lines() {
         assert_eq!(snap(73, ChargeState::Discharging).tooltip(), "Mouse: 73%");
         let mut s = snap(73, ChargeState::Discharging);
-        s.icue = vec!["iCUE.exe".into()];
-        assert_eq!(s.tooltip(), "Paused: iCUE is running");
+        s.paused = vec!["Corsair: paused, iCUE.exe is running".into()];
+        assert_eq!(s.tooltip(), "Corsair: paused, iCUE.exe is running\nMouse: 73%");
+        assert_eq!(Snapshot::default().tooltip(), "No devices found");
     }
 }

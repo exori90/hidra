@@ -1,14 +1,12 @@
 [package]
 name = "hidra-core"
-description = "Family drivers, device model and safety helpers. Talks to hardware only through the Transport trait."
+description = "Device model, binds and lighting, the same for every brand. Talks to hardware only through traits."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-corsair-proto.workspace = true
-corsair-devices.workspace = true
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(windows)'.dependencies]

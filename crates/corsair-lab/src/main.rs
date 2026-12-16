@@ -29,10 +29,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use hidra_core::safety::{self, SoftwareModeGuard};
-use hidra_core::{icue, onboard, share};
+use hidra_corsair::safety::{self, SoftwareModeGuard};
+use hidra_core::share;
+use hidra_corsair::{command_channel, icue, onboard};
 use corsair_devices::{lookup, model, Protocol};
-use hidra_hid::discover::command_channel;
 use hidra_hid::{enumerate, Handle, HidApi};
 use corsair_proto::bragi::{self, Event};
 
@@ -73,7 +73,7 @@ fn main() -> ExitCode {
 
 fn run(cmd: &str, duration: Duration) -> Result<(), String> {
     let api = HidApi::new().map_err(|e| e.to_string())?;
-    let dev = enumerate(&api)
+    let dev = enumerate(&api, corsair_proto::CORSAIR_VID)
         .into_iter()
         .find(|d| d.is_physical() && lookup(d.pid).is_some_and(|i| i.protocol == Protocol::Bragi) && model(d.pid).is_some())
         .ok_or("no Bragi device with a model file (data/models) found")?;
@@ -97,7 +97,7 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
         .iter()
         .filter(|c| c.is_vendor())
         .filter_map(|c| Handle::open(&api, c).ok())
-        .find(|h| h.collections().is_ok_and(|cs| cs.iter().all(|c| c.reports_of(corsair_proto::descriptor::ReportKind::Output).next().is_none())))
+        .find(|h| h.collections().is_ok_and(|cs| cs.iter().all(|c| c.reports_of(hidra_core::descriptor::ReportKind::Output).next().is_none())))
         .ok_or("no event collection")?;
     let t = share(channel);
 

@@ -3,7 +3,7 @@
 
 use hidra_config::{color_text, parse_color, Effect, LightingConfig};
 use hidra_core::lighting::frame;
-use corsair_devices::ModelInfo;
+use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
 
 use crate::theme;
