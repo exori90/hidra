@@ -85,3 +85,24 @@ pub fn watch_front(changed: impl Fn(String) + Send + 'static) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "opens an xterm; needs X11 and a window manager"]
+    fn a_window_comes_to_the_front() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        watch_front(move |p| {
+            let _ = tx.send(p);
+        });
+        let wait = || rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(wait(), "");
+        let mut xterm = std::process::Command::new("xterm").spawn().unwrap();
+        assert_eq!(wait(), "xterm");
+        assert_eq!(open_programs(), ["xterm"]);
+        xterm.kill().unwrap();
+        xterm.wait().unwrap();
+    }
+}
