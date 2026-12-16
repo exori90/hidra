@@ -211,7 +211,7 @@ impl SettingsApp {
                 (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
                 (Page::Macros, Some(_)) => macros::show(self, ui),
                 (Page::Lighting, Some(model)) => {
-                    let light = if model.keyboard.is_some() { &mut self.cfg.keyboard_lighting } else { &mut self.cfg.lighting };
+                    let light = self.cfg.lighting_for_mut(model);
                     if model.keyboard.is_some() {
                         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| lighting::show(light, ui, model));
                     } else {

@@ -39,6 +39,9 @@ impl Mouse for BragiMouse {
     }
 
     fn take_over(&mut self) -> Result<TakenOver, TransportError> {
+        if !self.model.has_keys() {
+            return Ok((Arc::new(self.enter()?), Box::new(NoButtons)));
+        }
         let Some(events) = self.events.take() else {
             self.tidy_up()?;
             return Err(TransportError("no event collection".into()));
@@ -51,7 +54,9 @@ impl Mouse for BragiMouse {
             Some(m) if m != Mode::Hardware as u16 => {
                 let held = self.enter()?;
                 // Restore an all-enabled key map too, in case a crash left one.
-                held.set_key_map(&vec![1; self.model.buttons.len()])?;
+                if self.model.has_keys() {
+                    held.set_key_map(&vec![1; self.model.buttons.len()])?;
+                }
                 held.guard.release()?;
                 Ok(true)
             }
@@ -166,6 +171,16 @@ impl MouseControl for Held {
     }
 }
 
+/// For devices with lights only.
+pub struct NoButtons;
+
+impl ButtonSource for NoButtons {
+    fn read(&mut self, timeout_ms: i32) -> Result<Option<u32>, TransportError> {
+        std::thread::sleep(std::time::Duration::from_millis(timeout_ms.max(1) as u64));
+        Ok(None)
+    }
+}
+
 struct Buttons {
     events: Handle,
     model: &'static ModelInfo,
@@ -263,6 +278,23 @@ mod tests {
         drop(held);
         assert!(maps().last().unwrap().iter().all(|b| b & 1 == 1), "every key works again");
         assert_eq!(log.lock().unwrap().last().unwrap(), &mode(0x08, 1));
+    }
+
+    #[test]
+    fn a_mousepad_only_gets_colours() {
+        let mut dev = FakeTransport::new();
+        for c in [0x01, 0x05, 0x06, 0x0D] {
+            dev = dev.on(&[0x08, c], Some(&[0x00, c, 0x00]));
+        }
+        let log = Arc::clone(&dev.sent);
+        let ctl = BragiControl { transport: share(dev), target: 0x08, packet_size: 64, receiver: None };
+        let (held, _) = BragiMouse::new(corsair_devices::model(0x1B9B).unwrap(), ctl, None).take_over().unwrap();
+        held.set_lighting(&[[1, 2, 3], [4, 5, 6], [7, 8, 9]]).unwrap();
+        drop(held);
+        let sent = log.lock().unwrap().clone();
+        assert!(sent.contains(&vec![0x08, 0x06, 0x00, 9, 0, 0, 0, 1, 4, 7, 2, 5, 8, 3, 6, 9]));
+        assert!(!sent.iter().any(|p| p[1] == 0x0D && p[3] == 0x02), "no key map");
+        assert_eq!(sent.last().unwrap(), &mode(0x08, 1));
     }
 
     #[test]

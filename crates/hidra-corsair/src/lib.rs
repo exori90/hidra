@@ -7,6 +7,7 @@ pub mod icue;
 mod mouse;
 mod nxp_keyboard;
 mod nxp_mouse;
+mod nxp_pad;
 pub mod onboard;
 mod receiver;
 pub mod safety;
@@ -15,7 +16,7 @@ use corsair_devices::{DeviceInfo, Protocol, DEVICES};
 pub use discover::command_channel;
 use receiver::Receiver;
 use std::sync::Arc;
-pub use driver::{BragiDriver, HeadsetLegacyDriver, NxpDriver};
+pub use driver::{BragiDriver, HeadsetLegacyDriver, NxpDriver, UltralightDriver};
 use hidra_core::SharedTransport;
 use hidra_hid::{Brand, Found, HidApi, Notify, Supported};
 
@@ -66,7 +67,7 @@ fn supported(d: &DeviceInfo) -> Option<Supported> {
         let buttons = if m.keyboard.is_some() { "G-keys" } else { "buttons" };
         features.extend((!m.buttons.is_empty()).then_some(&buttons).into_iter().chain(m.dpi_range.map(|_| &"DPI")).chain((!m.leds.is_empty()).then_some(&"lighting")));
     }
-    let talks = matches!(d.protocol, Protocol::Bragi | Protocol::Nxp | Protocol::HeadsetLegacy);
+    let talks = matches!(d.protocol, Protocol::Bragi | Protocol::Nxp | Protocol::HeadsetLegacy | Protocol::SabreUltralight) && d.name != "SABRE V3 PRO";
     if talks && (d.wireless || d.name == "VOID (family)") {
         features.push("battery");
     }

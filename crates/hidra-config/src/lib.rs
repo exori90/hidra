@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub use hidra_core::lighting::{color_text, parse_color, Effect};
 pub use hidra_core::binds::Repeat;
 use hidra_core::binds::{parse_step, Action, Macro};
+use hidra_core::model::Kind;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +38,8 @@ pub struct Config {
     pub dpi: DpiConfig,
     pub lighting: LightingConfig,
     pub keyboard_lighting: LightingConfig,
+    pub mousepad_lighting: LightingConfig,
+    pub stand_lighting: LightingConfig,
     pub headset: HeadsetConfig,
 }
 
@@ -166,13 +169,27 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 
 impl Config {
     pub fn lighting_for(&self, model: &hidra_core::ModelInfo) -> &LightingConfig {
-        if model.keyboard.is_some() { &self.keyboard_lighting } else { &self.lighting }
+        match model.kind {
+            Kind::Mouse => &self.lighting,
+            Kind::Keyboard => &self.keyboard_lighting,
+            Kind::Mousepad => &self.mousepad_lighting,
+            Kind::Stand => &self.stand_lighting,
+        }
+    }
+
+    pub fn lighting_for_mut(&mut self, model: &hidra_core::ModelInfo) -> &mut LightingConfig {
+        match model.kind {
+            Kind::Mouse => &mut self.lighting,
+            Kind::Keyboard => &mut self.keyboard_lighting,
+            Kind::Mousepad => &mut self.mousepad_lighting,
+            Kind::Stand => &mut self.stand_lighting,
+        }
     }
 
     /// Clamp values so a typo can't make the app hammer the devices.
@@ -180,7 +197,7 @@ impl Config {
         self.poll_seconds = self.poll_seconds.clamp(30, 3600);
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
-        for l in [&mut self.lighting, &mut self.keyboard_lighting] {
+        for l in [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting] {
             l.brightness = l.brightness.min(100);
         }
         if self.dpi.stages.is_empty() {

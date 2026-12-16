@@ -65,10 +65,31 @@ pub struct KeyPlace {
 /// The number of the Fn key on Bragi keyboards.
 const FN_KEY: u8 = 122;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Mouse,
+    Keyboard,
+    Mousepad,
+    Stand,
+}
+
+impl Kind {
+    /// What to call the device in a sentence.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mouse => "mouse",
+            Self::Keyboard => "keyboard",
+            Self::Mousepad => "mousepad",
+            Self::Stand => "headset stand",
+        }
+    }
+}
+
 /// Hand-maintained per-model facts from `data/models/*.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelInfo {
     pub name: &'static str,
+    pub kind: Kind,
     pub pids: &'static [u16],
     /// Button names; index = key-map byte = event bit.
     pub buttons: &'static [&'static str],
@@ -96,9 +117,9 @@ pub struct ModelInfo {
 }
 
 impl ModelInfo {
-    /// What to call the device in a sentence.
-    pub fn kind(&self) -> &'static str {
-        if self.keyboard.is_some() { "keyboard" } else { "mouse" }
+    /// Whether the device reports to us at all.
+    pub fn has_keys(&self) -> bool {
+        self.keyboard.is_some() || !self.buttons.is_empty()
     }
 
     /// The keys of a keyboard as event bits: the buttons, then the functions.
@@ -129,6 +150,7 @@ mod tests {
 
     const MODEL: ModelInfo = ModelInfo {
         name: "Test",
+        kind: Kind::Keyboard,
         pids: &[1],
         buttons: &["G1", "G2"],
         button_ids: &[131, 132],

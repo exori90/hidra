@@ -1,7 +1,7 @@
 //! One driver per protocol family. Milestone 2: battery via GET only.
 
 use corsair_proto::bragi::{self, Property, Status};
-use corsair_proto::{headset_legacy, nxp};
+use corsair_proto::{headset_legacy, nxp, ultralight};
 
 use hidra_core::{Battery, ChargeState, Driver, SharedTransport, TransportError};
 
@@ -127,6 +127,40 @@ impl Driver for NxpDriver {
 }
 
 // ---------------------------------------------------------------------------
+// SABRE V2 PRO
+// ---------------------------------------------------------------------------
+
+/// Expects a transport framed on report 8 both ways.
+pub struct UltralightDriver {
+    transport: SharedTransport,
+    receiver: bool,
+}
+
+impl UltralightDriver {
+    pub fn new(transport: SharedTransport, receiver: bool) -> Self {
+        Self { transport, receiver }
+    }
+
+    fn ask(&self, request: [u8; 16]) -> Result<Option<Vec<u8>>, TransportError> {
+        let mut t = self.transport.lock().map_err(|_| TransportError("transport lock poisoned".into()))?;
+        t.request(&request, &|r| ultralight::is_reply_to(r, &request))
+    }
+}
+
+impl Driver for UltralightDriver {
+    fn battery(&mut self) -> Result<Option<Battery>, TransportError> {
+        if self.receiver {
+            let online = self.ask(ultralight::online_request())?.as_deref().and_then(ultralight::parse_online);
+            if online == Some(false) {
+                return Ok(Some(Battery { percent: None, state: ChargeState::Disconnected }));
+            }
+        }
+        let reply = self.ask(ultralight::battery_request())?;
+        Ok(reply.as_deref().and_then(ultralight::parse_battery).map(|(p, state)| Battery { percent: Some(p), state }))
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Headset legacy (VOID family)
 // ---------------------------------------------------------------------------
 
@@ -216,6 +250,17 @@ mod tests {
         let t = FakeTransport::new().on(&[0x0E, 0x50], Some(&[0x0E, 0x50, 0, 0, 2, 2]));
         let mut d = NxpDriver::new(share(t));
         assert_eq!(d.battery().unwrap(), Some(Battery { percent: Some(30), state: ChargeState::Charging }));
+    }
+
+    #[test]
+    fn sabre_v2_battery() {
+        let t = || FakeTransport::new().on(&[0x04], Some(&[4, 0, 0, 0, 0, 64]));
+        let mut d = UltralightDriver::new(share(t().on(&[0x03], Some(&[3, 0, 0, 0, 0, 1]))), true);
+        assert_eq!(d.battery().unwrap(), Some(Battery { percent: Some(64), state: ChargeState::Discharging }));
+        let mut d = UltralightDriver::new(share(t().on(&[0x03], Some(&[3, 0, 0, 0, 0, 0]))), true);
+        assert_eq!(d.battery().unwrap().unwrap().state, ChargeState::Disconnected);
+        let mut d = UltralightDriver::new(share(t()), false);
+        assert_eq!(d.battery().unwrap().unwrap().percent, Some(64));
     }
 
     #[test]

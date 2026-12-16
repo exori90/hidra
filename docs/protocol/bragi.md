@@ -365,3 +365,8 @@ a real keyboard. Numbers per model are in `data/models`.
 - **Brightness:** property `0x02` (0 to 1000), or `0x44` (0 to 3) on keyboards without it.
 - Behind a receiver keyboards get their colours in another way (`olh`), which the app
   doesn't have yet.
+
+## Mousepads
+
+MM700 (`olh`, `ckb`): software mode and lights on resource `0x01`, three of them: left,
+right, logo. It has no key map. Not tried on a real one.

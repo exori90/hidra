@@ -1,0 +1,20 @@
+# Not tried on a real mouse. Button and light numbers from ckb-next (ckb).
+
+name = "Sabre RGB (optical)"
+pids = [0x1B14, 0x1B32]
+
+buttons = ["Left", "Right", "Middle", "Back", "Forward", "DPI +", "DPI -", "Extra"]
+button_ids = [1, 2, 3, 4, 5, 6, 7, 9]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI +", "DPI -", "Extra"] },
+    { name = "Side", columns = 2, buttons = ["Forward", "Back"] },
+]
+
+dpi_button = "DPI +"
+dpi_back_button = "DPI -"
+dpi_range = [100, 6400]
+
+leds = ["Front", "Logo", "DPI", "Scroll wheel"]
+led_ids = [1, 2, 3, 4]
+
+protected = [0]

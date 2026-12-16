@@ -184,7 +184,7 @@ fn main() {
                     tracing::info!("settings changed");
                     cfg = new;
                     UPDATES_WANTED.store(cfg.check_updates, Ordering::SeqCst);
-                    let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
+                    let _ = cmd_tx.send(worker::Cmd::Config(Box::new(cfg.clone())));
                 }
                 Ok(_) => {}
                 Err(e) => tracing::warn!("settings file not applied: {e}"),
@@ -213,7 +213,7 @@ fn main() {
                 return false;
             } else if e.id == refresh.id() {
                 cfg = config::load();
-                let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
+                let _ = cmd_tx.send(worker::Cmd::Config(Box::new(cfg.clone())));
                 let _ = cmd_tx.send(worker::Cmd::Rediscover);
             } else if e.id == autostart.id() {
                 // The settings window can change this too, so go by the real

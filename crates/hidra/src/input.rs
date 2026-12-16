@@ -221,6 +221,8 @@ mod tests {
                     perform(&Action::Keys(vec![f]), true);
                     perform(&Action::Keys(vec![f]), false);
                 }
+                // A character without any width.
+                perform(&Action::Text("\u{200B}".into()), true);
             });
             let start = std::time::Instant::now();
             while start.elapsed().as_millis() < 500 {
@@ -232,6 +234,6 @@ mod tests {
             UnhookWindowsHookEx(hook);
         }
         // F13 and F24: harmless if they ever slipped through.
-        assert_eq!(*SEEN.lock().unwrap(), [(0x7C, 0x64), (0x7C, 0x64), (0x87, 0x76), (0x87, 0x76)]);
+        assert_eq!(*SEEN.lock().unwrap(), [(0x7C, 0x64), (0x7C, 0x64), (0x87, 0x76), (0x87, 0x76), (0xE7, 0x200B), (0xE7, 0x200B)]);
     }
 }

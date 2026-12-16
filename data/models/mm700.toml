@@ -1,0 +1,7 @@
+# Not tried on a real one. Lights from OpenLinkHub (olh).
+
+kind = "mousepad"
+name = "MM700 RGB"
+pids = [0x1B9B, 0x1BC9]
+
+leds = ["Left", "Right", "Logo"]

@@ -143,10 +143,17 @@ fn models(dir: &std::path::Path) -> String {
             assert!(button_ids.iter().all(|i| (1..=32).contains(i)), "{}: button_ids", f.display());
         }
         let is_receiver = v.get("is_receiver").and_then(|t| t.as_bool()).unwrap_or(false);
+        let kind = match v.get("kind").map(|k| k.as_str().unwrap()) {
+            None if keyboard.is_some() => "Keyboard",
+            None => "Mouse",
+            Some("mousepad") => "Mousepad",
+            Some("headset stand") => "Stand",
+            Some(k) => panic!("{}: kind {k}", f.display()),
+        };
         let keyboard = opt(keyboard);
         let tested = v.get("tested").and_then(|t| t.as_bool()).unwrap_or(false);
         out.push_str(&format!(
-            "    ModelInfo {{ name: {name:?}, pids: &{pids:?}, buttons: &{buttons:?}, button_ids: &{button_ids:?}, led_ids: &{led_ids:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, leds: &{leds:?}, keyboard: {keyboard}, tested: {tested} }},\n"
+            "    ModelInfo {{ name: {name:?}, kind: Kind::{kind}, pids: &{pids:?}, buttons: &{buttons:?}, button_ids: &{button_ids:?}, led_ids: &{led_ids:?}, protected: &{protected:?}, groups: &[{groups}], dpi_button: {dpi_button:?}, dpi_back_button: {dpi_back_button:?}, is_receiver: {is_receiver}, dpi_range: {dpi_range:?}, leds: &{leds:?}, keyboard: {keyboard}, tested: {tested} }},\n"
         ));
     }
     out.push_str("];\n");

@@ -1,0 +1,18 @@
+# Not tried on a real mouse. Button and light numbers from ckb-next (ckb).
+
+name = "Katar"
+pids = [0x1B22]
+
+buttons = ["Left", "Right", "Middle", "DPI"]
+button_ids = [1, 2, 3, 6]
+button_groups = [
+    { name = "Top", columns = 2, buttons = ["Right", "Middle", "DPI"] },
+]
+
+dpi_button = "DPI"
+dpi_range = [100, 8000]
+
+leds = ["Logo"]
+led_ids = [1]
+
+protected = [0]

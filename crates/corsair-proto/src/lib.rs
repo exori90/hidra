@@ -11,6 +11,7 @@
 pub mod bragi;
 pub mod headset_legacy;
 pub mod nxp;
+pub mod ultralight;
 
 /// Corsair's USB vendor ID.
 pub const CORSAIR_VID: u16 = 0x1B1C;

@@ -101,3 +101,10 @@ From `olh` and `ckb`. Not tried on a real keyboard.
   dark, two lights per byte, all in four bulk packets, then `07 27 00 00 D8`. (`ckb`;
   `olh` uses 24 bits here too, which `ckb` says flickers.)
 - **K55 RGB:** three zones, `07 25 00 00` and then r, g, b for each.
+
+## Mousepads and the headset stand
+
+MM800 (15 lights, from the top right along the edge to the top left) and ST100 (9; the
+fifth is the logo). Software mode, then `07 22 14 00` and r, g, b per light; `ckb`
+sends the number 15 in place of 20 (`14`). `olh` also sends `07 05 02 00 04` first,
+`ckb` doesn't, and neither do we. Not tried on real ones.

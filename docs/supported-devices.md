@@ -42,6 +42,7 @@ Not confirmed on the tested devices yet:
 | Corsair | headset | Virtuoso MAX Wireless | battery |
 | Corsair | headset | Virtuoso RGB Wireless XT | battery |
 | Corsair | headset | Virtuoso SE | battery |
+| Corsair | headset stand | ST100 | lighting |
 | Corsair | keyboard | K100 | G-keys, lighting |
 | Corsair | keyboard | K100 AIR | G-keys, lighting, battery |
 | Corsair | keyboard | K55 Core RGB | lighting |
@@ -87,18 +88,21 @@ Not confirmed on the tested devices yet:
 | Corsair | mouse | Darkstar RGB Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Glaive RGB | buttons, DPI, lighting |
 | Corsair | mouse | Glaive RGB PRO | buttons, DPI, lighting |
+| Corsair | mouse | Harpoon | buttons, DPI, lighting |
 | Corsair | mouse | Harpoon RGB PRO | buttons, DPI, lighting |
 | Corsair | mouse | Harpoon V2 | buttons, DPI, lighting, battery |
 | Corsair | mouse | Harpoon Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Ironclaw RGB | buttons, DPI, lighting |
 | Corsair | mouse | Ironclaw RGB Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Ironclaw Wireless SE | buttons, DPI, lighting, battery |
+| Corsair | mouse | Katar | buttons, DPI, lighting |
 | Corsair | mouse | Katar PRO | buttons, DPI, lighting |
 | Corsair | mouse | Katar PRO Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Katar PRO XT | buttons, DPI, lighting |
 | Corsair | mouse | M55 | buttons, DPI |
 | Corsair | mouse | M55 RGB PRO | buttons, DPI, lighting |
 | Corsair | mouse | M55 Wireless | buttons, DPI, lighting, battery |
+| Corsair | mouse | M65 | buttons, DPI, lighting |
 | Corsair | mouse | M65 PRO RGB | buttons, DPI, lighting |
 | Corsair | mouse | M65 RGB Elite | buttons, DPI, lighting |
 | Corsair | mouse | M65 RGB Ultra | buttons, DPI, lighting |
@@ -109,13 +113,23 @@ Not confirmed on the tested devices yet:
 | Corsair | mouse | Nightsabre Wireless | buttons, DPI, lighting, battery |
 | Corsair | mouse | Nightsword RGB | buttons, DPI, lighting |
 | Corsair | mouse | Nightsword V2 | buttons, DPI, lighting, battery |
+| Corsair | mouse | Sabre L | buttons, DPI, lighting |
+| Corsair | mouse | Sabre N | buttons, DPI, lighting |
+| Corsair | mouse | Sabre O | buttons, DPI, lighting |
+| Corsair | mouse | Sabre O2 | buttons, DPI, lighting |
 | Corsair | mouse | Sabre PRO CS | buttons, DPI, lighting |
 | Corsair | mouse | Sabre RGB PRO | buttons, DPI, lighting |
 | Corsair | mouse | Sabre RGB PRO Wireless | buttons, DPI, lighting, battery |
+| Corsair | mouse | Sabre V2 PRO | battery |
+| Corsair | mouse | Sabre V2 PRO CF | battery |
+| Corsair | mouse | Sabre V2 PRO MG | battery |
 | Corsair | mouse | Scimitar Elite Wireless SE | buttons, DPI, lighting, battery |
 | Corsair | mouse | Scimitar PRO RGB | buttons, DPI, lighting |
 | Corsair | mouse | Scimitar RGB | buttons, DPI, lighting |
 | Corsair | mouse | Scimitar RGB Elite Wireless | buttons, DPI, lighting, battery |
+| Corsair | mousepad | MM700 3XL RGB | lighting |
+| Corsair | mousepad | MM700 RGB | lighting |
+| Corsair | mousepad | MM800 RGB Polaris | lighting |
 | SteelSeries | headset | Arctis 1 Wireless | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7 | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7+ | battery, sidetone, automatic switch-off |
@@ -138,8 +152,6 @@ Not confirmed on the tested devices yet:
 ## Planned
 
 - **Corsair, headset:** HS80 RGB USB
-- **Corsair, headset stand:** ST100
 - **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K60 PRO Mono, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB Mini, K66, K68 (non-RGB), K70 LUX, K70 Rfire (non-RGB), Strafe (non-RGB), Strafe (non-RGB) 2, Vanguard 96, Vanguard 96 PRO
-- **Corsair, mouse:** Harpoon, Katar, M65, Sabre L, Sabre N, Sabre O, Sabre O2, Sabre V2 PRO, Sabre V2 PRO CF, Sabre V2 PRO MG, Sabre V3 PRO
-- **Corsair, mousepad:** MM700 3XL RGB, MM700 RGB, MM800 RGB Polaris
+- **Corsair, mouse:** Sabre V3 PRO
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3

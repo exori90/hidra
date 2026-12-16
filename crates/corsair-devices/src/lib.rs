@@ -34,7 +34,7 @@ pub struct DeviceInfo {
     pub notes: &'static str,
 }
 
-use hidra_core::model::{ButtonGroup, KeyFunction, KeyPlace, KeyboardInfo, LightFormat};
+use hidra_core::model::{ButtonGroup, KeyFunction, KeyPlace, KeyboardInfo, Kind, LightFormat};
 use hidra_core::ModelInfo;
 
 include!(concat!(env!("OUT_DIR"), "/table.rs"));
@@ -83,14 +83,15 @@ mod tests {
         for m in MODELS {
             for &pid in m.pids {
                 let nxp = lookup(pid).unwrap().protocol == Protocol::Nxp;
-                assert_eq!(lookup(pid).unwrap().category == "keyboard", m.keyboard.is_some(), "{}", m.name);
+                assert_eq!(lookup(pid).unwrap().category, if m.kind == Kind::Stand { "stand" } else { m.kind.name() }, "{}", m.name);
+                assert_eq!(m.kind == Kind::Keyboard, m.keyboard.is_some(), "{}", m.name);
                 if let Some(k) = m.keyboard {
                     assert_eq!(matches!(k.lights, LightFormat::Planar | LightFormat::Rgb), !nxp, "{}", m.name);
                     assert_eq!(k.key_map.0 == 0, nxp, "{}", m.name);
                     for (_, a) in m.own_actions() {
                         hidra_core::binds::parse_action(a).unwrap();
                     }
-                } else {
+                } else if m.kind == Kind::Mouse {
                     assert_eq!(!m.button_ids.is_empty(), nxp, "{}", m.name);
                 }
             }

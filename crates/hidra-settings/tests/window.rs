@@ -186,6 +186,19 @@ fn a_keyboard_has_its_own_lighting_and_keys() {
 }
 
 #[test]
+fn a_mousepad_has_its_own_lighting() {
+    let path = temp_config("pad");
+    let mut w = start_with(Harness::builder(), &path, &["MM700 RGB"]);
+    assert!(w.query_by_label("Buttons").is_none() && w.query_by_label("Macros").is_none());
+    w.get_by_label("Mousepad's own");
+    click(&mut w, "Rainbow");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!((c.mousepad_lighting.effect, c.lighting.effect), (Effect::Rainbow, Effect::Own));
+    clean(&path);
+}
+
+#[test]
 fn headset_settings_start_out_untouched() {
     let path = temp_config("headset");
     let mut w = window(&path);
@@ -277,6 +290,9 @@ fn pictures() {
         click(&mut z, "Lighting");
         click(&mut z, "Rainbow");
         shot(&mut z, "zones");
+        let mut p = start_with(Harness::builder().with_theme(theme).wgpu(), &path, &["MM800 RGB Polaris"]);
+        click(&mut p, "Rainbow");
+        shot(&mut p, "mousepad");
         click(&mut w, "Undo changes");
         wait(&mut w);
     }

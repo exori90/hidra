@@ -223,3 +223,5 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Done, untested:** ten older (NXP) mice, from the Scimitar RGB to the Nightsword.
 - **Next,** by how many devices it adds for the work:
   1. ~~Corsair keyboards~~ done, untested; see M5.
+  - ~~Mousepads, ST100 stand, seven older mice, battery of the SABRE V2 PRO~~ done,
+    untested. The SABRE V3 PRO needs a login first and is left out.

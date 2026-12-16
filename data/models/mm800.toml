@@ -1,0 +1,8 @@
+# Not tried on a real one. Lights from OpenLinkHub (olh) and ckb-next (ckb):
+# along the edge from the top right to the top left.
+
+kind = "mousepad"
+name = "MM800 RGB Polaris"
+pids = [0x1B3B]
+
+leds = ["Light 1", "Light 2", "Light 3", "Light 4", "Light 5", "Light 6", "Light 7", "Light 8", "Light 9", "Light 10", "Light 11", "Light 12", "Light 13", "Light 14", "Light 15"]

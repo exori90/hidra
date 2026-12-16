@@ -1,0 +1,7 @@
+# Not tried on a real one. Lights from OpenLinkHub (olh).
+
+kind = "headset stand"
+name = "ST100"
+pids = [0x0A34]
+
+leds = ["Light 1", "Light 2", "Light 3", "Light 4", "Logo", "Light 5", "Light 6", "Light 7", "Light 8"]

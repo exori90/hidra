@@ -28,7 +28,7 @@ pub enum Cmd {
     /// A wireless mouse woke up: see if it is still ours.
     Check,
     /// New config from the UI thread.
-    Config(Config),
+    Config(Box<Config>),
     /// The foreground program changed.
     Foreground(String),
     Quit,
@@ -449,7 +449,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                 while let Ok(c) = cmds.recv_timeout(Duration::from_millis(750)) {
                     match c {
                         Cmd::Quit => break 'main,
-                        Cmd::Config(c) => cfg = c,
+                        Cmd::Config(c) => cfg = *c,
                         Cmd::Foreground(f) => foreground = Some(f),
                         Cmd::Rediscover | Cmd::Check => {}
                     }
@@ -460,7 +460,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             Ok(Cmd::Check) => continue,
             Ok(Cmd::Config(c)) => {
                 let headset_changed = c.headset != cfg.headset;
-                cfg = c;
+                cfg = *c;
                 for h in &mut held {
                     if !h.update(&cfg, foreground.as_deref()) {
                         h.need_discover = true;

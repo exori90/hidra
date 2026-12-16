@@ -62,6 +62,12 @@ pub fn set_colors(ids: &[u8], colors: &[[u8; 3]]) -> Option<Vec<u8>> {
     Some(p)
 }
 
+/// Colours of a mousepad or headset stand: no light numbers, always all of them.
+pub fn pad_colors(leds: &[[u8; 3]]) -> Vec<u8> {
+    // olh sends 20 as the count for any number of lights, ckb 15.
+    [CMD_SET, FIELD_COLOR, 20, 0].into_iter().chain(leds.iter().take(20).flatten().copied()).collect()
+}
+
 /// How a key of a keyboard behaves in software mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyMode {

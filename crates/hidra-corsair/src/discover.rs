@@ -6,9 +6,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use hidra_core::model::Kind;
 use hidra_core::{share, Device};
 use corsair_devices::{lookup, model, DeviceInfo, Protocol};
-use corsair_proto::bragi;
+use corsair_proto::{bragi, ultralight};
 use hidra_core::descriptor::{Collection, ReportKind};
 use hidra_core::framing::{self, Framing};
 
@@ -18,8 +19,9 @@ use crate::driver::PairedDevice;
 use crate::mouse::BragiMouse;
 use crate::nxp_keyboard::NxpKeyboard;
 use crate::nxp_mouse::NxpMouse;
+use crate::nxp_pad::NxpPad;
 use crate::receiver::{self, Receiver, Watcher};
-use crate::{product_name, title_case, BragiControl, BragiDriver, HeadsetLegacyDriver, NxpDriver};
+use crate::{product_name, title_case, BragiControl, BragiDriver, HeadsetLegacyDriver, NxpDriver, UltralightDriver};
 
 /// Open the vendor collection used for commands. Prefers the interface the
 /// table names; otherwise the first vendor collection with an output report.
@@ -38,6 +40,19 @@ pub fn command_channel(api: &HidApi, dev: &PhysicalDevice, info: &DeviceInfo) ->
         .or(if found.is_empty() { None } else { Some(0) })?;
     let (_, handle, framing, colls) = found.swap_remove(idx);
     Some((Channel { handle, framing, timeout: Duration::from_millis(500) }, colls))
+}
+
+/// Speaks another protocol than the V2, one nobody has described fully.
+const SABRE_V3_PRO: u16 = 0x2B43;
+/// Receiver and mouse (olh).
+const SABRE_V2_RECEIVERS: [(u16, u16); 3] = [(0x2B2A, 0x2B28), (0x2B34, 0x2B29), (0x2B35, 0x2B25)];
+
+fn ultralight_channel(api: &HidApi, dev: &PhysicalDevice) -> Option<Channel> {
+    dev.collections.iter().filter(|c| c.is_vendor()).find_map(|c| {
+        let handle = Handle::open(api, c).ok()?;
+        let framing = handle.collections().ok()?.iter().find_map(|c| framing::with_report(c, ultralight::REPORT))?;
+        Some(Channel { handle, framing, timeout: Duration::from_millis(500) })
+    })
 }
 
 /// The input-only vendor collection that carries button events (MI_02 on
@@ -99,8 +114,22 @@ pub fn discover(api: &HidApi, notify: &Notify) -> Found {
             skipped.push(skip("unknown product ID (run corsair-probe)"));
             continue;
         };
-        if !info.in_scope || matches!(info.protocol, Protocol::None | Protocol::Legacy | Protocol::SabreUltralight) {
+        if !info.in_scope || matches!(info.protocol, Protocol::None | Protocol::Legacy) || dev.pid == SABRE_V3_PRO {
             skipped.push(skip("not supported"));
+            continue;
+        }
+        if info.protocol == Protocol::SabreUltralight {
+            // A receiver belongs to one mouse and doesn't say which.
+            let mouse = SABRE_V2_RECEIVERS.iter().find(|(r, _)| *r == dev.pid).map(|(_, m)| *m);
+            match ultralight_channel(api, &dev) {
+                Some(c) => devices.push(Device {
+                    key: format!("{:04x}-{}", dev.pid, dev.serial),
+                    name: product_name(mouse.unwrap_or(dev.pid)),
+                    driver: Box::new(UltralightDriver::new(share(c), mouse.is_some())),
+                    mouse: None,
+                }),
+                None => skipped.push(skip("no usable vendor collection")),
+            }
             continue;
         }
         let Some((mut channel, colls)) = command_channel(api, &dev, info) else {
@@ -170,6 +199,9 @@ pub fn discover(api: &HidApi, notify: &Notify) -> Found {
                     name,
                     driver: Box::new(NxpDriver::new(t.clone())),
                     mouse: model(dev.pid).map(|m| -> Box<dyn hidra_core::Mouse> {
+                        if matches!(m.kind, Kind::Mousepad | Kind::Stand) {
+                            return Box::new(NxpPad::new(m, t));
+                        }
                         match NxpKeyboard::new(m, t.clone(), m.keyboard.and_then(|_| nxp_events(api, &dev))) {
                             Some(k) => Box::new(k),
                             None => Box::new(NxpMouse::new(m, t, nxp_events(api, &dev))),
