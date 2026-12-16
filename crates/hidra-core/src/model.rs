@@ -1,4 +1,11 @@
-//! What a kind of mouse or keyboard has: facts from `data/models/*.toml`.
+//! What a kind of mouse or keyboard has: facts from `data/models/*.toml`, or a
+//! [`Description`] of a device that says itself what it has.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+
+include!(concat!(env!("OUT_DIR"), "/keys.rs"));
 
 /// Buttons shown together in the settings window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +29,8 @@ pub enum LightFormat {
     Nxp9,
     /// NXP: the three zones of the K55 RGB.
     Zones,
+    /// The brand module knows.
+    Own,
 }
 
 /// A key that only reports to us while we hold the keyboard.
@@ -60,17 +69,21 @@ pub struct KeyPlace {
     pub row: u8,
     pub left: u8,
     pub width: u8,
+    /// How far to the right it really is, 0 to 255.
+    pub along: u8,
 }
 
 /// The number of the Fn key on Bragi keyboards.
 const FN_KEY: u8 = 122;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
     Mouse,
     Keyboard,
     Mousepad,
     Stand,
+    Headset,
 }
 
 impl Kind {
@@ -81,6 +94,7 @@ impl Kind {
             Self::Keyboard => "keyboard",
             Self::Mousepad => "mousepad",
             Self::Stand => "headset stand",
+            Self::Headset => "headset",
         }
     }
 }
@@ -144,6 +158,108 @@ impl ModelInfo {
     }
 }
 
+/// What a device says it has. The settings window reads these from a file, since
+/// it never talks to a device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Description {
+    pub name: String,
+    pub kind: Kind,
+    pub buttons: Vec<String>,
+    pub protected: Vec<u8>,
+    pub dpi_button: Option<u8>,
+    pub dpi_back_button: Option<u8>,
+    pub dpi_range: Option<(u16, u16)>,
+    pub leds: Vec<String>,
+    /// A keyboard's lights, in order.
+    pub keys: Vec<KeyLight>,
+    pub groups: Vec<Group>,
+}
+
+/// See [`KeyboardInfo::light_names`] and [`KeyboardInfo::positions`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyLight {
+    pub name: String,
+    pub along: u8,
+}
+
+/// An owned [`ButtonGroup`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub name: String,
+    pub columns: u8,
+    pub buttons: Vec<u8>,
+}
+
+impl From<&ModelInfo> for Description {
+    fn from(m: &ModelInfo) -> Self {
+        let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        let keys = m.keyboard.iter().flat_map(|k| k.light_names.iter().zip(k.positions));
+        Self {
+            name: m.name.into(),
+            kind: m.kind,
+            buttons: strings(m.buttons),
+            protected: m.protected.to_vec(),
+            dpi_button: m.dpi_button,
+            dpi_back_button: m.dpi_back_button,
+            dpi_range: m.dpi_range,
+            leds: strings(m.leds),
+            keys: keys.map(|(n, &along)| KeyLight { name: n.to_string(), along }).collect(),
+            groups: m.groups.iter().map(|g| Group { name: g.name.into(), columns: g.columns, buttons: g.buttons.to_vec() }).collect(),
+        }
+    }
+}
+
+impl Description {
+    /// As a model. Each different description is kept for as long as the program
+    /// runs; there are only as many as there are devices.
+    pub fn model(&self) -> &'static ModelInfo {
+        static KNOWN: Mutex<Vec<(Description, &'static ModelInfo)>> = Mutex::new(Vec::new());
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, m)) = known.iter().find(|(d, _)| d == self) {
+            return m;
+        }
+        let m = self.leak();
+        known.push((self.clone(), m));
+        m
+    }
+
+    fn leak(&self) -> &'static ModelInfo {
+        fn text(s: &str) -> &'static str {
+            String::from(s).leak()
+        }
+        fn list<T>(v: impl Iterator<Item = T>) -> &'static [T] {
+            v.collect::<Vec<_>>().leak()
+        }
+        let keyboard = (self.kind == Kind::Keyboard).then(|| KeyboardInfo {
+            lights: LightFormat::Own,
+            positions: list(self.keys.iter().map(|k| k.along)),
+            light_names: list(self.keys.iter().map(|k| text(&k.name))),
+            lock_light: None,
+            key_map: (0, 0, 0),
+            windows_keys: &[],
+            functions: &[],
+            wheel: false,
+        });
+        Box::leak(Box::new(ModelInfo {
+            name: text(&self.name),
+            kind: self.kind,
+            pids: &[],
+            buttons: list(self.buttons.iter().map(|b| text(b))),
+            button_ids: &[],
+            led_ids: &[],
+            protected: list(self.protected.iter().copied()),
+            groups: list(self.groups.iter().map(|g| ButtonGroup { name: text(&g.name), columns: g.columns, buttons: list(g.buttons.iter().copied()) })),
+            dpi_button: self.dpi_button,
+            dpi_back_button: self.dpi_back_button,
+            dpi_range: self.dpi_range,
+            leds: list(self.leds.iter().map(|l| text(l))),
+            keyboard,
+            is_receiver: false,
+            tested: false,
+        }))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +290,15 @@ mod tests {
         is_receiver: false,
         tested: false,
     };
+
+    #[test]
+    fn descriptions_are_kept_once() {
+        let d = Description::from(&MODEL);
+        let m = d.model();
+        assert_eq!(Description::from(m), d);
+        assert_eq!((m.buttons, m.keyboard.unwrap().light_names), (MODEL.buttons, &["A"][..]));
+        assert!(std::ptr::eq(m, d.clone().model()));
+    }
 
     #[test]
     fn keys_to_bits() {

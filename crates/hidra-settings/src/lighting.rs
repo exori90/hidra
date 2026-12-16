@@ -3,11 +3,9 @@
 
 use hidra_config::{color_text, parse_color, Effect, LightingConfig};
 use hidra_core::lighting::frame;
-use hidra_core::model::{Kind, KeyboardInfo};
+use hidra_core::model::{Kind, KeyboardInfo, KEY_PLACES};
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, Vec2};
-
-use corsair_devices::KEY_PLACES;
 
 use crate::theme;
 
@@ -43,6 +41,7 @@ pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
         Kind::Keyboard => "Keyboard's own",
         Kind::Mousepad => "Mousepad's own",
         Kind::Stand => "Stand's own",
+        Kind::Headset => "Headset's own",
     };
     ui.horizontal_wrapped(|ui| {
         for (text, effect) in EFFECTS {

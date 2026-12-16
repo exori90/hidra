@@ -66,6 +66,11 @@ pub trait Driver: Send {
         1
     }
 
+    /// Takes settings although it reports no battery, as a wired headset does.
+    fn always_on(&self) -> bool {
+        false
+    }
+
     /// The settings of a headset, if this is one that has any.
     fn headset(&mut self) -> Option<&mut dyn Headset> {
         None
@@ -117,6 +122,11 @@ pub trait MouseControl: Send + Sync {
     /// Show live colours, one per LED in the model's order; keyboards: one per
     /// key.
     fn set_lighting(&self, leds: &[[u8; 3]]) -> Result<(), TransportError>;
+    /// Let the device play an effect by itself, with one colour per LED.
+    /// `false`: it can't, so send it frames with [`Self::set_lighting`].
+    fn show_effect(&self, _effect: lighting::Effect, _colors: &[[u8; 3]], _brightness: u8) -> Result<bool, TransportError> {
+        Ok(false)
+    }
     /// Make sure the device's own brightness doesn't dim our colours. True if
     /// it had to be changed.
     fn ensure_full_brightness(&self) -> Result<bool, TransportError>;

@@ -10,7 +10,6 @@ publish.workspace = true
 hidra-config.workspace = true
 hidra-core.workspace = true
 hidra-update.workspace = true
-corsair-devices.workspace = true
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
 
 [target.'cfg(windows)'.dependencies]
@@ -22,6 +21,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+corsair-devices.workspace = true
 egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
 
 [build-dependencies]

@@ -146,7 +146,7 @@ impl MouseControl for Held {
             LightFormat::Nxp24 => nxp::key_colors_24(leds),
             LightFormat::Nxp9 => nxp::key_colors_9(leds),
             LightFormat::Zones => nxp::zone_colors(leds),
-            LightFormat::Planar | LightFormat::Rgb => return Err(TransportError("not a light format of this protocol".into())),
+            LightFormat::Planar | LightFormat::Rgb | LightFormat::Own => return Err(TransportError("not a light format of this protocol".into())),
         })
     }
 

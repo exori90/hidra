@@ -34,7 +34,7 @@ pub struct DeviceInfo {
     pub notes: &'static str,
 }
 
-use hidra_core::model::{ButtonGroup, KeyFunction, KeyPlace, KeyboardInfo, Kind, LightFormat};
+use hidra_core::model::{ButtonGroup, KeyFunction, KeyboardInfo, Kind, LightFormat};
 use hidra_core::ModelInfo;
 
 include!(concat!(env!("OUT_DIR"), "/table.rs"));
@@ -52,6 +52,7 @@ pub fn lookup(pid: u16) -> Option<&'static DeviceInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hidra_core::model::KEY_PLACES;
 
     #[test]
     fn scimitar_elite_bragi() {

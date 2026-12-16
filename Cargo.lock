@@ -1470,6 +1470,7 @@ name = "hidra-core"
 version = "0.4.0"
 dependencies = [
  "serde",
+ "toml",
  "windows-sys 0.61.2",
 ]
 

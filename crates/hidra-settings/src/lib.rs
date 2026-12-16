@@ -17,7 +17,6 @@ use std::path::PathBuf;
 use hidra_config::mice;
 use hidra_config::headset::{self as headset_state, HeadsetState};
 use hidra_config::{Config, ProfileConfig};
-use corsair_devices::MODELS;
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText};
 
@@ -105,11 +104,10 @@ impl SettingsApp {
 
     fn look_for_devices(&mut self) {
         self.headset = headset_state::load(&headset_state::path());
-        self.set_mice(&mice::load(&mice::path()));
+        self.set_mice(mice::load(&mice::path()));
     }
 
-    fn set_mice<S: AsRef<str>>(&mut self, names: &[S]) {
-        let mice: Vec<_> = names.iter().filter_map(|n| MODELS.iter().find(|m| m.name == n.as_ref())).collect();
+    fn set_mice(&mut self, mice: Vec<&'static ModelInfo>) {
         if mice != self.mice {
             self.mice = mice;
             self.mouse = 0;
@@ -118,8 +116,8 @@ impl SettingsApp {
     }
 
     /// Show the pages for these mice and keyboards.
-    pub fn with_mice(mut self, names: &[&str]) -> Self {
-        self.set_mice(names);
+    pub fn with_mice(mut self, mice: Vec<&'static ModelInfo>) -> Self {
+        self.set_mice(mice);
         self
     }
 

@@ -38,7 +38,7 @@ fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) 
             }
             app.show(ui)
         },
-        SettingsApp::open(path.into()).with_mice(mice).with_headset(HeadsetState {
+        SettingsApp::open(path.into()).with_mice(mice.iter().map(|n| corsair_devices::MODELS.iter().find(|m| m.name == *n).unwrap()).collect()).with_headset(HeadsetState {
             name: "Arctis Pro Wireless".into(),
             info: HeadsetInfo { sidetone_max: 9, auto_off: (0..=90).step_by(10).collect() },
             set: HeadsetConfig::default(),

@@ -248,6 +248,14 @@ impl Binder {
                 Err(e) => tracing::warn!("{}: brightness: {e}", self.name),
             }
         }
+        match self.mouse.show_effect(effect, &colors, level) {
+            Ok(false) => {}
+            Ok(true) => return,
+            Err(e) => {
+                tracing::warn!("{}: lighting: {e}", self.name);
+                return;
+            }
+        }
         if !effect.animated() && keyboard.is_none() {
             self.still_frame = lighting::frame(effect, &colors, positions, level, 0.0);
             self.refresh_lights();
@@ -525,14 +533,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                     h.need_discover = true; // probably unplugged
                     None
                 });
-                let on = battery.is_some_and(|b| b.percent.is_some());
+                let on = battery.is_some_and(|b| b.percent.is_some()) || d.driver.always_on();
                 set_headset(&d.name, &mut *d.driver, on, &cfg.headset);
                 snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery, step: d.driver.battery_step() });
             }
         }
 
         // Only what is there now; with none, the last ones stay.
-        let mut mice: Vec<&str> = held.iter().flat_map(|h| &h.devices).filter_map(|d| Some(d.mouse.as_deref()?.model().name)).collect();
+        let mut mice: Vec<&ModelInfo> = held.iter().flat_map(|h| &h.devices).filter_map(|d| Some(d.mouse.as_deref()?.model())).collect();
         mice.dedup();
         if !mice.is_empty() {
             if let Err(e) = hidra_config::mice::save(&hidra_config::mice::path(), &mice) {

@@ -17,7 +17,7 @@ pub fn show(cfg: &mut HeadsetConfig, ui: &mut egui::Ui, state: &HeadsetState) {
     if info.sidetone_max > 0 {
         ui.label(RichText::new("Sidetone").family(theme::bold()));
         ui.label(RichText::new("How loud you hear your own voice.").small().weak());
-        choice(ui, "Set the sidetone", &mut cfg.sidetone, FIRST_SIDETONE.min(info.sidetone_max));
+        choice(ui, "Set the sidetone", &mut cfg.sidetone, FIRST_SIDETONE.min(info.sidetone_max).max(info.sidetone_max / 3));
         if let Some(level) = &mut cfg.sidetone {
             ui.horizontal(|ui| {
                 let l = ui.label("Level");

@@ -40,6 +40,7 @@ pub struct Config {
     pub keyboard_lighting: LightingConfig,
     pub mousepad_lighting: LightingConfig,
     pub stand_lighting: LightingConfig,
+    pub headset_lighting: LightingConfig,
     pub headset: HeadsetConfig,
 }
 
@@ -169,7 +170,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
     }
 }
 
@@ -180,6 +181,7 @@ impl Config {
             Kind::Keyboard => &self.keyboard_lighting,
             Kind::Mousepad => &self.mousepad_lighting,
             Kind::Stand => &self.stand_lighting,
+            Kind::Headset => &self.headset_lighting,
         }
     }
 
@@ -189,6 +191,7 @@ impl Config {
             Kind::Keyboard => &mut self.keyboard_lighting,
             Kind::Mousepad => &mut self.mousepad_lighting,
             Kind::Stand => &mut self.stand_lighting,
+            Kind::Headset => &mut self.headset_lighting,
         }
     }
 
@@ -197,7 +200,7 @@ impl Config {
         self.poll_seconds = self.poll_seconds.clamp(30, 3600);
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
-        for l in [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting] {
+        for l in [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting, &mut self.headset_lighting] {
             l.brightness = l.brightness.min(100);
         }
         if self.dpi.stages.is_empty() {

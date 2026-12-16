@@ -90,12 +90,7 @@ fn models(dir: &std::path::Path) -> String {
     let table = dir.join("../keys.toml");
     println!("cargo:rerun-if-changed={}", table.display());
     let keys: toml::Table = fs::read_to_string(&table).expect("read data/keys.toml").parse().unwrap();
-    let mut out = String::from("pub static KEY_PLACES: &[KeyPlace] = &[\n");
-    for (name, p) in keys["keys"].as_table().unwrap() {
-        let n: Vec<i64> = p.as_array().unwrap().iter().map(|n| n.as_integer().unwrap()).collect();
-        out.push_str(&format!("    KeyPlace {{ name: {name:?}, row: {}, left: {}, width: {} }},\n", n[0], n[1], n[2]));
-    }
-    out.push_str("];\npub static MODELS: &[ModelInfo] = &[\n");
+    let mut out = String::from("pub static MODELS: &[ModelInfo] = &[\n");
     for f in files {
         println!("cargo:rerun-if-changed={}", f.display());
         let v: toml::Table = fs::read_to_string(&f).unwrap().parse().unwrap_or_else(|e| panic!("{}: {e}", f.display()));
