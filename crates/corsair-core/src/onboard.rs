@@ -58,26 +58,17 @@ fn read_open(t: &SharedTransport, target: u8) -> Result<Vec<u8>, TransportError>
     Ok(out)
 }
 
-/// Read the profile list and everything reachable from it. The bindings
-/// format is unknown, so links are found by looking for 16-bit values in the
-/// profile file range (0x6D60 and up) at any offset. A false hit only costs a
-/// refused open.
+/// Try every profile resource and keep those that opened. The set of IDs
+/// differs between mice, so this scans the range instead of following links;
+/// an ID that doesn't exist only costs a refused open.
 pub fn dump(t: &SharedTransport, target: u8) -> Dump {
-    let mut seen = Dump::new();
-    let mut queue = vec![ProfileResource::LIST];
-    while let Some(res) = queue.pop() {
-        if seen.contains_key(&res.id()) {
-            continue;
-        }
-        let data = read_resource(t, target, res).map_err(|e| e.to_string());
-        if let Ok(d) = &data {
-            let min = if res == ProfileResource::LIST { 0x0007 } else { 0x6D60 };
-            let links = d.windows(2).map(|w| u16::from_le_bytes([w[0], w[1]])).filter(|&id| id >= min);
-            queue.extend(links.filter_map(ProfileResource::new).filter(|r| !seen.contains_key(&r.id())));
-        }
-        seen.insert(res.id(), data);
-    }
-    seen
+    (0x0007..=0x6DFF)
+        .filter_map(ProfileResource::new)
+        .filter_map(|r| match read_resource(t, target, r) {
+            Err(e) if e.0.starts_with("open:") => None,
+            other => Some((r.id(), other.map_err(|e| e.to_string()))),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -121,7 +112,7 @@ mod tests {
     }
 
     #[test]
-    fn follows_links_and_only_reads() {
+    fn finds_existing_files_and_only_reads() {
         let files = BTreeMap::from([
             (0x000F, vec![0x13, 0, 1, 0, 0x07, 0]),
             (0x0007, vec![0x1E, 0xF1, 1, 0, 0, 0, 0x70, 0x6D]),
@@ -132,9 +123,7 @@ mod tests {
         let t = share(Files { files, open: None, log: Arc::clone(&log) });
         let d = dump(&t, bragi::TARGET_SELF);
         assert_eq!(d[&0x6D70], Ok(vec![0xAA, 0x62, 0x6D, 0x63, 0x6D]));
-        assert_eq!(d[&0x6D62], Ok(vec![0x68]));
-        assert!(d[&0x6D63].is_err());
-        assert_eq!(d.len(), 5);
+        assert_eq!(d.keys().copied().collect::<Vec<_>>(), [0x0007, 0x000F, 0x6D62, 0x6D70]);
         let read_only = [bragi::CMD_OPEN_HANDLE, bragi::CMD_PROBE_HANDLE, bragi::CMD_READ_DATA, bragi::CMD_CLOSE_HANDLE];
         assert!(log.lock().unwrap().iter().all(|c| read_only.contains(c)));
     }

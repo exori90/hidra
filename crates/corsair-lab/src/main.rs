@@ -12,7 +12,12 @@
 //!                                     back to hardware mode and listens: do the
 //!                                     buttons still report as events?
 //!   corsair-lab profiles              reads the onboard profiles and prints
-//!                                     them; writes nothing, keeps the mode
+//!                                     them; writes no resource. If the mouse
+//!                                     refuses in hardware mode, retries in
+//!                                     software mode
+//!   corsair-lab handles               which handles and resources can be
+//!                                     opened, in both modes; opens and closes
+//!                                     only
 //!
 //! Every run that writes ends with an all-enabled key map and hardware mode,
 //! also on Ctrl+C and panic. Refuses to run while iCUE or corsair-tray runs.
@@ -34,7 +39,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
-        eprintln!("usage: corsair-lab buttons|heartbeat|silent|persist [SECONDS] | profiles");
+        eprintln!("usage: corsair-lab buttons|heartbeat|silent|persist [SECONDS] | profiles | handles");
         return ExitCode::from(2);
     };
     let secs: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60).clamp(5, 600);
@@ -76,8 +81,11 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
 
     let (channel, _) = command_channel(&api, &dev, info).ok_or("no command collection")?;
     let packet = channel.framing.packet_size();
+    if cmd == "handles" {
+        return try_handles(&share(channel), packet);
+    }
     if cmd == "profiles" {
-        return dump_profiles(&share(channel));
+        return dump_profiles(&share(channel), packet);
     }
     let events = dev
         .collections
@@ -143,9 +151,49 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
     Ok(())
 }
 
-/// Read-only: no mode change, no writes.
-fn dump_profiles(t: &corsair_core::SharedTransport) -> Result<(), String> {
-    let dump = onboard::dump(t, bragi::TARGET_SELF);
+/// Open and close each resource on each handle and print the raw replies.
+fn try_handles(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), String> {
+    let send = |p: &[u8]| -> String {
+        let cmd = p[1];
+        match t.lock().unwrap().request(p, &|r| r.get(1) == Some(&cmd)) {
+            Ok(Some(r)) => r.iter().take(12).map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "),
+            Ok(None) => "no reply".into(),
+            Err(e) => e.to_string(),
+        }
+    };
+    let sweep = || {
+        for h in 0..=2u8 {
+            println!("  handle {h}: close first -> {}", send(&bragi::close_handle_request(bragi::TARGET_SELF, h)));
+            let key_map = bragi::open_handle_request(bragi::TARGET_SELF, h, bragi::Resource::KeyEnableMap);
+            let profiles = [0x000F, 0x0007, 0x6D60, 0x6D70]
+                .into_iter()
+                .filter_map(bragi::ProfileResource::new)
+                .map(|r| bragi::open_profile_request(bragi::TARGET_SELF, h, r));
+            for open in std::iter::once(key_map).chain(profiles) {
+                println!("    open {:02x}{:02x} -> {}", open[4], open[3], send(&open));
+                println!("      probe -> {}", send(&bragi::probe_handle_request(bragi::TARGET_SELF, h)));
+                println!("      close -> {}", send(&bragi::close_handle_request(bragi::TARGET_SELF, h)));
+            }
+        }
+    };
+    println!("hardware mode");
+    sweep();
+    let g = SoftwareModeGuard::enter(Arc::clone(t), bragi::TARGET_SELF, packet).map_err(|e| e.to_string())?;
+    println!("software mode");
+    sweep();
+    g.release().map_err(|e| e.to_string())
+}
+
+/// Writes no resource. Stays in hardware mode unless every read is refused
+/// there.
+fn dump_profiles(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), String> {
+    let mut dump = onboard::dump(t, bragi::TARGET_SELF);
+    if dump.is_empty() {
+        println!("hardware mode: nothing opened; retrying in software mode");
+        let g = SoftwareModeGuard::enter(Arc::clone(t), bragi::TARGET_SELF, packet).map_err(|e| e.to_string())?;
+        dump = onboard::dump(t, bragi::TARGET_SELF);
+        g.release().map_err(|e| e.to_string())?;
+    }
     for (id, data) in &dump {
         match data {
             Ok(d) => {
@@ -159,10 +207,10 @@ fn dump_profiles(t: &corsair_core::SharedTransport) -> Result<(), String> {
             Err(e) => println!("{id:04X} failed: {e}"),
         }
     }
-    match &dump[&0x000F] {
-        Ok(_) => Ok(()),
-        Err(e) => Err(format!("profile list: {e}")),
+    if dump.is_empty() {
+        return Err("no profile resource could be read".into());
     }
+    Ok(())
 }
 
 /// Print button events until `duration` passes. Sends a heartbeat every 10 s

@@ -199,7 +199,40 @@ holds it in software mode, so the app would have to perform them itself.
 
 ## Onboard profiles
 
-Nothing in this section has been observed by us yet. It comes from `omp`,
+### Observed on our mouse
+
+Read with `corsair-lab profiles` on 2026-12-16 (`0x1BE3`, firmware 1.2.21,
+hardware mode, nothing written):
+[observations/2026-12-16-scimitar-onboard-baseline.txt](../observations/2026-12-16-scimitar-onboard-baseline.txt).
+
+Our mouse is laid out differently from `omp`'s. The list `0x000F`, headers
+`0x0007`–`0x0009` and `0x6D70` don't exist (open answers status `0x06`, in
+both modes and on handles 0–2). Eight files do, `0x6D60`–`0x6D67`:
+
+| File | Magic (bytes) | Contents |
+|---|---|---|
+| `0x6D60` | `0B B1` | iCUE's own copy of the profile: 3-byte prefix, u32 **BE** uncompressed size, zlib stream, XML inside. Its `<actions>` list is empty: no custom binds saved |
+| `0x6D61` | `0B B1` | small record that refers to `0x6D60` |
+| `0x6D62`, `0x6D63` | `6E 07` | one action each (10 bytes): `04 00 … 06 00` and `04 01 … 08 00` |
+| `0x6D64` | `3D AC` | **bindings list**: two 8-byte entries, `03 01 00 00 62 6D 61 00` and `04 01 00 00 63 6D 21 00` |
+| `0x6D65` | `AF 0B` | 17 bytes after the magic: `01 01 01 00 00`, then twelve `01` |
+| `0x6D66` | `69 6C` | lighting list, empty |
+| `0x6D67` | `3D D4` | settings: DPI 800/1500/3000/6000/9000, sniper 400 |
+
+Interpretation, not confirmed: a bindings entry starts with the 0-based button
+index and carries the action file's ID at byte 4. Buttons 3 and 4 (DPI and
+Profile switch in our model file) are bound, and `0x6D65` is a key enable map
+with 0 for exactly those two, which fits the button order from `olh`. Unknown:
+the last two bytes of an entry (`61 00`, `21 00`) and the action file's layout
+for a **keystroke**. No file with the `1E F1` header magic was in the range we
+scan, so which record makes a profile active is unknown too.
+
+A probe reply can carry stale bytes after a failed or empty probe; only trust
+the size when the status is 0 and the read succeeds.
+
+### From `omp`
+
+The rest comes from `omp`,
 which read and captured the same mouse as ours (`0x1BE3`, firmware 1.2.21)
 plus two relatives. `ckb`, `olh` and `orgb` have no onboard binds for Bragi
 mice (`ckb` switches hardware profiles off for every Bragi device,

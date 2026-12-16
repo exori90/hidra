@@ -125,9 +125,11 @@ iCUE did that we noticed missing.
 
 1. **Onboard binds on Bragi mice.** Mostly answered from `omp` (2026-12-16):
    the Scimitar RGB Elite (`0x1BE3`) has three onboard profiles, each pointing
-   to a bindings list ([layout](protocol/bragi.md#onboard-profiles)). The byte
-   format of a binding is still unknown.
-   Answer by capture ([recipe](capture-howto.md#4-capture-recipe-onboard-profiles-on-the-scimitar)).
+   to a bindings list ([layout](protocol/bragi.md#onboard-profiles)). We read
+   our own mouse on 2026-12-16 (`corsair-lab profiles`): it stores action files
+   and a bindings list, but only the two default ones. Next: save keystroke
+   binds in iCUE, quit it, read again and compare. The USB capture is only
+   needed to learn how iCUE *writes* them ([recipe](capture-howto.md#4-capture-recipe-onboard-profiles-on-the-scimitar)).
    If yes: hardware binds work without the app, at the login screen, and games
    see real key presses instead of injected ones.
 2. **Does the key enable map need software mode, and does it survive a switch
