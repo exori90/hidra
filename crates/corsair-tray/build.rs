@@ -6,7 +6,7 @@ fn main() {
         return;
     }
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("../../assets/app.ico").set("FileDescription", "Corsair Tray").set("ProductName", "Corsair Tray");
+    res.set_icon("../../assets/app.ico").set("FileDescription", "Corsair Tray").set("ProductName", "Corsair Tray app");
     // uiAccess lets the app send keys to programs that run as administrator.
     // Windows starts such an exe only if it is signed and in Program Files, so
     // only tools/Publish.ps1 asks for it.

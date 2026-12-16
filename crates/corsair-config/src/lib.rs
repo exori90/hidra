@@ -3,6 +3,7 @@
 
 #[cfg(windows)]
 pub mod autostart;
+pub mod updates;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

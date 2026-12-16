@@ -6,6 +6,6 @@ fn main() {
         return;
     }
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("../../assets/app.ico").set("FileDescription", "Corsair Tray settings").set("ProductName", "Corsair Tray");
+    res.set_icon("../../assets/app.ico").set("FileDescription", "Corsair Tray settings").set("ProductName", "Corsair Tray app");
     res.compile().expect("resource compiler");
 }
