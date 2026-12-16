@@ -103,7 +103,10 @@ Goal: see the real devices before building on assumptions.
   the side button order is right too.
 - **Lighting and DPI built (2026-12-16):** steady colour per light, breathing,
   colour cycle, rainbow, off; DPI steps on the DPI button and a hold-for-sniper
-  action. The mouse accepts the commands; Gustav's look at the lights is next.
+  action. Gustav confirmed the rainbow effect and
+  the DPI button on the real mouse.
+- **Program switching checked (2026-12-16):** the foreground hook reports real
+  program changes and the right profile is picked (`foreground` test).
 - **Still to do:** confirm the LED order, confirm the order of the other buttons (DPI, profile switch,
   middle, right), check
   whether the key map survives hardware mode (`corsair-lab persist`, which

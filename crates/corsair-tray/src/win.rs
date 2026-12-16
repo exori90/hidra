@@ -328,3 +328,32 @@ pub fn watch_session_end() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use corsair_core::binds::{select_profile, Profile};
+
+    /// Runs the real foreground hook next to a normally used desktop, opens
+    /// nothing, and prints the profile each program would get:
+    /// `cargo test -p corsair-tray -- --ignored --nocapture foreground`
+    #[test]
+    #[ignore = "needs someone switching programs for 90 seconds"]
+    fn foreground() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        track_foreground(tx);
+        let ui = current_thread_id();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(90));
+            post_wake(ui);
+        });
+        message_loop(|| false);
+        let seen: Vec<String> = rx.try_iter().filter_map(|c| if let Cmd::Foreground(f) = c { Some(f) } else { None }).collect();
+        let profile = |name: &str, apps: Vec<String>| Profile { name: name.into(), apps, binds: Default::default() };
+        let profiles = [profile("default", vec![]), profile("first program", seen.first().cloned().into_iter().collect())];
+        for exe in &seen {
+            println!("{exe} -> {}", select_profile(&profiles, Some(exe)).unwrap().name);
+        }
+        assert!(!seen.is_empty());
+    }
+}
