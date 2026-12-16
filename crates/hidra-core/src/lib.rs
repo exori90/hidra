@@ -14,6 +14,7 @@ pub mod framing;
 pub mod icon;
 pub mod lighting;
 pub mod model;
+pub mod panel;
 pub mod processes;
 
 pub use battery::{Battery, ChargeState};

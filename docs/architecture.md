@@ -38,6 +38,7 @@ crates/
                      describe themselves, so it has no table of models.
   hidra-razer/       the Razer module ([protocol](protocol/razer.md)). Devices can't say
                      what they have, so that is in data/razer.csv.
+  hidra-hyperx/      the HyperX module ([protocol](protocol/hyperx.md)).
   corsair-proto/     pure: packet build/parse per Corsair family. Unit tests use
                      captured bytes.
   corsair-devices/   the Corsair device table, generated from data/devices.csv at

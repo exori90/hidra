@@ -214,9 +214,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Checked on the PC (0.3.0):** the update from 0.2, settings taken over, mouse and
   headset found.
 - **To check on the PC:** sidetone, switch-off time, an update through the app, and the start after a reboot.
-- **Public beta:** 0.8.0 is out (Gustav, 2026-12-16). An update through the app worked (0.8.0 to 0.8.1). Still to check on the PC: side
-  buttons, lighting, a macro and the headset battery. What is and
-  isn't supported: [supported devices](supported-devices.md).
+- **Public beta:** out since 0.8.0 (Gustav, 2026-12-16). Updates through the app work, and
+  notices come from Hidra since 0.8.2, both seen on the PC. Still to check there: side
+  buttons, lighting and a macro. What is and isn't supported: [supported devices](supported-devices.md).
 - **Done, untested:** seven wired Bragi mice (Katar PRO and XT, M55, M55 RGB PRO,
   M75, Sabre RGB PRO and CS), from `olh`.
 - **Done, untested:** the Arctis headsets except the 9 and the Nova 3, from `hsc`.
@@ -244,6 +244,10 @@ as before, so its installer updates version 0.2 and takes over the settings.
   ([notes](protocol/steelseries.md)). Left out: the first Apex, the 350, the M750 and the
   Apex Pro Gen 3, where it isn't clear what is stored or which commands they take; key
   presses, actuation and the small screens.
+- **Done, untested:** HyperX headsets (battery, sidetone, switch-off), and the lights of
+  their keyboards, mice and mousepads, from `hsc` and `orgb`
+  ([notes](protocol/hyperx.md)).
+- **Next:** ASUS ROG, Glorious, Wooting.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
   the computer with a restart after a crash, and a README with pictures.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the

@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use hidra_core::lighting::Effect;
 use hidra_core::model::{Description, KeyLight, Kind, KEY_PLACES};
+use hidra_core::panel::NoButtons;
 use hidra_core::{Battery, Driver, ModelInfo, Mouse, MouseControl, TakenOver, TransportError};
 
-use crate::mouse::NoButtons;
 use crate::Wire;
 
 const REPLY_TIME: Duration = Duration::from_millis(200);

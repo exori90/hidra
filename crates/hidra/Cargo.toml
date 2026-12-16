@@ -14,6 +14,7 @@ hidra-corsair.workspace = true
 hidra-steelseries.workspace = true
 hidra-logitech.workspace = true
 hidra-razer.workspace = true
+hidra-hyperx.workspace = true
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 

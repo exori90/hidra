@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use corsair_proto::bragi::{self, Event, Mode};
 use hidra_core::model::{KeyboardInfo, LightFormat};
+use hidra_core::panel::NoButtons;
 use hidra_core::{ButtonSource, ModelInfo, Mouse, MouseControl, TakenOver, TransportError};
 use hidra_hid::Handle;
 
@@ -168,16 +169,6 @@ impl MouseControl for Held {
 
     fn dpi(&self) -> Result<Option<(u16, u16)>, TransportError> {
         self.guard.dpi()
-    }
-}
-
-/// For devices with lights only.
-pub struct NoButtons;
-
-impl ButtonSource for NoButtons {
-    fn read(&mut self, timeout_ms: i32) -> Result<Option<u32>, TransportError> {
-        std::thread::sleep(std::time::Duration::from_millis(timeout_ms.max(1) as u64));
-        Ok(None)
     }
 }
 

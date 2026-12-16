@@ -14,7 +14,7 @@ devices say themselves what they can do, so ones that are not listed may work
 too. Newer Razer mice are asked whether their buttons can be bound, so that may
 work on more than the ones listed with it. SteelSeries mice and mousepads can't say
 what they are set to: what you set stays until they lose power. While SteelSeries
-GG runs too, the last change wins. Firmware updates and pairing are not planned. Cooling, power supplies,
+GG runs too, the last change wins. The same goes for HyperX' own program. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 
 ## Tested
@@ -134,6 +134,30 @@ Not confirmed on the tested devices yet:
 | Corsair | mousepad | MM700 3XL RGB | lighting |
 | Corsair | mousepad | MM700 RGB | lighting |
 | Corsair | mousepad | MM800 RGB Polaris | lighting |
+| HyperX | headset | Cloud Alpha 2 Wireless | battery, sidetone |
+| HyperX | headset | Cloud Alpha Wireless | battery, sidetone, automatic switch-off |
+| HyperX | headset | Cloud Flight | battery |
+| HyperX | headset | Cloud II Wireless | battery, automatic switch-off |
+| HyperX | headset | Cloud III | sidetone |
+| HyperX | headset | Cloud III S Wireless | battery, sidetone, automatic switch-off |
+| HyperX | keyboard | Alloy Elite 2 | lighting |
+| HyperX | keyboard | Alloy Elite RGB | lighting |
+| HyperX | keyboard | Alloy FPS RGB | lighting |
+| HyperX | keyboard | Alloy Origins | lighting |
+| HyperX | keyboard | Alloy Origins 60 | lighting |
+| HyperX | keyboard | Alloy Origins 65 | lighting |
+| HyperX | keyboard | Alloy Origins Core | lighting |
+| HyperX | keyboard | Eve 1800 | lighting |
+| HyperX | keyboard | Origins 2 65 | lighting |
+| HyperX | mouse | Pulsefire Core | lighting |
+| HyperX | mouse | Pulsefire Dart | lighting |
+| HyperX | mouse | Pulsefire FPS Pro | lighting |
+| HyperX | mouse | Pulsefire Haste | lighting |
+| HyperX | mouse | Pulsefire Raid | lighting |
+| HyperX | mouse | Pulsefire Surge | lighting |
+| HyperX | mousepad | Fury Ultra | lighting |
+| HyperX | mousepad | Pulsefire Mat | lighting |
+| HyperX | mousepad | Pulsefire Mat XL | lighting |
 | Logitech | headset | G Pro | sidetone |
 | Logitech | headset | G Pro X | sidetone |
 | Logitech | headset | G Pro X Wireless | sidetone, automatic switch-off, battery |
@@ -424,6 +448,7 @@ Not confirmed on the tested devices yet:
 - **Corsair, headset:** HS80 RGB USB
 - **Corsair, keyboard:** Clipper Mini PRO 60, Galleon 100 SD, K60 PRO Mono, K63 (non-RGB), K65 LUX, K65 PRO Mini, K65 RGB Mini, K66, K68 (non-RGB), K70 LUX, K70 Rfire (non-RGB), Strafe (non-RGB), Strafe (non-RGB) 2, Vanguard 96, Vanguard 96 PRO
 - **Corsair, mouse:** Sabre V3 PRO
+- **HyperX, headset:** Cloud Alpha S, Cloud II Wireless (Kingston)
 - **Logitech, headset:** Astro A20 X, Astro A50, G522, G735, Pro X 2 Lightspeed, Pro X 3 Lightspeed
 - **Logitech, mouse:** G300, G500, G500s, G600, G700, G700s, G9, G9x, M570, M705
 - **Razer, headset:** BlackShark V2 Pro, Kraken 7.1 Chroma, Kraken 7.1 V2, Kraken Kitty V2, Kraken Kitty V2 Pro, Kraken Kitty V3 Pro, Kraken Ultimate, Kraken V3, Kraken V3 HyperSense, Kraken V3 X, Kraken V4

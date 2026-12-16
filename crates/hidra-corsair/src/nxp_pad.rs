@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use corsair_proto::nxp;
+use hidra_core::panel::NoButtons;
 use hidra_core::{ModelInfo, Mouse, MouseControl, SharedTransport, TakenOver, TransportError};
 
-use crate::mouse::NoButtons;
 use crate::nxp_mouse::{poisoned, register, Restore, SLEPT};
 
 pub struct NxpPad {

@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use hidra_core::{Battery, ButtonSource, ChargeState, Driver, ModelInfo, Mouse, MouseControl, TakenOver, TransportError};
+use hidra_core::panel::NoButtons;
+use hidra_core::{Battery, ChargeState, Driver, ModelInfo, Mouse, MouseControl, TakenOver, TransportError};
 use hidra_hid::{Change, Notify};
 
 use crate::mouse_models::{Ask, MouseModel, WITHOUT_CABLE};
@@ -141,16 +142,6 @@ impl Mouse for SteelMouse {
     /// We can't see whether it has settings of ours.
     fn tidy_up(&mut self) -> Result<bool, TransportError> {
         Ok(false)
-    }
-}
-
-/// For devices whose buttons never report to us.
-pub struct NoButtons;
-
-impl ButtonSource for NoButtons {
-    fn read(&mut self, timeout_ms: i32) -> Result<Option<u32>, TransportError> {
-        std::thread::sleep(Duration::from_millis(timeout_ms.max(1) as u64));
-        Ok(None)
     }
 }
 

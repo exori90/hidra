@@ -1445,6 +1445,7 @@ dependencies = [
  "hidra-core",
  "hidra-corsair",
  "hidra-hid",
+ "hidra-hyperx",
  "hidra-logitech",
  "hidra-razer",
  "hidra-steelseries",
@@ -1492,6 +1493,14 @@ version = "0.8.2"
 dependencies = [
  "hidapi",
  "hidra-core",
+]
+
+[[package]]
+name = "hidra-hyperx"
+version = "0.8.2"
+dependencies = [
+ "hidra-core",
+ "hidra-hid",
 ]
 
 [[package]]

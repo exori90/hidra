@@ -1,0 +1,11 @@
+[package]
+name = "hidra-hyperx"
+description = "HyperX devices: headset battery, sidetone and automatic switch-off; mouse, keyboard and mousepad lighting."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hidra-core.workspace = true
+hidra-hid.workspace = true
