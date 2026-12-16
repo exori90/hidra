@@ -29,11 +29,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use corsair_core::safety::{self, SoftwareModeGuard};
-use corsair_core::{icue, onboard, share};
+use hidra_core::safety::{self, SoftwareModeGuard};
+use hidra_core::{icue, onboard, share};
 use corsair_devices::{lookup, model, Protocol};
-use corsair_hid::discover::command_channel;
-use corsair_hid::{enumerate, Handle, HidApi};
+use hidra_hid::discover::command_channel;
+use hidra_hid::{enumerate, Handle, HidApi};
 use corsair_proto::bragi::{self, Event};
 
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -157,7 +157,7 @@ fn run(cmd: &str, duration: Duration) -> Result<(), String> {
 }
 
 /// GET the properties that matter for lighting and DPI, in both modes.
-fn read_props(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), String> {
+fn read_props(t: &hidra_core::SharedTransport, packet: usize) -> Result<(), String> {
     let dump = |what: &str| {
         println!("{what}:");
         for p in [0x02u16, 0x03, 0x06, 0x07, 0x0D, 0x0E, 0x1E, 0x1F, 0x21, 0x22, 0x44, 0x4F, 0x5F] {
@@ -176,7 +176,7 @@ fn read_props(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), St
 }
 
 /// Open and close each resource on each handle and print the raw replies.
-fn try_handles(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), String> {
+fn try_handles(t: &hidra_core::SharedTransport, packet: usize) -> Result<(), String> {
     let send = |p: &[u8]| -> String {
         let cmd = p[1];
         match t.lock().unwrap().request(p, &|r| r.get(1) == Some(&cmd)) {
@@ -210,7 +210,7 @@ fn try_handles(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), S
 
 /// Writes no resource. Stays in hardware mode unless every read is refused
 /// there.
-fn dump_profiles(t: &corsair_core::SharedTransport, packet: usize) -> Result<(), String> {
+fn dump_profiles(t: &hidra_core::SharedTransport, packet: usize) -> Result<(), String> {
     let mut dump = onboard::dump(t, bragi::TARGET_SELF);
     if dump.is_empty() {
         println!("hardware mode: nothing opened; retrying in software mode");

@@ -634,109 +634,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "corsair-config"
-version = "0.2.0"
-dependencies = [
- "corsair-core",
- "serde",
- "toml",
- "tracing",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "corsair-core"
-version = "0.2.0"
-dependencies = [
- "corsair-devices",
- "corsair-proto",
- "serde",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "corsair-devices"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "toml",
-]
-
-[[package]]
-name = "corsair-hid"
-version = "0.2.0"
-dependencies = [
- "corsair-core",
- "corsair-devices",
- "corsair-proto",
- "hidapi",
 ]
 
 [[package]]
 name = "corsair-lab"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
- "corsair-core",
  "corsair-devices",
- "corsair-hid",
  "corsair-proto",
+ "hidra-core",
+ "hidra-hid",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "corsair-probe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
- "corsair-core",
  "corsair-devices",
- "corsair-hid",
  "corsair-proto",
+ "hidra-core",
+ "hidra-hid",
 ]
 
 [[package]]
 name = "corsair-proto"
-version = "0.2.0"
-
-[[package]]
-name = "corsair-settings"
-version = "0.2.0"
-dependencies = [
- "corsair-config",
- "corsair-core",
- "corsair-devices",
- "eframe",
- "egui_kittest",
- "rfd",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "corsair-tray"
-version = "0.2.0"
-dependencies = [
- "corsair-config",
- "corsair-core",
- "corsair-devices",
- "corsair-hid",
- "corsair-proto",
- "tauri-winrt-notification",
- "tracing",
- "tracing-subscriber",
- "tray-icon",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "corsair-update"
-version = "0.2.0"
-dependencies = [
- "corsair-config",
- "serde",
- "serde_json",
- "ureq",
- "windows-sys 0.61.2",
-]
+version = "0.3.0"
 
 [[package]]
 name = "crc32fast"
@@ -1500,6 +1427,79 @@ dependencies = [
  "cfg-if",
  "libc",
  "pkg-config",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hidra"
+version = "0.3.0"
+dependencies = [
+ "corsair-devices",
+ "corsair-proto",
+ "hidra-config",
+ "hidra-core",
+ "hidra-hid",
+ "tauri-winrt-notification",
+ "tracing",
+ "tracing-subscriber",
+ "tray-icon",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
+name = "hidra-config"
+version = "0.3.0"
+dependencies = [
+ "hidra-core",
+ "serde",
+ "toml",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hidra-core"
+version = "0.3.0"
+dependencies = [
+ "corsair-devices",
+ "corsair-proto",
+ "serde",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "hidra-hid"
+version = "0.3.0"
+dependencies = [
+ "corsair-devices",
+ "corsair-proto",
+ "hidapi",
+ "hidra-core",
+]
+
+[[package]]
+name = "hidra-settings"
+version = "0.3.0"
+dependencies = [
+ "corsair-devices",
+ "eframe",
+ "egui_kittest",
+ "hidra-config",
+ "hidra-core",
+ "rfd",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
+name = "hidra-update"
+version = "0.3.0"
+dependencies = [
+ "hidra-config",
+ "serde",
+ "serde_json",
+ "ureq",
  "windows-sys 0.61.2",
 ]
 

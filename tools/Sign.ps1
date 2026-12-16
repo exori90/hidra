@@ -14,7 +14,7 @@ if (-not $signtool) { throw 'signtool.exe is missing: install the Windows SDK.' 
 foreach ($file in $Files) {
     # The cloud key and the timestamp server fail now and then.
     for ($attempt = 1; ; $attempt++) {
-        $log = & $signtool sign /sha1 $Thumbprint /fd sha256 /tr http://time.certum.pl /td sha256 /d 'Corsair Tray' $file 2>&1
+        $log = & $signtool sign /sha1 $Thumbprint /fd sha256 /tr http://time.certum.pl /td sha256 /d 'Hidra' $file 2>&1
         if ($LASTEXITCODE -eq 0) { break }
         if ($attempt -ge 3) { throw "Signing $file failed. Is SimplySign Desktop connected?`n$($log -join "`n")" }
         Start-Sleep -Seconds (3 * $attempt)

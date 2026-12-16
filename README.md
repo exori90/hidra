@@ -14,7 +14,7 @@ device. See the [plan](docs/plan.md).
 
 ## Install
 
-Run `corsair-tray-setup-<version>.exe`. It installs to Program Files, adds a
+Run `hidra-setup-<version>.exe`. It installs to Program Files, adds a
 Start menu entry and, if you leave the box ticked, starts the app with Windows.
 Run a newer one to update. Uninstall from Windows' Settings; your settings file
 stays.
@@ -36,7 +36,7 @@ programs.
 
 ## Use
 
-Click the tray icon, or *Corsair Tray* in the Start menu, to open the settings. Changes are saved and applied as you
+Click the tray icon, or *Hidra* in the Start menu, to open the settings. Changes are saved and applied as you
 make them; *Undo changes* goes back to how things were when the window opened.
 
 - **Buttons:** click a button, then choose what it does. *Add a program* gives
@@ -46,11 +46,11 @@ make them; *Undo changes* goes back to how things were when the window opened.
 
 Buttons with their own action stop sending their normal input and the app
 performs the action instead. The mouse is put back in hardware mode when the app
-quits (right-click the icon, *Quit*, or `corsair-tray.exe --quit`).
+quits (right-click the icon, *Quit*, or `hidra.exe --quit`).
 
-The settings are in `%APPDATA%\corsair-tray\config.toml` and can be edited by
+The settings are in `%APPDATA%\Hidra\config.toml` and can be edited by
 hand. The version from before the window last changed it is `config.toml.bak`.
-Log: `%LOCALAPPDATA%\corsair-tray\corsair-tray.log`.
+Log: `%LOCALAPPDATA%\Hidra\hidra.log`.
 
 ```toml
 [[profiles]]

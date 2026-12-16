@@ -1,0 +1,161 @@
+//! Drives the window off-screen; nothing opens on the desktop.
+
+use std::path::{Path, PathBuf};
+
+use hidra_config::{load_from, Effect};
+use hidra_settings::{theme, SettingsApp};
+use eframe::egui::{Key, Modifiers, Theme};
+use egui_kittest::kittest::Queryable;
+use egui_kittest::{Harness, HarnessBuilder};
+
+type Window = Harness<'static, SettingsApp>;
+
+fn temp_config(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("hidra-settings-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join("config.toml")
+}
+
+fn clean(path: &Path) {
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
+    let mut themed = false;
+    let mut w = builder.with_size([980.0, 720.0]).build_ui_state(
+        move |ui, app: &mut SettingsApp| {
+            // Fonts apply from the next frame on.
+            if !std::mem::replace(&mut themed, true) {
+                theme::apply(ui.ctx());
+                return;
+            }
+            app.show(ui)
+        },
+        SettingsApp::open(path.into()),
+    );
+    w.run_steps(3);
+    w
+}
+
+fn window(path: &Path) -> Window {
+    start(Harness::builder(), path)
+}
+
+fn click(w: &mut Window, label: &str) {
+    w.get_by_label(label).click();
+    w.run_steps(3);
+}
+
+fn click_containing(w: &mut Window, label: &str) {
+    w.get_by_label_contains(label).click();
+    w.run_steps(3);
+}
+
+/// Long enough for the automatic save.
+fn wait(w: &mut Window) {
+    w.run_steps(20);
+}
+
+#[test]
+fn record_a_key_and_undo() {
+    let path = temp_config("record");
+    let mut w = window(&path);
+    wait(&mut w);
+    assert!(!path.exists(), "opening must not write the file");
+    click_containing(&mut w, "Side 1: ");
+    click(&mut w, "Key or shortcut");
+    w.key_press_modifiers(Modifiers::CTRL, Key::Z);
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.profiles[0].binds["Side 1"], "ctrl+z");
+    w.get_by_label_contains("Ctrl + Z   (click to change)");
+
+    click(&mut w, "Media and volume");
+    assert_eq!(w.state().config(), &c, "nothing changes until something is chosen");
+    click(&mut w, "Mute");
+    wait(&mut w);
+    assert_eq!(load_from(&path).unwrap().profiles[0].binds["Side 1"], "media:mute");
+
+    click(&mut w, "Undo changes");
+    wait(&mut w);
+    assert!(load_from(&path).unwrap().profiles[0].binds.is_empty());
+    clean(&path);
+}
+
+#[test]
+fn lighting_and_dpi_are_saved() {
+    let path = temp_config("light");
+    let mut w = window(&path);
+    click(&mut w, "Lighting");
+    click(&mut w, "Steady colour");
+    click(&mut w, "All lights: Red");
+    click(&mut w, "Use a different colour for each light");
+    click(&mut w, "Logo: Green");
+    click(&mut w, "DPI");
+    click(&mut w, "+ Add a step");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.lighting.effect, Effect::Static);
+    assert_eq!(c.lighting.colors(&["Logo", "Scroll wheel"]), [[0, 255, 0], [255, 0, 0]]);
+    assert_eq!(c.dpi.stages, [800, 1500, 3000, 6000, 9000, 13500]);
+    clean(&path);
+}
+
+#[test]
+fn an_unreadable_file_is_kept_until_the_user_agrees() {
+    let path = temp_config("bad");
+    std::fs::write(&path, "profiles = 3").unwrap();
+    let mut w = window(&path);
+    click_containing(&mut w, "Side 2: ");
+    click(&mut w, "Do nothing");
+    wait(&mut w);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "profiles = 3");
+    click(&mut w, "Start over with new settings");
+    assert_eq!(load_from(&path).unwrap().profiles[0].binds["Side 2"], "disabled");
+    assert_eq!(std::fs::read_to_string(path.with_extension("toml.bak")).unwrap(), "profiles = 3");
+    clean(&path);
+}
+
+/// Writes pictures for a human to look at:
+/// `cargo test -p hidra-settings -- --ignored pictures`
+#[test]
+#[ignore = "needs a GPU adapter; writes target/ui-*.png"]
+fn pictures() {
+    let path = temp_config("pictures");
+    let mut text = String::from("[lighting]\neffect = \"rainbow\"\n[[profiles]]\nname = \"Default\"\n[profiles.binds]\n");
+    for i in 1..=12 {
+        text += &format!("\"Side {i}\" = \"F{i}\"\n");
+    }
+    text += "[[profiles]]\nname = \"Game\"\napps = [\"game.exe\"]\n[profiles.binds]\n\"Side 1\" = \"ctrl+shift+s\"\n\"Side 2\" = \"media:play_pause\"\n\"Side 3\" = \"launch:C:\\\\Program Files\\\\Some Long Program Name.exe\"\n\"Side 4\" = \"dpi:sniper\"\n";
+    std::fs::write(&path, text).unwrap();
+    for (theme, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
+        let mut w = start(Harness::builder().with_theme(theme).wgpu(), &path);
+        let shot = |w: &mut Window, name: &str| {
+            w.remove_cursor();
+            w.run_steps(3);
+            w.render().unwrap().save(format!("{}/../../target/ui-{name}{suffix}.png", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        };
+        shot(&mut w, "start");
+        click_containing(&mut w, "Side 1: ");
+        shot(&mut w, "buttons");
+        click(&mut w, "Game");
+        click_containing(&mut w, "Side 2: ");
+        shot(&mut w, "profile");
+        click(&mut w, "+ Add a program");
+        shot(&mut w, "add-program");
+        click(&mut w, "Cancel");
+        click(&mut w, "Lighting");
+        shot(&mut w, "lighting");
+        click(&mut w, "Steady colour");
+        click(&mut w, "Use a different colour for each light");
+        shot(&mut w, "colours");
+        click(&mut w, "DPI");
+        shot(&mut w, "dpi");
+        click(&mut w, "General");
+        shot(&mut w, "general");
+        click(&mut w, "Undo changes");
+        wait(&mut w);
+    }
+    clean(&path);
+}

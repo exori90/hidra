@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -11,10 +11,10 @@ publish = false
 [workspace.dependencies]
 corsair-proto = { path = "crates/corsair-proto" }
 corsair-devices = { path = "crates/corsair-devices" }
-corsair-hid = { path = "crates/corsair-hid" }
-corsair-core = { path = "crates/corsair-core" }
-corsair-update = { path = "crates/corsair-update" }
-corsair-config = { path = "crates/corsair-config" }
+hidra-hid = { path = "crates/hidra-hid" }
+hidra-core = { path = "crates/hidra-core" }
+hidra-update = { path = "crates/hidra-update" }
+hidra-config = { path = "crates/hidra-config" }
 hidapi = { version = "2.6", default-features = false }
 
 [profile.release]

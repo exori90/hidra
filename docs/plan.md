@@ -16,13 +16,13 @@ observed marked *observed* in `docs/protocol/`.
 
 Goal: see the real devices before building on assumptions.
 
-- Cargo workspace with `corsair-proto`, `corsair-devices`, `corsair-hid`,
-  `corsair-probe` (no `corsair-core` yet beyond what the probe needs).
+- Cargo workspace with `corsair-proto`, `corsair-devices`, `hidra-hid`,
+  `corsair-probe` (no `hidra-core` yet beyond what the probe needs).
 - `corsair-proto`: HID report-descriptor parser; Bragi GET builder and reply
   parser; NXP GET ident/battery; VOID battery parser. Unit tests from bytes in
   the docs, then from real captures.
 - `corsair-devices`: `build.rs` turns `data/devices.csv` into a static table.
-- `corsair-hid`: enumerate VID `0x1B1C`, group collections per physical device,
+- `hidra-hid`: enumerate VID `0x1B1C`, group collections per physical device,
   read report descriptors, open vendor collections, one request at a time with
   drain + timeout.
 - `corsair-probe` prints, per device: PID, product string, table match (or
@@ -54,18 +54,18 @@ Goal: see the real devices before building on assumptions.
 
 ## M2 — Tray app with battery (done)
 
-- `corsair-core` with `BragiDriver` (unnumbered + `report-02/01`, direct and
+- `hidra-core` with `BragiDriver` (unnumbered + `report-02/01`, direct and
   through receivers), `NxpDriver` and `HeadsetLegacyDriver`, battery only.
-- `corsair-tray`: tray icon + tooltip with every battery device, low-battery
+- `hidra`: tray icon + tooltip with every battery device, low-battery
   toast, autostart toggle (Run key), single instance, TOML config, log file.
 - Battery: GETs only, every 60 s (30 s when low) plus notifications.
 - **Testing gap:** the Scimitar is wired, so nothing on this PC has a battery.
   Drivers get tested against the fake transport with byte sequences from the
   docs; a real wireless device (mouse or headset) is needed to call it done.
   See open question 8.
-- **Built:** `corsair-core` (Transport trait, battery drivers for Bragi direct
+- **Built:** `hidra-core` (Transport trait, battery drivers for Bragi direct
   and behind receivers, NXP, VOID; unit tests with a fake transport),
-  `corsair-hid::discover`, and `corsair-tray`: tray icon drawn from the lowest
+  `hidra-hid::discover`, and `hidra`: tray icon drawn from the lowest
   battery, tooltip and menu listing every device, low-battery toast once per
   discharge, *Start with Windows* (Run key), single instance, settings file,
   log file, hot-plug via `CM_Register_Notification`. Release exe is about
@@ -94,7 +94,7 @@ Goal: see the real devices before building on assumptions.
   only), `SoftwareModeGuard` with a restore registry, `corsair-lab` for
   supervised experiments, `data/models/scimitar-rgb-elite-bragi.toml`
   (button order from `olh`, left click protected), bind parsing and profile
-  selection in `corsair-core::binds`, and the bind engine in the tray:
+  selection in `hidra-core::binds`, and the bind engine in the tray:
   software mode only when a profile binds something, key map per foreground
   program, heartbeat every 10 s, SendInput actions, restore on quit / session
   end / panic / iCUE start / next start-up.
@@ -111,7 +111,7 @@ Goal: see the real devices before building on assumptions.
   while such a program is in front, without an error. The first fix ran the
   app as administrator through a scheduled task. Version 0.2 uses `uiAccess`
   instead, which the code-signing certificate makes possible
-  ([details](architecture.md#corsair-tray-milestone-2)). Also fixed: keys carry
+  ([details](architecture.md#hidra-milestone-2)). Also fixed: keys carry
   scan codes, and a bind with a modifier no longer releases one the user holds.
   Gustav confirmed a side button, alone and with Ctrl held, in a game that runs
   as administrator.

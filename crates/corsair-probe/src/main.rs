@@ -9,13 +9,13 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use corsair_devices::{lookup, DeviceInfo, Protocol};
-use corsair_hid::{enumerate, Channel, CollectionInfo, Exchange, Handle, HidApi, PhysicalDevice};
+use hidra_hid::{enumerate, Channel, CollectionInfo, Exchange, Handle, HidApi, PhysicalDevice};
 use corsair_proto::bragi::{self, Property};
 use corsair_proto::descriptor::{Collection, ReportKind};
 use corsair_proto::framing::{self, Framing};
 use corsair_proto::{headset_legacy, nxp};
 
-use corsair_core::icue;
+use hidra_core::icue;
 
 struct Opts {
     raw: bool,

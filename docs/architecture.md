@@ -28,14 +28,14 @@ crates/
                      parser, framing. No I/O. Unit tests use captured bytes.
   corsair-devices/   the device table (generated from data/devices.csv at build
                      time into a static slice) + per-model overlays.
-  corsair-hid/       transport: hidapi discovery, hot-plug, open vendor
+  hidra-hid/       transport: hidapi discovery, hot-plug, open vendor
                      collections, framing, one reader thread per handle,
                      request/reply matching, event stream.
-  corsair-core/      family drivers behind one trait, device model (receivers
+  hidra-core/      family drivers behind one trait, device model (receivers
                      expose paired devices), safety guards, iCUE detection.
                      Depends on a Transport trait, not on hidapi.
   corsair-probe/     read-only CLI (milestone 1).
-  corsair-tray/      the tray app (milestone 2 onward).
+  hidra/      the tray app (milestone 2 onward).
 tools/gen_device_table.py
 data/devices.csv     generated; data/models/*.toml hand-written overlays
 captures/            pcapng files + notes that back "observed" facts
@@ -43,10 +43,10 @@ captures/            pcapng files + notes that back "observed" facts
 
 ### What changed from the suggested design, and why
 
-1. **A separate `corsair-core` crate for the family drivers.** The suggestion
+1. **A separate `hidra-core` crate for the family drivers.** The suggestion
    put the trait somewhere between `corsair-proto` and the app. Drivers are
    stateful (software-mode guards, open handles, receivers with children), so
-   they don't belong in the pure crate, and putting them in `corsair-hid` would
+   they don't belong in the pure crate, and putting them in `hidra-hid` would
    tie them to hidapi. With a `Transport` trait in between, every driver can be
    tested against a scripted fake transport that replays captured exchanges,
    without hardware, on any OS.
@@ -60,20 +60,20 @@ captures/            pcapng files + notes that back "observed" facts
    open handle and channels to one app thread is simpler and smaller than
    tokio. Revisit only if it gets in the way.
 4. **Hot-plug through OS notifications**, not polling: hidapi has no hot-plug
-   on Windows, so `corsair-hid` uses `CM_Register_Notification` for the HID
+   on Windows, so `hidra-hid` uses `CM_Register_Notification` for the HID
    interface class on Windows (udev monitor on Linux, IOKit on macOS behind the
    same trait), then re-enumerates.
 
 ## Layers
 
 ```
- tray UI (tray-icon + egui window)        corsair-tray
+ tray UI (tray-icon + egui window)        hidra
    │ commands / state snapshots
  app core: profiles, binds, battery policy, foreground-window tracker
    │
- Device model + drivers (trait per family)  corsair-core
+ Device model + drivers (trait per family)  hidra-core
    │ Transport trait
- HID transport: discovery, hot-plug, framing, reader threads   corsair-hid
+ HID transport: discovery, hot-plug, framing, reader threads   hidra-hid
    │
  hidapi (windows-native backend) / hidraw / IOKit
 ```
@@ -98,7 +98,7 @@ captures/            pcapng files + notes that back "observed" facts
   `software_mode_value`, …).
 - Unknown Corsair PID → `None`, and discovery falls back to probing.
 
-### `corsair-hid`
+### `hidra-hid`
 
 - Enumerate VID `0x1B1C` (and later SCUF's VID only to recognise and skip).
   Skip devices whose bus type isn't USB or Bluetooth: iCUE's virtual input
@@ -113,7 +113,7 @@ captures/            pcapng files + notes that back "observed" facts
   Before each request, drain stale input. Timeouts and retries live here.
 - Output: `Transport` objects for drivers and an event channel.
 
-### `corsair-core`
+### `hidra-core`
 
 ```rust
 trait Driver {
@@ -147,12 +147,12 @@ trait Driver {
   looking for iCUE's UI and service executables. Any write path refuses to run
   while it returns true.
 
-### `corsair-tray` (milestone 2+)
+### `hidra` (milestone 2+)
 
 - Tray icon via `tray-icon` on a plain Win32 message loop (M2). A worker
   thread owns all HID handles and posts snapshots back with
   `PostThreadMessageW`. The settings window is a separate program
-  (`corsair-settings`, below), so the idle app stays small and eframe's event
+  (`hidra-settings`, below), so the idle app stays small and eframe's event
   loop never meets this one.
 - Battery: poll each battery device every 60 s (30 s when below 20 %) plus
   react to notifications. Tooltip shows all devices; the icon shows the lowest.
@@ -168,7 +168,7 @@ trait Driver {
 - **Keys for programs that run as administrator.** Windows (UIPI) silently drops
   injected input while such a program is in front, unless the sender has
   `uiAccess`. Our manifest asks for it in release builds (`CORSAIR_UIACCESS`,
-  `crates/corsair-tray/build.rs`); Windows grants it to a signed exe in Program
+  `crates/hidra/build.rs`); Windows grants it to a signed exe in Program
   Files. What follows from that:
   - Windows refuses to start such an exe unsigned, from elsewhere, or with plain
     `CreateProcess`; it has to go through the shell (`ShellExecute`).
@@ -178,24 +178,24 @@ trait Driver {
     from the process list.
   - Version 0.1 ran as administrator through a scheduled task instead. That
     worked, but gave the app far more rights than it needs.
-- **Installer:** `installer/corsair-tray.iss` (Inno Setup), built and signed by
+- **Installer:** `installer/hidra.iss` (Inno Setup), built and signed by
   `tools/Publish.ps1`. It asks the running app to quit and waits, so the mouse is
   never left in software mode.
 
 - Lighting and DPI steps (M3): live values sent through the same
   `SoftwareModeGuard`, which puts the old DPI back and closes the lighting
   handle on restore. Effects are pure functions of time in
-  `corsair-core::lighting`; animated ones run at 20 frames per second on their
+  `hidra-core::lighting`; animated ones run at 20 frames per second on their
   own thread. The DPI step in use is kept in `dpi-stage.txt` next to the log.
-- `corsair-tray --quit` asks the running instance to quit the normal way. Use it
+- `hidra --quit` asks the running instance to quit the normal way. Use it
   before replacing the exe; killing the process leaves the mouse in software
   mode.
 
-### `corsair-config` and `corsair-settings` (milestone 3)
+### `hidra-config` and `hidra-settings` (milestone 3)
 
-- `corsair-config` is the settings file: types, load, a save that goes through
+- `hidra-config` is the settings file: types, load, a save that goes through
   a temporary file, and a separate backup to `config.toml.bak`.
-- `corsair-settings` is the window (`eframe` with the `glow` renderer). It only
+- `hidra-settings` is the window (`eframe` with the `glow` renderer). It only
   edits the file and never opens a device. The tray app gets a Windows
   folder-change notification (no polling) and applies the new settings.
 - The window saves by itself 0.3 s after the last change and backs the file up
@@ -212,7 +212,7 @@ trait Driver {
 
 ## Portability
 
-Everything below `corsair-tray` is OS-neutral except three small traits:
+Everything below `hidra` is OS-neutral except three small traits:
 hot-plug notification, foreground-app tracking and input injection. Linux
 needs a udev rule for hidraw access to Corsair's vendor interfaces; we'll
 write that doc when a Linux user exists.

@@ -1,0 +1,15 @@
+[package]
+name = "hidra-core"
+description = "Family drivers, device model and safety helpers. Talks to hardware only through the Transport trait."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+corsair-proto.workspace = true
+corsair-devices.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }

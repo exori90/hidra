@@ -9,8 +9,8 @@ publish.workspace = true
 [dependencies]
 corsair-proto.workspace = true
 corsair-devices.workspace = true
-corsair-hid.workspace = true
-corsair-core.workspace = true
+hidra-hid.workspace = true
+hidra-core.workspace = true
 
 
 
