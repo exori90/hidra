@@ -11,7 +11,8 @@
 Wireless devices count both with a cable and through their receiver. Corsair's
 wireless keyboards are different: lighting and G-keys need the cable. Logitech
 devices say themselves what they can do, so ones that are not listed may work
-too. Firmware updates and pairing are not planned. Cooling, power supplies,
+too. Newer Razer mice are asked whether their buttons can be bound, so that may
+work on more than the ones listed with it. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 
 ## Tested
@@ -207,6 +208,144 @@ Not confirmed on the tested devices yet:
 | Logitech | mouse | MX Vertical | buttons, DPI, battery |
 | Logitech | mouse | MX518 Legendary | buttons, DPI |
 | Logitech | mouse | Pro X Superlight | buttons, DPI, battery |
+| Razer | headset | Kraken Kitty Edition | lighting |
+| Razer | headset stand | Base Station Chroma | lighting |
+| Razer | headset stand | Base Station V2 Chroma | lighting |
+| Razer | keyboard | BlackWidow 2019 | lighting |
+| Razer | keyboard | BlackWidow Chroma | lighting |
+| Razer | keyboard | BlackWidow Chroma (Overwatch) | lighting |
+| Razer | keyboard | BlackWidow Chroma Tournament Edition | lighting |
+| Razer | keyboard | BlackWidow Chroma V2 | lighting |
+| Razer | keyboard | BlackWidow Elite | lighting |
+| Razer | keyboard | BlackWidow V3 | lighting |
+| Razer | keyboard | BlackWidow V3 Mini HyperSpeed | lighting, battery |
+| Razer | keyboard | BlackWidow V3 Pro | lighting, battery |
+| Razer | keyboard | BlackWidow V3 Tenkeyless | lighting |
+| Razer | keyboard | BlackWidow V4 75% | lighting |
+| Razer | keyboard | BlackWidow V4 Low-profile Tenkeyless HyperSpeed | lighting, battery |
+| Razer | keyboard | BlackWidow V4 Mini HyperSpeed | battery |
+| Razer | keyboard | BlackWidow V4 Pro 75% | lighting |
+| Razer | keyboard | BlackWidow V4 Tenkeyless HyperSpeed | lighting, battery |
+| Razer | keyboard | BlackWidow V4 X | lighting |
+| Razer | keyboard | BlackWidow X Chroma | lighting |
+| Razer | keyboard | BlackWidow X Chroma Tournament Edition | lighting |
+| Razer | keyboard | Cynosa Chroma | lighting |
+| Razer | keyboard | Cynosa Lite | lighting |
+| Razer | keyboard | Cynosa V2 | lighting |
+| Razer | keyboard | DeathStalker Chroma | lighting |
+| Razer | keyboard | DeathStalker V2 | lighting |
+| Razer | keyboard | DeathStalker V2 Pro | lighting, battery |
+| Razer | keyboard | DeathStalker V2 Pro TKL | lighting, battery |
+| Razer | keyboard | Huntsman | lighting |
+| Razer | keyboard | Huntsman Elite | lighting |
+| Razer | keyboard | Huntsman Mini | lighting |
+| Razer | keyboard | Huntsman Mini Analog | lighting |
+| Razer | keyboard | Huntsman Tournament Edition | lighting |
+| Razer | keyboard | Huntsman V2 | lighting |
+| Razer | keyboard | Huntsman V2 Analog | lighting |
+| Razer | keyboard | Huntsman V2 Tenkeyless | lighting |
+| Razer | keyboard | Huntsman V3 HE Magnetic Mini | lighting |
+| Razer | keyboard | Huntsman V3 Pro | lighting |
+| Razer | keyboard | Huntsman V3 Pro TKL | lighting |
+| Razer | keyboard | Joro | battery |
+| Razer | keyboard | Ornata Chroma | lighting |
+| Razer | keyboard | Ornata V2 | lighting |
+| Razer | keyboard | Ornata V3 | lighting |
+| Razer | keyboard | Ornata V3 Tenkeyless | lighting |
+| Razer | keyboard | Ornata V3 X | lighting |
+| Razer | keyboard | Tartarus Pro | lighting |
+| Razer | keyboard | Tartarus V2 | lighting |
+| Razer | mouse | Abyssus 2000 | DPI |
+| Razer | mouse | Abyssus Elite (D.Va Edition) | DPI, lighting |
+| Razer | mouse | Abyssus Essential | DPI, lighting |
+| Razer | mouse | Abyssus V2 | DPI |
+| Razer | mouse | Atheris | DPI, battery |
+| Razer | mouse | Basilisk | DPI, lighting |
+| Razer | mouse | Basilisk Essential | DPI, lighting |
+| Razer | mouse | Basilisk Mobile | DPI, battery |
+| Razer | mouse | Basilisk Ultimate | DPI, lighting, battery |
+| Razer | mouse | Basilisk V2 | DPI, lighting |
+| Razer | mouse | Basilisk V3 | buttons, DPI, lighting |
+| Razer | mouse | Basilisk V3 35K | DPI, lighting |
+| Razer | mouse | Basilisk V3 Pro | buttons, DPI, lighting, battery |
+| Razer | mouse | Basilisk V3 Pro 35K | DPI, lighting, battery |
+| Razer | mouse | Basilisk V3 Pro 35K Phantom Green Edition | DPI, lighting, battery |
+| Razer | mouse | Basilisk V3 X HyperSpeed | DPI, lighting, battery |
+| Razer | mouse | Basilisk V4 Pro | lighting |
+| Razer | mouse | Basilisk X HyperSpeed | DPI, battery |
+| Razer | mouse | Cobra | DPI, lighting |
+| Razer | mouse | Cobra HyperSpeed | DPI, battery |
+| Razer | mouse | Cobra Pro | DPI, lighting, battery |
+| Razer | mouse | DeathAdder 2000 | DPI |
+| Razer | mouse | DeathAdder 3500 | DPI |
+| Razer | mouse | DeathAdder Chroma | DPI |
+| Razer | mouse | DeathAdder Elite | DPI, lighting |
+| Razer | mouse | DeathAdder Essential | DPI, lighting |
+| Razer | mouse | DeathAdder Essential (2021) | DPI, lighting |
+| Razer | mouse | DeathAdder Essential (White Edition) | DPI, lighting |
+| Razer | mouse | DeathAdder V2 | DPI, lighting |
+| Razer | mouse | DeathAdder V2 Lite | DPI |
+| Razer | mouse | DeathAdder V2 Mini | DPI, lighting |
+| Razer | mouse | DeathAdder V2 Pro | DPI, lighting, battery |
+| Razer | mouse | DeathAdder V2 X HyperSpeed | DPI, battery |
+| Razer | mouse | DeathAdder V3 | DPI |
+| Razer | mouse | DeathAdder V3 HyperSpeed | DPI, battery |
+| Razer | mouse | DeathAdder V3 Pro | DPI, battery |
+| Razer | mouse | DeathAdder V4 Pro | DPI, battery |
+| Razer | mouse | Diamondback Chroma | DPI, lighting |
+| Razer | mouse | HyperPolling Wireless Dongle | DPI, battery |
+| Razer | mouse | Imperator 2012 | DPI |
+| Razer | mouse | Lancehead | DPI, lighting, battery |
+| Razer | mouse | Lancehead Tournament Edition | DPI, lighting |
+| Razer | mouse | Lancehead Wireless | DPI, lighting, battery |
+| Razer | mouse | Mamba | DPI, lighting, battery |
+| Razer | mouse | Mamba 2012 | DPI, battery |
+| Razer | mouse | Mamba Elite | DPI, lighting |
+| Razer | mouse | Mamba Hyperflux | lighting |
+| Razer | mouse | Mamba Tournament Edition | DPI, lighting |
+| Razer | mouse | Mamba Wireless | DPI, lighting, battery |
+| Razer | mouse | Naga 2014 | DPI |
+| Razer | mouse | Naga Chroma | DPI, lighting |
+| Razer | mouse | Naga Classic | lighting |
+| Razer | mouse | Naga Epic | battery |
+| Razer | mouse | Naga Epic Chroma | DPI, battery |
+| Razer | mouse | Naga Epic Chroma Dock | DPI, battery |
+| Razer | mouse | Naga Hex V2 | DPI, lighting |
+| Razer | mouse | Naga Left-Handed Edition 2020 | DPI, lighting |
+| Razer | mouse | Naga Pro | DPI, lighting, battery |
+| Razer | mouse | Naga Pro V3 | lighting |
+| Razer | mouse | Naga Trinity | DPI, lighting |
+| Razer | mouse | Naga V2 HyperSpeed | DPI, battery |
+| Razer | mouse | Naga V2 Pro | DPI, lighting, battery |
+| Razer | mouse | Naga X | DPI |
+| Razer | mouse | Orochi | DPI |
+| Razer | mouse | Orochi 2013 | DPI |
+| Razer | mouse | Orochi V2 | DPI, battery |
+| Razer | mouse | Orochi V2 2026 | DPI, battery |
+| Razer | mouse | Ouroboros | DPI, battery |
+| Razer | mouse | Pro Click | DPI, battery |
+| Razer | mouse | Pro Click Mini | DPI, battery |
+| Razer | mouse | Pro Click V2 | DPI, battery |
+| Razer | mouse | Pro Click V2 Vertical Edition | DPI, battery |
+| Razer | mouse | Taipan | DPI |
+| Razer | mouse | Viper | DPI, lighting |
+| Razer | mouse | Viper 8KHz | DPI, lighting |
+| Razer | mouse | Viper Mini | DPI, lighting |
+| Razer | mouse | Viper Mini Signature Edition | DPI, battery |
+| Razer | mouse | Viper Ultimate | DPI, lighting, battery |
+| Razer | mouse | Viper V2 Pro | DPI, battery |
+| Razer | mouse | Viper V3 HyperSpeed | DPI, battery |
+| Razer | mouse | Viper V3 Pro | DPI, battery |
+| Razer | mouse | Viper V3 Pro SE | DPI, battery |
+| Razer | mouse | Viper V4 Pro | DPI, battery |
+| Razer | mousepad | Firefly | lighting |
+| Razer | mousepad | Firefly Hyperflux | lighting |
+| Razer | mousepad | Firefly V2 | lighting |
+| Razer | mousepad | Firefly V2 Pro | lighting |
+| Razer | mousepad | Goliathus | lighting |
+| Razer | mousepad | Goliathus Chroma 3XL | lighting |
+| Razer | mousepad | Goliathus Extended | lighting |
+| Razer | mousepad | Strider Chroma | lighting |
 | SteelSeries | headset | Arctis 1 Wireless | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7 | battery, sidetone, automatic switch-off |
 | SteelSeries | headset | Arctis 7+ | battery, sidetone, automatic switch-off |
@@ -233,4 +372,7 @@ Not confirmed on the tested devices yet:
 - **Corsair, mouse:** Sabre V3 PRO
 - **Logitech, headset:** Astro A20 X, Astro A50, G522, G735, Pro X 2 Lightspeed, Pro X 3 Lightspeed
 - **Logitech, mouse:** G300, G500, G500s, G600, G700, G700s, G9, G9x, M570, M705
+- **Razer, headset:** BlackShark V2 Pro, Kraken 7.1 Chroma, Kraken 7.1 V2, Kraken Kitty V2, Kraken Kitty V2 Pro, Kraken Kitty V3 Pro, Kraken Ultimate, Kraken V3, Kraken V3 HyperSense, Kraken V3 X, Kraken V4
+- **Razer, keyboard:** Anansi, BlackWidow Essential, BlackWidow Lite, BlackWidow Stealth, BlackWidow Stealth Edition, BlackWidow Tournament Edition 2014, BlackWidow Ultimate 2012, BlackWidow Ultimate 2013, BlackWidow Ultimate 2016, BlackWidow V4, BlackWidow V4 Pro, BlackWidow X Ultimate, Cynosa Chroma Pro, Deathstalker (Essential), Deathstalker Expert, Huntsman Mini (JP), Huntsman V3 HE Magnetic Tenkeyless 8KHz, Huntsman V3 Pro 8KHz, Huntsman V3 Pro Mini, Nostromo, Orbweaver, Orbweaver Chroma, Ornata, Reclusa X Mini 65%, Tartarus, Tartarus Chroma
+- **Razer, mouse:** Abyssus 1800, Abyssus 2014, DeathAdder 1800, DeathAdder 2013, DeathAdder 3.5G, DeathAdder 3.5G Black, Naga, Naga 2012, Naga Hex, Naga Hex (Red), Orochi 2011
 - **SteelSeries, headset:** Arctis 9, Arctis Nova 3

@@ -228,3 +228,7 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Done, untested (0.5.0):** Logitech devices that speak HID++ 2.0: batteries,
   buttons, DPI, lighting, G-keys, sidetone ([notes](protocol/logitech.md)). Nobody has
   tried it on a real device.
+- **Done, untested (0.6.0):** Razer mice, keyboards, mousepads and stands: batteries,
+  DPI, lighting with a colour per key, and buttons of newer mice
+  ([notes](protocol/razer.md)). Left out: macro keys on keyboards, which would cost
+  the Fn keys; the oldest models; most headsets, which speak other protocols.

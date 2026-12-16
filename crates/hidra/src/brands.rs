@@ -4,7 +4,7 @@
 use hidra_hid::Brand;
 
 pub fn all() -> Vec<Box<dyn Brand>> {
-    vec![Box::new(hidra_corsair::Corsair), Box::new(hidra_steelseries::SteelSeries), Box::new(hidra_logitech::Logitech)]
+    vec![Box::new(hidra_corsair::Corsair), Box::new(hidra_steelseries::SteelSeries), Box::new(hidra_logitech::Logitech), Box::new(hidra_razer::Razer)]
 }
 
 /// Give every device back, also from a panic or at shutdown.
@@ -31,7 +31,8 @@ mod tests {
 Wireless devices count both with a cable and through their receiver. Corsair's
 wireless keyboards are different: lighting and G-keys need the cable. Logitech
 devices say themselves what they can do, so ones that are not listed may work
-too. Firmware updates and pairing are not planned. Cooling, power supplies,
+too. Newer Razer mice are asked whether their buttons can be bound, so that may
+work on more than the ones listed with it. Firmware updates and pairing are not planned. Cooling, power supplies,
 memory and displays are out of scope.
 ";
 

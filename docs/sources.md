@@ -24,7 +24,12 @@ USB capture kept under `captures/`).
 | `sol` | [Solaar](https://github.com/pwr-Solaar/Solaar) | GPL-2.0 | `e7304c4` (2026-08-18) | `lib/logitech_receiver/`: receivers, features, device names |
 | `cvu` | [cvuchener/hidpp](https://github.com/cvuchener/hidpp) | GPL-3.0 | `474ac10` (2023-05-31) | onboard profile layout |
 | `gear` | [opengear](https://github.com/MathisBrProton/opengear) | MIT or Apache-2.0 | `2ae4040` (2026-12-13) | HID++ features |
+| `orz` | [openrazer](https://github.com/openrazer/openrazer) | GPL-2.0 | `d2ef627` (2026-12-08) | `driver/`, `daemon/openrazer_daemon/hardware/`: commands, what each product has |
+| `rqd` | [razerqdhid](https://github.com/geezmolycos/razerqdhid) | MIT | `4363a88` (2026-01-10) | `docs/*-en.md`: the Basilisk V3, with buttons and profiles |
+| `rbr` | [razer-battery-report](https://github.com/xzeldon/razer-battery-report) | MIT | `a2dbf9d` (2026-12-16) | `crates/razer-hid`: which collection answers on Windows |
+| `uch` | [uchroma](https://github.com/hyperb1iss/uchroma) | LGPL-3.0 | `ab05c7f` (2026-01-24) | `docs/reference/` |
 
+For Razer, `orgb` gave the lights of each product and the key positions.
 For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.
 
 The full commit hashes of the Corsair sources are pinned in `tools/gen_device_table.py` and printed in

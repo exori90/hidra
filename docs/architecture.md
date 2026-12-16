@@ -36,13 +36,15 @@ crates/
   hidra-steelseries/ the SteelSeries module ([protocol](protocol/steelseries.md)).
   hidra-logitech/    the Logitech module ([protocol](protocol/logitech.md)). Devices
                      describe themselves, so it has no table of models.
+  hidra-razer/       the Razer module ([protocol](protocol/razer.md)). Devices can't say
+                     what they have, so that is in data/razer.csv.
   corsair-proto/     pure: packet build/parse per Corsair family. Unit tests use
                      captured bytes.
   corsair-devices/   the Corsair device table, generated from data/devices.csv at
                      build time, and the per-model files.
   corsair-probe/     read-only CLI. corsair-lab/ holds experiments.
-tools/gen_device_table.py
-data/devices.csv     generated; data/models/*.toml hand-written overlays
+tools/gen_device_table.py, gen_razer_table.py
+data/devices.csv, razer.csv, razer-keys.tsv     generated; data/models/*.toml hand-written overlays
 captures/            pcapng files + notes that back "observed" facts
 ```
 

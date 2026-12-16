@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use hidra_core::descriptor::{self, Collection};
 use hidra_core::framing::Framing;
 use hidra_core::Device;
-pub use hidapi::{HidApi, HidError};
+pub use hidapi::{BusType, HidApi, HidError};
 
 /// One HID top-level collection as the OS lists it. On Windows each collection
 /// has its own device path.
@@ -132,6 +132,18 @@ impl Handle {
     /// Send one output report, report ID first (0 if the device has none).
     pub fn write(&self, report: &[u8]) -> Result<(), Error> {
         self.dev.write(report)?;
+        Ok(())
+    }
+
+    /// Send one feature report, report ID first (0 if the device has none).
+    pub fn send_feature(&self, report: &[u8]) -> Result<(), Error> {
+        self.dev.send_feature_report(report)?;
+        Ok(())
+    }
+
+    /// Ask for the feature report whose ID is the first byte of `report`.
+    pub fn get_feature(&self, report: &mut [u8]) -> Result<(), Error> {
+        self.dev.get_feature_report(report)?;
         Ok(())
     }
 
