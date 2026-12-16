@@ -27,6 +27,7 @@ CHOICES = {
     "Zlib": ["license-zlib", "license"],
     "Unicode-3.0": ["license-unicode", "license"],
     "Unlicense": ["unlicense", "license", "copying"],
+    "CDLA-Permissive-2.0": ["license"],
     "OFL-1.1": ["fonts/ofl"],
     "Ubuntu-font-1.0": ["fonts/ufl"],
 }
