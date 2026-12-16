@@ -164,8 +164,23 @@ trait Driver {
   would avoid that (see open questions).
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to
   `%LOCALAPPDATA%\<app>\logs`, rotated.
-- Single instance via a named mutex. Autostart toggle writes/deletes the Run
-  value; no installer needed.
+- Single instance via a named mutex. *Start with Windows* is a setting the app
+  checks when the login task starts it (`--login`).
+- **Runs as administrator.** Windows (UIPI) silently drops injected input while
+  a program that runs as administrator is in front, unless the sender does too.
+  A scheduled task with highest privileges starts the app at login without a
+  question. What follows from that:
+  - It is installed in Program Files. An exe that other programs could replace
+    must not be started as administrator.
+  - Everything it starts (bound programs, the settings window, Notepad) gets
+    Explorer's token, so it runs with the user's normal rights
+    (`win::start_program`). There is no fallback to administrator rights.
+  - The config file is writable by the user's programs, so nothing in it may
+    lead to an action with administrator rights other than sending input.
+  - Considered instead: `uiAccess` in the manifest, which needs no
+    administrator rights. Windows only honours it for a signed exe, so every PC
+    would have to trust a certificate we make ourselves. Worth another look if
+    the app ever gets a real code-signing certificate.
 
 - Lighting and DPI steps (M3): live values sent through the same
   `SoftwareModeGuard`, which puts the old DPI back and closes the lighting
@@ -179,7 +194,7 @@ trait Driver {
 ### `corsair-config` and `corsair-settings` (milestone 3)
 
 - `corsair-config` is the settings file: types, load, a save that goes through
-  a temporary file, a separate backup to `config.toml.bak`, and the Run value.
+  a temporary file, and a separate backup to `config.toml.bak`.
 - `corsair-settings` is the window (`eframe` with the `glow` renderer). It only
   edits the file and never opens a device. The tray app gets a Windows
   folder-change notification (no polling) and applies the new settings.

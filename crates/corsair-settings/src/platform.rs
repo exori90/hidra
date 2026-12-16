@@ -1,12 +1,5 @@
 //! What the window asks Windows: programs with an open window, the tray app,
-//! and file dialogs. Read-only except for "Start with Windows".
-
-use std::path::PathBuf;
-
-/// The tray app's exe, next to this one.
-pub fn tray_exe() -> Option<PathBuf> {
-    std::env::current_exe().ok().map(|p| p.with_file_name("corsair-tray.exe"))
-}
+//! and file dialogs. Read-only except for starting the tray app.
 
 #[cfg(windows)]
 mod imp {
@@ -102,13 +95,21 @@ mod imp {
             .map(|p| p.display().to_string())
     }
 
-    pub fn autostart() -> Option<bool> {
-        Some(corsair_config::autostart::enabled())
-    }
-
-    pub fn set_autostart(on: bool) -> Result<(), String> {
-        let exe = super::tray_exe().ok_or("cannot find corsair-tray.exe")?;
-        corsair_config::autostart::set(&exe, on)
+    /// Start the tray app through its scheduled task, which gives it the rights
+    /// it needs without a question from Windows. Without the task (a build that
+    /// isn't installed) start the exe next to this one.
+    pub fn start_tray() -> Result<(), String> {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let task = std::process::Command::new("schtasks.exe")
+            .args(["/run", "/tn", "\\corsair-tray\\Start"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if task.is_ok_and(|o| o.status.success()) {
+            return Ok(());
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("corsair-tray.exe");
+        std::process::Command::new(exe).spawn().map(drop).map_err(|e| e.to_string())
     }
 }
 
@@ -126,10 +127,7 @@ mod imp {
     pub fn pick_program() -> Option<String> {
         None
     }
-    pub fn autostart() -> Option<bool> {
-        None
-    }
-    pub fn set_autostart(_: bool) -> Result<(), String> {
+    pub fn start_tray() -> Result<(), String> {
         Err("not supported on this system".into())
     }
 }

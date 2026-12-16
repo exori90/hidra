@@ -39,8 +39,13 @@ fn main() {
         tracing::info!("already running");
         return;
     }
-    tracing::info!("corsair-tray {} starting", env!("CARGO_PKG_VERSION"));
     let mut cfg = config::load();
+    // Given by the login task.
+    if std::env::args().any(|a| a == "--login") && !cfg.start_with_windows {
+        tracing::info!("not set to start with Windows");
+        return;
+    }
+    tracing::info!("corsair-tray {} starting, administrator: {}", env!("CARGO_PKG_VERSION"), win::is_elevated());
     std::panic::set_hook(Box::new(|info| {
         tracing::error!("panic: {info}; restoring devices");
         corsair_core::safety::restore_all();
@@ -76,7 +81,7 @@ fn main() {
 
     let menu = Menu::new();
     let refresh = MenuItem::new("Look for devices again", true, None);
-    let autostart = CheckMenuItem::new("Start with Windows", true, config::autostart::enabled(), None);
+    let autostart = CheckMenuItem::new("Start with Windows", true, cfg.start_with_windows, None);
     let settings = MenuItem::new("Settings", true, None);
     let open_cfg = MenuItem::new("Open settings file", true, None);
     let open_log = MenuItem::new("Open log folder", true, None);
@@ -113,7 +118,6 @@ fn main() {
     win::message_loop(|| {
         // Snapshots from the worker.
         while let Ok(snap) = snap_rx.try_recv() {
-            autostart.set_checked(config::autostart::enabled());
             let _ = tray.set_tooltip(Some(snap.tooltip()));
             let (p, s) = snap.lowest().map_or((None, None), |(p, s)| (Some(p), Some(s)));
             let _ = tray.set_icon(make_icon(p, s, cfg.low_battery_percent));
@@ -145,6 +149,7 @@ fn main() {
                 Ok(new) if new != cfg => {
                     tracing::info!("settings changed");
                     cfg = new;
+                    autostart.set_checked(cfg.start_with_windows);
                     let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
                 }
                 Ok(_) => {}
@@ -161,20 +166,22 @@ fn main() {
                 let _ = cmd_tx.send(worker::Cmd::Config(cfg.clone()));
                 let _ = cmd_tx.send(worker::Cmd::Rediscover);
             } else if e.id == autostart.id() {
-                // The settings window can change this too, so go by the real
-                // state rather than the tick.
-                let want = !config::autostart::enabled();
-                let done = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| config::autostart::set(&exe, want));
-                if let Err(err) = done {
-                    tracing::warn!("autostart: {err}");
+                // Saving makes the folder watcher apply it, like any change.
+                let path = config::config_path();
+                let saved = config::load_from(&path).and_then(|mut c| {
+                    c.start_with_windows = !cfg.start_with_windows;
+                    config::save_to(&path, &c)
+                });
+                if let Err(err) = saved {
+                    tracing::warn!("start with Windows: {err}");
+                    autostart.set_checked(cfg.start_with_windows);
                 }
-                autostart.set_checked(config::autostart::enabled());
             } else if e.id == settings.id() {
                 open_settings();
             } else if e.id == open_cfg.id() {
-                let _ = std::process::Command::new("notepad.exe").arg(config::config_path()).spawn();
+                open_with("System32\\notepad.exe", &config::config_path());
             } else if e.id == open_log.id() {
-                let _ = std::process::Command::new("explorer.exe").arg(config::log_dir()).spawn();
+                open_with("explorer.exe", &config::log_dir());
             }
         }
         true
@@ -197,8 +204,15 @@ static MENU_EVENTS: std::sync::Mutex<Vec<tray_icon::menu::MenuEvent>> = std::syn
 #[cfg(windows)]
 fn open_settings() {
     let exe = std::env::current_exe().map(|p| p.with_file_name("corsair-settings.exe"));
-    if let Err(err) = exe.and_then(|p| std::process::Command::new(p).spawn()) {
+    if let Err(err) = exe.and_then(|p| win::start_program(&p, None)) {
         tracing::warn!("cannot open the settings window: {err}");
+    }
+}
+
+#[cfg(windows)]
+fn open_with(program: &str, file: &std::path::Path) {
+    if let Err(err) = win::start_program(&win::windows_dir().join(program), Some(file)) {
+        tracing::warn!("cannot start {program}: {err}");
     }
 }
 

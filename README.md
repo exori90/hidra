@@ -6,7 +6,7 @@ low-battery notification, and keyboard functions as needed, for Corsair's
 whole peripheral range. Rust, Windows first, portable design.
 
 No kernel driver, no service, no CPU or sensor monitoring: one tray app
-started from the user's Run key.
+started at login by a scheduled task.
 
 Status: mouse binds, per-program profiles, lighting and DPI work on the
 Scimitar RGB Elite. Battery is built but untested, for lack of a wireless
@@ -19,11 +19,15 @@ cargo build --release -p corsair-tray -p corsair-settings
 .\tools\install-local.ps1
 ```
 
-This copies both programs to `%LOCALAPPDATA%\Programs\corsair-tray`, starts
-the app and, the first time, makes it start with Windows. Run it again to
-update. Use a normal
-terminal: what a packaged (MSIX) app starts gets private copies of the settings
-folder and the Run key, which are gone after a restart.
+Windows asks once for administrator rights. The script copies both programs to
+`C:\Program Files\corsair-tray` and adds two scheduled tasks, one that starts the
+app at login and one to start it by hand. Run it again to update, or with
+`-Uninstall` to remove it. Use a normal terminal, not one inside a packaged
+(MSIX) app, which may get private copies of the settings.
+
+The tray app runs as administrator because Windows otherwise drops the keys it
+sends to programs that do, such as some games. The settings window and
+everything a mouse button opens run with your normal rights.
 
 ## Use
 

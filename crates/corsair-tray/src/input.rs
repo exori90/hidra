@@ -5,8 +5,8 @@
 //! and many games look only at the scan code.
 //!
 //! Windows silently drops injected input while a program that runs as
-//! administrator is in front, because this app doesn't. SendInput reports
-//! success even then.
+//! administrator is in front, unless this app does too (see `win.rs`). SendInput
+//! reports success even then.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -133,7 +133,7 @@ pub fn perform(action: &Action, down: bool) {
             send(&[mouse(if down { d } else { u }, data)]);
         }
         Action::Launch(path) if down => {
-            if let Err(e) = std::process::Command::new(path).spawn() {
+            if let Err(e) = crate::win::start_program(std::path::Path::new(path), None) {
                 tracing::warn!("launch {path}: {e}");
             }
         }

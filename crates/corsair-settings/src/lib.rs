@@ -215,10 +215,9 @@ impl SettingsApp {
                 ui.horizontal(|ui| {
                     ui.label("The mouse app isn't running, so changes don't reach the mouse yet.");
                     if ui.button("Start it").clicked() {
-                        match platform::tray_exe().map(|p| std::process::Command::new(p).spawn()) {
-                            Some(Ok(_)) => self.tray_running = Some(true),
-                            Some(Err(e)) => self.save_error = Some(e.to_string()),
-                            None => {}
+                        match platform::start_tray() {
+                            Ok(()) => self.tray_running = Some(true),
+                            Err(e) => self.save_error = Some(e),
                         }
                     }
                 });

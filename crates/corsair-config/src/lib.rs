@@ -1,9 +1,6 @@
 //! `%APPDATA%\corsair-tray\config.toml`, shared by the tray app and the
 //! settings window. Created with defaults on first run.
 
-#[cfg(windows)]
-pub mod autostart;
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +10,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    /// Keep running when Windows starts the app at login. The login task itself
+    /// can only be changed by an administrator, so it always runs and the app
+    /// looks here.
+    pub start_with_windows: bool,
     /// Notify once per discharge when a device drops to this level or below.
     pub low_battery_percent: u8,
     /// Seconds between battery reads.
@@ -116,7 +117,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default() }
+        Self { start_with_windows: true, low_battery_percent: 15, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default() }
     }
 }
 
