@@ -1,6 +1,7 @@
 //! Action strings from the config in words people use.
 
-use hidra_core::binds::{parse_action, Action, KeyboardAction};
+pub use hidra_config::program_name;
+use hidra_core::binds::{parse_action, Action, KeyboardAction, Pick, Switch};
 
 /// The choices in the editor. Every action string belongs to one of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +11,7 @@ pub enum Kind {
     Media,
     Mouse,
     Dpi,
+    Switch,
     Text,
     Macro,
     Program,
@@ -22,6 +24,7 @@ pub const KINDS: &[(Kind, &str)] = &[
     (Kind::Media, "Media and volume"),
     (Kind::Mouse, "Mouse click"),
     (Kind::Dpi, "Change DPI"),
+    (Kind::Switch, "Switch profile or sound"),
     (Kind::Text, "Type a text"),
     (Kind::Macro, "Macro"),
     (Kind::Program, "Open a program"),
@@ -48,6 +51,9 @@ pub const MOUSE: &[(&str, &str)] = &[
 
 pub const DPI: &[(&str, &str)] = &[("Next step", "dpi:next"), ("Previous step", "dpi:prev"), ("Sniper while held", "dpi:sniper")];
 
+pub const PROFILES: &[(&str, &str)] = &[("Next", "profile:next"), ("Previous", "profile:prev")];
+pub const EQUALIZERS: &[(&str, &str)] = &[("Next", "equalizer:next"), ("Previous", "equalizer:prev")];
+
 /// Keys that can't be recorded in the window.
 pub const OTHER_KEYS: &[&str] = &[
     "ctrl", "shift", "alt", "win", "printscreen", "capslock", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
@@ -61,6 +67,7 @@ pub fn kind(action: &str) -> Kind {
         _ if a.starts_with("media:") => Kind::Media,
         _ if a.starts_with("mouse:") => Kind::Mouse,
         _ if a.starts_with("dpi:") => Kind::Dpi,
+        _ if a.starts_with("profile:") || a.starts_with("equalizer:") => Kind::Switch,
         _ if a.starts_with("text:") => Kind::Text,
         _ if a.starts_with("macro:") => Kind::Macro,
         _ if a.starts_with("launch:") => Kind::Program,
@@ -80,6 +87,10 @@ pub fn describe(action: &str) -> String {
         Ok(Action::Text(text)) => format!("Type \"{}\"", text.lines().next().unwrap_or_default()),
         Ok(Action::Macro(m)) => format!("Macro: {}", m.name),
         Ok(Action::Launch(path)) => format!("Open {}", program_name(&path)),
+        Ok(Action::Switch(s)) => match s {
+            Switch::Profile(p) => format!("Profile: {}", pick(&p)),
+            Switch::Equalizer(p) => format!("Equalizer: {}", pick(&p)),
+        },
         Ok(Action::Keyboard(k)) => match k {
             KeyboardAction::Lock => "Windows lock",
             KeyboardAction::Brightness => "Next brightness",
@@ -95,6 +106,16 @@ pub fn describe(action: &str) -> String {
         Ok(Action::Mouse(_)) => find(MOUSE, a).unwrap_or(a).into(),
         Ok(Action::Keys(_)) if kind(a) == Kind::Media => find(MEDIA, a).unwrap_or(a).into(),
         Ok(Action::Keys(_)) => a.split('+').map(|k| key_label(k.trim())).collect::<Vec<_>>().join(" + "),
+    }
+}
+
+fn pick(p: &Pick) -> &str {
+    match p {
+        Pick::Next => "next",
+        Pick::Prev => "previous",
+        // What we call the first one, which the window shows like this.
+        Pick::Name(n) if n.eq_ignore_ascii_case("default") => "All programs",
+        Pick::Name(n) => n,
     }
 }
 
@@ -118,12 +139,6 @@ pub fn key_label(key: &str) -> String {
     }
 }
 
-/// "C:\\Games\\Cool Game.exe" -> "Cool Game".
-pub fn program_name(path: &str) -> String {
-    let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
-    file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).or_else(|| file.strip_suffix(".app")).unwrap_or(file).to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,6 +158,9 @@ mod tests {
             ("disabled", "Nothing"),
             ("text:Hi\nyou", "Type \"Hi\""),
             ("macro:Copy all", "Macro: Copy all"),
+            ("profile:next", "Profile: next"),
+            ("profile:Default", "Profile: All programs"),
+            ("equalizer:Music", "Equalizer: Music"),
             ("bogus+key", "Unknown: bogus+key"),
         ] {
             assert_eq!(describe(action), text);
@@ -151,7 +169,7 @@ mod tests {
 
     #[test]
     fn every_choice_is_valid_and_in_its_kind() {
-        for (list, k) in [(MEDIA, Kind::Media), (MOUSE, Kind::Mouse), (DPI, Kind::Dpi)] {
+        for (list, k) in [(MEDIA, Kind::Media), (MOUSE, Kind::Mouse), (DPI, Kind::Dpi), (PROFILES, Kind::Switch), (EQUALIZERS, Kind::Switch)] {
             for (_, a) in list {
                 assert!(parse_action(a).is_ok(), "{a}");
                 assert_eq!(kind(a), k);

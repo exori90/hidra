@@ -267,6 +267,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
   microphone light, base station screen and microphone volume for the Arctis Pro Wireless;
   polling rate, lift-off distance and angle snapping for Corsair mice with a cable. Reading
   them is checked on both real devices, changing them through the app is not yet.
-- **Next:** all settings per game, a battery graph, taking settings to another computer.
+- **Profiles for everything and quick switching (0.13.0):** a program can have its own DPI,
+  lighting and equalizer; buttons and hotkeys switch the profile or the equalizer, with a
+  popup. Not yet seen on a real device.
+- **Next:** a battery graph, taking settings to another computer.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.

@@ -186,6 +186,16 @@ others.
   are injected with `SendInput`. Software-injected input carries the
   `LLMHF_INJECTED`/`LLKHF_INJECTED` flag that some games ignore; hardware binds
   would avoid that (see open questions).
+- **Profiles** can also have their own DPI steps, lighting and equalizer.
+  `Config::with_profile` puts those over the settings for all programs, and the worker
+  gives the result to the devices. What someone switches to by hand holds until a program
+  with another profile comes to the front (`Choice` in `worker.rs`). The equalizer of a
+  profile is sent but never stored in the headset, and goes back afterwards unless it was
+  changed on the headset meanwhile.
+- **Hotkeys** come from the crate `global-hotkey` (`RegisterHotKey`, X11, Carbon). The worker
+  does the switching, since it can change several devices.
+- **Popup** (`popup.rs`): a layered window that takes neither focus nor clicks. Programs in
+  exclusive full screen cover it. On Linux and macOS it is a notice of the system.
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to
   `%LOCALAPPDATA%\<app>\logs`, rotated.
 - Single instance via a named mutex. *Start with Windows* is the user's Run value.

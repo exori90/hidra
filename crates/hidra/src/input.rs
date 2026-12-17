@@ -151,7 +151,7 @@ pub fn perform(action: &Action, down: bool) {
         }
         Action::Text(text) if down => send(&characters(text)),
         // The worker handles these; they need the device or a thread.
-        Action::Dpi(_) | Action::Macro(_) | Action::Text(_) | Action::Keyboard(_) | Action::Launch(_) | Action::Disabled => {}
+        Action::Dpi(_) | Action::Macro(_) | Action::Text(_) | Action::Keyboard(_) | Action::Switch(_) | Action::Launch(_) | Action::Disabled => {}
     }
 }
 

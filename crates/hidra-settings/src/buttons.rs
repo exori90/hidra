@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use hidra_config::{MacroConfig, ProfileConfig};
+use hidra_config::{Config, MacroConfig, ProfileConfig};
 use hidra_core::ModelInfo;
 use eframe::egui::{self, text::{LayoutJob, TextWrapping}, Align, Color32, FontId, Id, Modal, RichText, TextFormat, TextStyle};
 
@@ -12,7 +12,10 @@ use crate::{bind_key, platform, record, theme, SettingsApp};
 
 #[derive(Default)]
 pub struct State {
-    profile: usize,
+    /// The one being edited, also on the other pages that have profiles.
+    pub profile: usize,
+    /// Its name as typed; not its name yet when that is taken or empty.
+    name: Option<String>,
     button: Option<u8>,
     /// A kind picked in the editor that has no action yet.
     pending: Option<Kind>,
@@ -25,6 +28,7 @@ pub struct State {
 impl State {
     fn select_profile(&mut self, i: usize) {
         self.profile = i;
+        self.name = None;
         self.pending = None;
         self.recording = false;
     }
@@ -84,26 +88,44 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo)
     add_program_dialog(app, ui);
 }
 
-fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
+/// The row to choose a profile with, and what belongs to the chosen one.
+pub fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
+    app.buttons.profile = app.buttons.profile.min(app.cfg.profiles.len() - 1);
+    let titles: Vec<_> = (0..app.cfg.profiles.len()).map(|i| app.cfg.profile_title(i)).collect();
     let st = &mut app.buttons;
     ui.horizontal_wrapped(|ui| {
         ui.label(format!("{title} for:"));
-        for (i, p) in app.cfg.profiles.iter().enumerate() {
-            if ui.add(egui::Button::new(profile_title(p)).selected(st.profile == i)).clicked() {
+        for (i, title) in titles.iter().enumerate() {
+            if ui.add(egui::Button::new(title).selected(st.profile == i)).clicked() {
                 st.select_profile(i);
             }
         }
-        if ui.button("+ Add a program").on_hover_text("Give a game or program its own buttons").clicked() {
+        if ui.button("+ Add a program").on_hover_text("Give a game or program its own buttons, lights and more").clicked() {
             st.adding = Some((None, platform::open_programs()));
+        }
+        if ui.button("+ Add a profile").on_hover_text("One without a program, for when you switch to it yourself").clicked() {
+            let i = add_profile(&mut app.cfg.profiles, "Profile 1", Vec::new());
+            st.select_profile(i);
         }
     });
     let i = st.profile;
-    if app.cfg.profiles[i].apps.is_empty() {
+    if i == 0 {
         return;
     }
     let mut delete = false;
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Used while this is the active window:").small().weak());
+        let l = ui.label(RichText::new("Name:").small().weak());
+        let mut name = st.name.clone().unwrap_or_else(|| app.cfg.profile_title(i));
+        let edit = ui.add(egui::TextEdit::singleline(&mut name).desired_width(130.0)).labelled_by(l.id);
+        if edit.changed() {
+            rename(&mut app.cfg, i, name.trim());
+            st.name = Some(name);
+        }
+        let when = match app.cfg.profiles[i].apps.is_empty() {
+            true => "Used when you switch to it.",
+            false => "Used while in front:",
+        };
+        ui.label(RichText::new(when).small().weak());
         let apps = &mut app.cfg.profiles[i].apps;
         let mut remove = None;
         for (n, a) in apps.iter().enumerate() {
@@ -115,26 +137,54 @@ fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
         if let Some(n) = remove {
             apps.remove(n);
         }
-        if ui.small_button("+ Another program").clicked() {
+        let more = if apps.is_empty() { "+ Use it for a program" } else { "+ Another program" };
+        if ui.small_button(more).clicked() {
             st.adding = Some((Some(i), platform::open_programs()));
         }
-        delete = ui.small_button("Delete this profile").clicked();
+        delete = ui.small_button("Delete profile").clicked();
     });
     if delete {
-        app.cfg.profiles.remove(i);
+        let old = app.cfg.profiles.remove(i);
+        rebind(&mut app.cfg, &old.name, None);
         st.select_profile(0);
     }
 }
 
-fn profile_title(p: &ProfileConfig) -> String {
-    match p.apps.first() {
-        None => "All programs".into(),
-        Some(first) if p.name.trim().is_empty() => actions::program_name(first),
-        Some(_) => p.name.clone(),
+/// Whether another profile has this name, or it means something else in a bind.
+fn is_taken(profiles: &[ProfileConfig], name: &str, but: Option<usize>) -> bool {
+    ["next", "prev", "previous", "all programs"].iter().any(|n| name.eq_ignore_ascii_case(n))
+        || profiles.iter().enumerate().any(|(i, p)| Some(i) != but && p.name.trim().eq_ignore_ascii_case(name))
+}
+
+/// A copy of the buttons for all programs, with a name that is free.
+fn add_profile(profiles: &mut Vec<ProfileConfig>, name: &str, apps: Vec<String>) -> usize {
+    let base = name.trim_end_matches(" 1");
+    let name = std::iter::once(name.to_string()).chain((2..).map(|n| format!("{base} {n}"))).find(|n| !is_taken(profiles, n, None)).unwrap_or_default();
+    let binds = profiles.first().map(|p| p.binds.clone()).unwrap_or_default();
+    profiles.push(ProfileConfig { name, apps, binds, ..ProfileConfig::default() });
+    profiles.len() - 1
+}
+
+/// Change the buttons and hotkeys that switch to the profile `old`: to another name, or
+/// take them away.
+fn rebind(cfg: &mut Config, old: &str, new: Option<&str>) {
+    let is_old = |a: &str| a.trim().get(..8).is_some_and(|p| p.eq_ignore_ascii_case("profile:")) && a.trim()[8..].trim().eq_ignore_ascii_case(old.trim());
+    for binds in cfg.profiles.iter_mut().map(|p| &mut p.binds).chain([&mut cfg.hotkeys]) {
+        match new {
+            Some(n) => binds.values_mut().filter(|a| is_old(a)).for_each(|a| *a = format!("profile:{n}")),
+            None => binds.retain(|_, a| !is_old(a)),
+        }
     }
 }
 
-fn add_program_dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
+fn rename(cfg: &mut Config, i: usize, new: &str) {
+    if !new.is_empty() && !is_taken(&cfg.profiles, new, Some(i)) {
+        let old = std::mem::replace(&mut cfg.profiles[i].name, new.into());
+        rebind(cfg, &old, Some(new));
+    }
+}
+
+pub fn add_program_dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
     let Some((target, programs)) = app.buttons.adding.take() else { return };
     let mut picked = None;
     let mut cancel = false;
@@ -183,9 +233,7 @@ fn add_program(profiles: &mut Vec<ProfileConfig>, target: Option<usize>, exe: St
             i
         }
         None => {
-            let binds = profiles.first().map(|p| p.binds.clone()).unwrap_or_default();
-            profiles.push(ProfileConfig { name: actions::program_name(&exe), apps: vec![exe], binds });
-            profiles.len() - 1
+            add_profile(profiles, &actions::program_name(&exe), vec![exe])
         }
     }
 }
@@ -238,6 +286,7 @@ fn tile(ui: &mut egui::Ui, name: &str, does: &str, custom: bool, selected: bool,
 }
 
 fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
+    let (to_profiles, to_presets) = app.switches();
     let Some(b) = app.buttons.button else {
         ui.add_space(30.0);
         let (title, help) = match model.keyboard {
@@ -284,6 +333,13 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo) {
                 ui.spacing_mut().item_spacing.y = gap;
                 if k == Kind::Macro {
                     edit = pick_macro(ui, &app.cfg.macros, &mut action);
+                } else if k == Kind::Switch {
+                    for (what, list) in [("Profile", &to_profiles), ("Equalizer of the headset", &to_presets)] {
+                        if !list.is_empty() {
+                            ui.label(RichText::new(what).small().weak());
+                            choices(ui, &list.iter().map(|(t, a)| (t.as_str(), a.as_str())).collect::<Vec<_>>(), &mut action);
+                        }
+                    }
                 } else {
                     details(ui, k, &mut action, &mut st.recording);
                 }
@@ -319,8 +375,8 @@ fn pick_macro(ui: &mut egui::Ui, macros: &BTreeMap<String, MacroConfig>, action:
 
 fn details(ui: &mut egui::Ui, k: Kind, action: &mut String, recording: &mut bool) {
     match k {
-        // Macros have `pick_macro`.
-        Kind::Normal | Kind::Nothing | Kind::Macro => {}
+        // Those that need to know more are in the editor.
+        Kind::Normal | Kind::Nothing | Kind::Macro | Kind::Switch => {}
         Kind::Text => {
             let mut text = action.get(5..).filter(|_| kind(action) == Kind::Text).unwrap_or_default().to_string();
             let edit = egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(f32::INFINITY).hint_text("The text to type");
@@ -390,12 +446,30 @@ mod tests {
 
     #[test]
     fn programs_get_a_copy_and_only_one_profile() {
-        let mut ps = vec![ProfileConfig { name: "Default".into(), apps: vec![], binds: [("Side 1".to_string(), "F1".to_string())].into() }];
+        let mut ps = vec![ProfileConfig { name: "Default".into(), apps: vec![], binds: [("Side 1".to_string(), "F1".to_string())].into(), ..Default::default() }];
         assert_eq!(add_program(&mut ps, None, "Game.exe".into()), 1);
         assert_eq!(ps[1].name, "Game");
         assert_eq!(ps[1].binds, ps[0].binds);
         assert_eq!(add_program(&mut ps, Some(1), "Launcher.exe".into()), 1);
         assert_eq!(add_program(&mut ps, None, "launcher.EXE".into()), 1);
         assert_eq!(ps.len(), 2);
+        // Another program with the same name.
+        assert_eq!(add_program(&mut ps, None, "Game.app".into()), 2);
+        assert_eq!(ps[2].name, "Game 2");
+        assert_eq!([0; 2].map(|_| add_profile(&mut ps, "Profile 1", vec![])), [3, 4]);
+        assert_eq!((ps[3].name.as_str(), ps[4].name.as_str()), ("Profile 1", "Profile 2"));
+    }
+
+    #[test]
+    fn switches_follow_a_profile() {
+        let profile = |name: &str, action: &str| ProfileConfig { name: name.into(), binds: [("A".to_string(), action.to_string())].into(), ..Default::default() };
+        let mut c = Config { profiles: vec![profile("Default", "profile:game"), profile("Game", "F1")], hotkeys: [("F9".to_string(), "Profile: Game".to_string())].into(), ..Config::default() };
+        rename(&mut c, 1, "default");
+        rename(&mut c, 1, "Next");
+        assert_eq!(c.profiles[1].name, "Game", "taken");
+        rename(&mut c, 1, "Raid");
+        assert_eq!((c.profiles[0].binds["A"].as_str(), c.hotkeys["F9"].as_str()), ("profile:Raid", "profile:Raid"));
+        rebind(&mut c, "Raid", None);
+        assert!(c.profiles[0].binds.is_empty() && c.hotkeys.is_empty() && c.profiles[1].binds.len() == 1);
     }
 }

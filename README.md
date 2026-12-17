@@ -7,10 +7,11 @@ to any of the brands. **It is a beta:** see [what works](#what-works).
 
 ![The buttons of a mouse, with their own actions in one game](docs/images/buttons.png)
 
-- **Buttons:** keys, shortcuts, media, clicks, texts, programs and macros, with
-  different ones for each game or program.
+- **Buttons:** keys, shortcuts, media, clicks, texts, programs and macros.
 - **Lighting:** effects, or a colour for each light or key.
 - **DPI:** your own steps, and a sniper button.
+- **Profiles:** a game or program can have its own buttons, lights, DPI and equalizer. Switch
+  yourself with a button or a hotkey, and see for a moment what changed.
 - **Batteries** next to the clock, with a warning when one is low. Sidetone,
   equalizer presets and more for headsets, polling rate for mice, if the device has them.
 
@@ -65,7 +66,19 @@ name = "Default"
 [profiles.binds]
 "Side 1" = "F13"
 "Side 2" = "media:play_pause"
+
+[[profiles]]
+name = "Game"
+apps = ["game.exe"]
+dpi = { stages = [800, 1600] }
+headset = { equalizer = 1 }
+
+[hotkeys]
+"ctrl+alt+p" = "profile:next"
+"ctrl+alt+e" = "equalizer:next"
 ```
+
+A profile uses what is set for all programs unless it has its own. Its buttons are all its own.
 
 Button names are the ones in the window. For Corsair they come from `data/models/`,
 Logitech devices name their own, and the ones for Razer are in

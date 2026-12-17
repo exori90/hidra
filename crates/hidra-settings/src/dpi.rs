@@ -1,6 +1,6 @@
 //! The DPI page: the steps the DPI button goes through, and sniper.
 
-use hidra_config::{Config, DpiConfig};
+use hidra_config::DpiConfig;
 use hidra_core::ModelInfo;
 use eframe::egui::{self, RichText};
 
@@ -8,18 +8,14 @@ use crate::theme;
 
 const MAX_STEPS: usize = 8;
 
-pub fn show(cfg: &mut Config, ui: &mut egui::Ui, model: &ModelInfo) {
-    let Some((min, max)) = model.dpi_range else {
-        crate::heading(ui, "DPI", "This mouse's DPI can't be changed here.");
-        return;
-    };
-    crate::heading(ui, "DPI", "Higher is faster. Each press of the DPI button goes to the next step.");
+/// `has_sniper`: a button does it.
+pub fn show(dpi: &mut DpiConfig, has_sniper: bool, ui: &mut egui::Ui, model: &ModelInfo) {
+    let Some((min, max)) = model.dpi_range else { return };
     if let Some(most) = model.dpi_steps {
-        let kept = if cfg.dpi == DpiConfig::default() { " It keeps its own steps until you change these." } else { "" };
+        let kept = if *dpi == DpiConfig::default() { " It keeps its own steps until you change these." } else { "" };
         ui.label(RichText::new(format!("This mouse takes the first {most} steps.{kept}")).weak());
         ui.add_space(8.0);
     }
-    let dpi = &mut cfg.dpi;
     let slider = |ui: &mut egui::Ui, v: &mut u16, label: egui::Id| {
         ui.add(egui::Slider::new(v, min..=max).logarithmic(true).step_by(50.0)).labelled_by(label);
     };
@@ -58,8 +54,7 @@ pub fn show(cfg: &mut Config, ui: &mut egui::Ui, model: &ModelInfo) {
         let l = ui.label("Speed");
         slider(ui, &mut dpi.sniper, l.id);
     });
-    let has_button = cfg.profiles.iter().any(|p| p.binds.values().any(|a| a.trim().eq_ignore_ascii_case("dpi:sniper")));
-    if !has_button {
+    if !has_sniper {
         ui.label(RichText::new("No button does this yet. On the Buttons page, pick a button, then Change DPI and Sniper while held.").small().weak());
     }
 }

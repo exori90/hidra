@@ -82,13 +82,29 @@ pub fn watch_dir(dir: PathBuf, changed: impl Fn() + Send + 'static) {
 
 /// On its own thread, because the desktop may take its time to answer.
 pub fn toast(title: &str, text: &str) {
+    notify(title, text, None);
+}
+
+/// A notice that the desktop shows for a moment and doesn't keep. A new one replaces it.
+pub fn popup(title: &str, text: &str) {
+    static LAST: Mutex<u32> = Mutex::new(0);
+    notify(title, text, Some(&LAST));
+}
+
+fn notify(title: &str, text: &str, popup: Option<&'static Mutex<u32>>) {
     let (title, text) = (title.to_string(), text.to_string());
     std::thread::spawn(move || {
         let show = || -> zbus::Result<()> {
-            let hints = HashMap::from([("desktop-entry", zbus::zvariant::Value::from("hidra"))]);
-            let message = ("Hidra", 0u32, "hidra", title.as_str(), text.as_str(), [""; 0].as_slice(), hints, -1i32);
+            let mut hints = HashMap::from([("desktop-entry", zbus::zvariant::Value::from("hidra"))]);
+            hints.extend(popup.map(|_| ("transient", true.into())));
+            let mut last = popup.map(|p| p.lock().unwrap());
+            let replaces = last.as_deref().copied().unwrap_or_default();
+            let message = ("Hidra", replaces, "hidra", title.as_str(), text.as_str(), [""; 0].as_slice(), hints, popup.map_or(-1i32, |_| 1600));
             const NAME: &str = "org.freedesktop.Notifications";
-            zbus::blocking::Connection::session()?.call_method(Some(NAME), "/org/freedesktop/Notifications", Some(NAME), "Notify", &message)?;
+            let reply = zbus::blocking::Connection::session()?.call_method(Some(NAME), "/org/freedesktop/Notifications", Some(NAME), "Notify", &message)?;
+            if let Some(last) = last.as_deref_mut() {
+                *last = reply.body().deserialize()?;
+            }
             Ok(())
         };
         if let Err(e) = show() {

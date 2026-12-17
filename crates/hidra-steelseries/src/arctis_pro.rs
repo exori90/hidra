@@ -36,7 +36,7 @@ struct Place {
 
 const PLACES: [Place; 7] = [
     Place { id: settings::SIDETONE, command: 0x39, at: 0, unit: 1 },
-    Place { id: "equalizer", command: 0x2E, at: 3, unit: 1 },
+    Place { id: settings::EQUALIZER, command: 0x2E, at: 3, unit: 1 },
     Place { id: "mic_light", command: 0x3E, at: 4, unit: 1 },
     Place { id: settings::AUTO_OFF, command: 0x3C, at: 2, unit: 10 },
     Place { id: "screen_brightness", command: 0x85, at: 6, unit: 1 },
@@ -112,7 +112,7 @@ impl<W: Wire> Settings for ArctisPro<W> {
         });
         vec![
             settings::sidetone(9),
-            Setting::new("equalizer", "equalizer", "The presets in the base station.", 0, presets),
+            Setting::new(settings::EQUALIZER, "equalizer", "The presets in the base station.", 0, presets).quick(),
             Setting::new("mic_light", "microphone light", "How bright it shows that the microphone is muted.", 10, Control::Level(10)),
             settings::auto_off(&[0, 10, 20, 30, 40, 50, 60, 70, 80, 90]),
             Setting::new("screen_brightness", "screen brightness", "Of the base station.", 10, Control::Level(10)),

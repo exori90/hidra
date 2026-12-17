@@ -247,7 +247,7 @@ pub fn perform(action: &Action, down: bool) {
         }
         Action::Keys(_) | Action::Mouse(_) | Action::Text(_) => {}
         // The worker handles these; they need the device or a thread.
-        Action::Dpi(_) | Action::Macro(_) | Action::Keyboard(_) | Action::Launch(_) | Action::Disabled => return,
+        Action::Dpi(_) | Action::Macro(_) | Action::Keyboard(_) | Action::Switch(_) | Action::Launch(_) | Action::Disabled => return,
     }
     let Some(devices) = devices() else { return };
     match action {

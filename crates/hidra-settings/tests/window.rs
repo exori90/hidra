@@ -30,12 +30,14 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
 
 fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) -> Window {
     let mice = mice.iter().map(|n| corsair_devices::MODELS.iter().find(|m| m.name == *n).unwrap()).collect();
+    let presets = (0..).zip(["Balanced", "Music", "Voice"].map(String::from)).collect();
+    let equalizer = Setting::new(settings::EQUALIZER, "equalizer", "The presets in the base station.", 0, Control::Choice(presets)).quick();
     let headset = DeviceSettings {
         name: "Arctis Pro Wireless".into(),
         owner: Owner::Headset,
         set: Values::new(),
         now: Values::from([("sidetone".into(), 5)]),
-        settings: vec![settings::sidetone(9), settings::auto_off(&[0, 10, 20, 30, 40, 50, 60, 70, 80, 90])],
+        settings: vec![settings::sidetone(9), settings::auto_off(&[0, 10, 20, 30, 40, 50, 60, 70, 80, 90]), equalizer],
     };
     let rates = [(500, "500 times a second"), (1000, "1000 times a second")].map(|(v, n)| (v, n.to_string()));
     let mouse = DeviceSettings {
@@ -274,6 +276,63 @@ fn headset_settings_start_out_untouched() {
     clean(&path);
 }
 
+const GAME: &str = "[[profiles]]\nname = \"Default\"\n[[profiles]]\nname = \"Game\"\napps = [\"game.exe\"]\n";
+
+#[test]
+fn a_game_gets_its_own_everything() {
+    let path = temp_config("game");
+    std::fs::write(&path, GAME).unwrap();
+    let mut w = window(&path);
+    click(&mut w, "Game");
+    click(&mut w, "Lighting"); // still for the game
+    w.get_by_label("The same as for all programs.");
+    click(&mut w, "Its own lighting");
+    click(&mut w, "Rainbow");
+    click(&mut w, "DPI");
+    click(&mut w, "Its own DPI steps");
+    click(&mut w, "+ Add a step");
+    click(&mut w, "Headset");
+    assert!(w.query_by_label("Set the sidetone").is_none());
+    click(&mut w, "Set the equalizer");
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    let (game, all) = (&c.profiles[1], load_from(Path::new("no such file")).unwrap());
+    assert_eq!((&c.lighting, &c.dpi, &c.headset), (&all.lighting, &all.dpi, &all.headset));
+    assert_eq!(game.lighting.as_ref().unwrap().effect, Effect::Rainbow);
+    assert_eq!(game.dpi.as_ref().unwrap().stages.len(), all.dpi.stages.len() + 1);
+    assert_eq!(game.headset, Values::from([("equalizer".into(), 0)]));
+    click(&mut w, "DPI");
+    click(&mut w, "Its own DPI steps");
+    wait(&mut w);
+    assert_eq!(load_from(&path).unwrap().profiles[1].dpi, None);
+    clean(&path);
+}
+
+#[test]
+fn switching_with_a_button_and_a_hotkey() {
+    let path = temp_config("switch");
+    std::fs::write(&path, GAME).unwrap();
+    let mut w = window(&path);
+    click_containing(&mut w, "Side 1: ");
+    click(&mut w, "Switch profile or sound");
+    click(&mut w, "Music");
+    w.get_by_label("Side 1: Equalizer: Music");
+    click(&mut w, "Hotkeys");
+    click(&mut w, "+ Add a hotkey");
+    w.key_press(Key::P);
+    w.run_steps(3);
+    w.get_by_label_contains("Hold Ctrl or Alt");
+    w.key_press_modifiers(Modifiers { ctrl: true, alt: true, ..Modifiers::NONE }, Key::P);
+    wait(&mut w);
+    let c = load_from(&path).unwrap();
+    assert_eq!(c.profiles[0].binds["Side 1"], "equalizer:Music");
+    assert_eq!(c.hotkeys.iter().next().unwrap(), (&"ctrl+alt+p".to_string(), &"profile:next".to_string()));
+    click(&mut w, "Remove");
+    wait(&mut w);
+    assert!(load_from(&path).unwrap().hotkeys.is_empty());
+    clean(&path);
+}
+
 #[test]
 fn sensor_settings_of_the_shown_mouse() {
     let path = temp_config("sensor");
@@ -342,6 +401,7 @@ fn pictures() {
         click(&mut w, "Macros");
         shot(&mut w, "macros");
         click(&mut w, "Lighting");
+        click(&mut w, "Its own lighting");
         shot(&mut w, "lighting");
         click(&mut w, "Steady colour");
         click(&mut w, "Use a different colour for each light");
@@ -352,9 +412,17 @@ fn pictures() {
         click(&mut w, "Set the polling rate");
         shot(&mut w, "sensor");
         click(&mut w, "Headset");
+        click(&mut w, "Set the equalizer");
+        shot(&mut w, "headset-game");
+        click(&mut w, "All programs");
         click(&mut w, "Set the sidetone");
         click(&mut w, "Set the switch-off time");
         shot(&mut w, "headset");
+        click(&mut w, "Hotkeys");
+        click(&mut w, "+ Add a hotkey");
+        w.key_press_modifiers(Modifiers { ctrl: true, alt: true, ..Modifiers::NONE }, Key::P);
+        w.run_steps(3);
+        shot(&mut w, "hotkeys");
         click(&mut w, "General");
         shot(&mut w, "general");
         let found = ["Basilisk V3 Pro", "K95 Platinum XT", "Arctis Pro Wireless"].map(String::from).to_vec();

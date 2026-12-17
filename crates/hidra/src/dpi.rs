@@ -2,6 +2,7 @@
 //! the DPI button arrives as an event and the app sets the live value. Some
 //! mice never report their buttons; those get all steps.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hidra_config::DpiConfig;
@@ -14,11 +15,13 @@ pub struct DpiControl {
     sniper: u16,
     stage: usize,
     range: (u16, u16),
+    /// The step that was in use with other steps, for when a game ends.
+    before: BTreeMap<Vec<u16>, usize>,
 }
 
 impl DpiControl {
     pub fn new(mouse: Arc<dyn MouseControl>, cfg: &DpiConfig, range: (u16, u16)) -> Self {
-        let mut d = Self { mouse, stages: Vec::new(), sniper: 0, stage: 0, range };
+        let mut d = Self { mouse, stages: Vec::new(), sniper: 0, stage: 0, range, before: BTreeMap::new() };
         d.set(cfg);
         d
     }
@@ -36,8 +39,10 @@ impl DpiControl {
         if self.stages == before {
             return Ok(());
         }
-        let same = self.stages.get(self.stage) == before.get(self.stage);
-        self.stage = self.stage.min(self.stages.len() - 1);
+        let old = before.get(self.stage).copied();
+        self.before.insert(before, self.stage);
+        self.stage = self.before.get(&self.stages).copied().unwrap_or(self.stage).min(self.stages.len() - 1);
+        let same = self.stages.get(self.stage).copied() == old;
         if self.mouse.set_dpi_steps(&self.stages, self.stage)? || same { Ok(()) } else { self.apply() }
     }
 
@@ -133,6 +138,17 @@ mod tests {
         assert_eq!(sent(true, &[800, 1600]), []);
         assert_eq!(sent(true, &[400, 1600]), [(vec![400, 1600], 1)]);
         assert_eq!(sent(true, &[400]), [(vec![400], 0)]);
+    }
+
+    #[test]
+    fn a_game_ends_and_the_old_step_is_back() {
+        let config = |stages: &[u16]| DpiConfig { stages: stages.to_vec(), ..DpiConfig::default() };
+        let mouse = Arc::new(Fake(false, Mutex::default()));
+        let mut d = DpiControl::new(mouse.clone(), &config(&[800, 1600, 3200]), (100, 5000));
+        d.stage = 2;
+        d.reconfigure(&config(&[400])).unwrap();
+        d.reconfigure(&config(&[800, 1600, 3200])).unwrap();
+        assert_eq!(*mouse.1.lock().unwrap(), [(vec![400], 0), (vec![3200], 0)]);
     }
 
     #[test]

@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use hidra_core::binds::{self, Action, DpiAction, KeyboardAction, Profile};
+use hidra_core::binds::{self, Action, DpiAction, KeyboardAction, Profile, Switch};
 use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
-use hidra_core::settings::Values;
+use hidra_core::settings::{Control, Values, EQUALIZER};
 use hidra_hid::{Brand, Found, HidApi, Notify};
 
 use hidra_config::devices::{self, DeviceSettings};
@@ -33,7 +33,16 @@ pub enum Cmd {
     Config(Box<Config>),
     /// The foreground program changed.
     Foreground(String),
+    /// Someone switches to another profile or equalizer preset.
+    Switch(Switch),
     Quit,
+}
+
+/// What the UI thread hears from us.
+pub enum News {
+    Snapshot(Snapshot),
+    /// Something to show for a moment: what changed, and to what.
+    Changed(&'static str, String),
 }
 
 /// Performs an action half: (action, pressed).
@@ -138,7 +147,7 @@ fn wanted(cfg: &Config, m: &ModelInfo) -> Option<Wanted> {
 }
 
 impl Binder {
-    fn start(name: &str, dev: &mut dyn Mouse, profiles: Vec<Profile>, cfg: &Config, fg: Option<&str>, inject: Injector) -> Result<Self, String> {
+    fn start(name: &str, dev: &mut dyn Mouse, profiles: Vec<Profile>, cfg: &Config, profile: Option<usize>, inject: Injector) -> Result<Self, String> {
         let model = dev.model();
         let (mouse, mut events) = dev.take_over().map_err(|e| e.to_string())?;
         let active = Arc::new(Mutex::new(BTreeMap::new()));
@@ -199,17 +208,17 @@ impl Binder {
             light_stop: Arc::default(),
             light_thread: None,
         };
-        b.apply(fg)?;
+        b.apply(profile)?;
         b.light();
         Ok(b)
     }
 
     /// Take new settings without giving the mouse back, so the lights don't
     /// blink and the binds keep working while someone edits.
-    fn update(&mut self, w: Wanted, cfg: &Config, fg: Option<&str>) -> Result<(), String> {
+    fn update(&mut self, w: Wanted, cfg: &Config, profile: Option<usize>) -> Result<(), String> {
         let changed = self.profiles != w.profiles;
         self.profiles = w.profiles;
-        self.apply(fg)?;
+        self.apply(profile)?;
         if changed {
             // The button that stops a macro may not be bound to it any more.
             self.player.stop_all();
@@ -300,9 +309,13 @@ impl Binder {
         }
     }
 
-    /// Make the profile for `fg` active: rewrite the key map if it changed.
-    fn apply(&mut self, fg: Option<&str>) -> Result<(), String> {
-        let p = binds::select_profile(&self.profiles, fg);
+    /// Make a profile active: rewrite the key map if it changed. With none, it is the one
+    /// that [`wanted`] may have added.
+    fn apply(&mut self, profile: Option<usize>) -> Result<(), String> {
+        let p = match profile {
+            Some(i) => self.profiles.get(i),
+            None => self.profiles.iter().find(|p| p.apps.is_empty()),
+        };
         let map = binds::key_map(p, self.model.buttons.len(), self.model.protected);
         if map != self.map {
             self.mouse.set_key_map(&map).map_err(|e| e.to_string())?;
@@ -409,7 +422,7 @@ impl Held {
         }
     }
 
-    fn discover(&mut self, api: &HidApi, cfg: &Config, fg: Option<&str>, inject: &Injector, notify: &Notify) {
+    fn discover(&mut self, api: &HidApi, cfg: &Config, profile: Option<usize>, inject: &Injector, notify: &Notify) {
         let Found { devices: found, skipped, watchers } = self.brand.discover(api, notify);
         self.watchers = watchers;
         for s in &skipped {
@@ -418,25 +431,151 @@ impl Held {
         tracing::info!("{} devices: {:?}", self.brand.name(), found.iter().map(|d| &d.name).collect::<Vec<_>>());
         self.devices = found;
         for d in &mut self.devices {
-            self.binders.extend(setup_device(d, cfg, fg, inject));
+            self.binders.extend(setup_device(d, cfg, profile, inject));
         }
         self.need_discover = false;
     }
 
-    /// Apply a new config to the mice we hold. False if that isn't enough: one
+    /// Apply new settings to the mice we hold. False if that isn't enough: one
     /// has to be taken over or given back, or an update failed.
-    fn update(&mut self, cfg: &Config, fg: Option<&str>) -> bool {
-        self.binders.len() == self.devices.iter().filter(|d| d.mouse.is_some()).count()
+    fn update(&mut self, cfg: &Config, profile: Option<usize>) -> bool {
+        let models = self.devices.iter().filter_map(|d| Some((&d.name, d.mouse.as_deref()?.model())));
+        let is_held = |name: &str, m: &ModelInfo| self.binders.iter().any(|b| b.name == name && b.model.name == m.name);
+        models.into_iter().all(|(name, m)| wanted(cfg, m).is_some() == is_held(name, m))
             && self.binders.iter_mut().all(|b| {
                 // "Leave the lights alone" needs the mouse's own lighting back.
                 let lights_off_hand = cfg.lighting_for(b.model).effect == Effect::Own && b.lighting.effect != Effect::Own;
                 let Some(w) = wanted(cfg, b.model).filter(|_| !lights_off_hand) else { return false };
-                b.update(w, cfg, fg).map_err(|e| tracing::warn!("{}: {e}", b.name)).is_ok()
+                b.update(w, cfg, profile).map_err(|e| tracing::warn!("{}: {e}", b.name)).is_ok()
             })
     }
 }
 
-pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg: Config, inject: Injector, notify: Notify) {
+/// Which profile is in use, and what someone switched to by hand.
+#[derive(Default)]
+struct Choice {
+    /// The one for the program in front.
+    by_program: Option<usize>,
+    /// Holds until a program with another profile comes to the front.
+    by_hand: Option<usize>,
+    /// The equalizer, for just as long.
+    equalizer: Option<u16>,
+}
+
+impl Choice {
+    fn profile(&self) -> Option<usize> {
+        self.by_hand.or(self.by_program)
+    }
+
+    /// Look which profile the program in front has.
+    fn look(&mut self, cfg: &Config, foreground: Option<&str>) {
+        let now = cfg.profile_for(foreground);
+        if now != self.by_program {
+            *self = Self { by_program: now, ..Self::default() };
+        }
+    }
+
+    /// The settings have changed, so the place of a profile may mean another one.
+    fn reload(&mut self, old: &Config, new: &Config, foreground: Option<&str>) {
+        let names = |c: &Config| c.profiles.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        if names(old) != names(new) {
+            self.by_hand = None;
+        }
+        if old.headset != new.headset {
+            self.equalizer = None;
+        }
+        self.look(new, foreground);
+    }
+
+    /// Switch to another profile. Returns its title.
+    fn switch_profile(&mut self, cfg: &Config, pick: &binds::Pick) -> Option<String> {
+        let names: Vec<&str> = cfg.profiles.iter().map(|p| p.name.as_str()).collect();
+        let i = pick.among(&names, self.profile())?;
+        self.by_hand = Some(i).filter(|i| Some(*i) != self.by_program);
+        self.equalizer = None;
+        Some(cfg.profile_title(i))
+    }
+}
+
+/// A setting of a headset that is different for a while. It isn't stored there.
+struct Passing {
+    /// How it was before.
+    before: Option<u16>,
+    sent: u16,
+}
+
+/// By device and setting.
+type AllPassing = BTreeMap<(String, String), Passing>;
+
+/// What the window calls a device: mice go by the name of their model.
+fn shown_name(d: &Device) -> &str {
+    d.mouse.as_ref().map_or(d.name.as_str(), |m| m.model().name)
+}
+
+/// Give a device the settings that go with the profile in use, and put back what went with
+/// the last one. `known` is what we know about this device.
+fn pass(known: &mut DeviceSettings, driver: &mut dyn Driver, cfg: &Config, choice: &Choice, passing: &mut AllPassing) {
+    let of_profile = choice.profile().and_then(|i| cfg.profiles.get(i)).filter(|_| known.owner == hidra_config::Owner::Headset);
+    for s in known.settings.iter().filter(|s| s.quick) {
+        let by_hand = choice.equalizer.filter(|_| s.id == EQUALIZER);
+        let want = by_hand.or_else(|| of_profile?.headset.get(&s.id).copied()).map(|v| s.fit(v));
+        let key = (known.name.clone(), s.id.clone());
+        let last = passing.get(&key);
+        if want == last.map(|l| l.sent) {
+            continue;
+        }
+        let Some(mut device) = driver.settings() else { return };
+        let now = device.read().ok().and_then(|v| v.get(&s.id).copied());
+        let next = match (want, last) {
+            (Some(v), _) => Some(v),
+            // Changed on the device itself: that stays.
+            (None, Some(l)) if now.is_some_and(|n| n != l.sent) => None,
+            (None, l) => cfg.settings_of(known.owner).get(&s.id).map(|v| s.fit(*v)).or_else(|| l?.before),
+        };
+        if let Some(v) = next.filter(|v| now != Some(*v)) {
+            if let Err(e) = device.set(&s.id, v) {
+                tracing::warn!("{}: {}: {e}", known.name, s.name);
+                continue;
+            }
+            known.now.insert(s.id.clone(), v);
+        }
+        match want {
+            Some(sent) => {
+                let before = last.map_or(now, |l| l.before);
+                passing.insert(key, Passing { before, sent });
+            }
+            None => drop(passing.remove(&key)),
+        }
+    }
+}
+
+/// [`pass`] for all devices.
+fn pass_all(held: &mut [Held], known: &mut [DeviceSettings], cfg: &Config, choice: &Choice, passing: &mut AllPassing) {
+    for d in held.iter_mut().flat_map(|h| &mut h.devices) {
+        let name = shown_name(d).to_string();
+        if let Some(k) = known.iter_mut().find(|k| k.name == name) {
+            pass(k, &mut *d.driver, cfg, choice, passing);
+        }
+    }
+}
+
+/// Switch to another equalizer preset. Returns its name.
+fn switch_equalizer(held: &mut [Held], known: &[DeviceSettings], choice: &mut Choice, pick: &binds::Pick) -> Option<String> {
+    for d in held.iter_mut().flat_map(|h| &mut h.devices) {
+        let Some(k) = known.iter().find(|k| k.name == shown_name(d)) else { continue };
+        let Some(s) = k.settings.iter().find(|s| s.id == EQUALIZER && s.quick) else { continue };
+        let Control::Choice(presets) = &s.control else { continue };
+        // It may have been changed on the device a moment ago.
+        let now = d.driver.settings().and_then(|mut d| d.read().ok()).and_then(|v| v.get(&s.id).copied()).or(k.now.get(&s.id).copied());
+        let names: Vec<&str> = presets.iter().map(|p| p.1.as_str()).collect();
+        let (value, name) = &presets[pick.among(&names, presets.iter().position(|p| Some(p.0) == now))?];
+        choice.equalizer = Some(*value);
+        return Some(name.clone());
+    }
+    None
+}
+
+pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Config, inject: Injector, notify: Notify) {
     let mut api = match HidApi::new() {
         Ok(a) => Some(a),
         Err(e) => {
@@ -453,6 +592,9 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     let mut foreground: Option<String> = None;
     let mut known = devices::load(&devices::path());
     let mut refused = Refused::new();
+    let mut choice = Choice::default();
+    choice.look(&cfg, None);
+    let mut passing = AllPassing::new();
 
     'main: loop {
         let busy = held.iter().any(|h| !h.binders.is_empty());
@@ -464,9 +606,15 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                 while let Ok(c) = cmds.recv_timeout(Duration::from_millis(750)) {
                     match c {
                         Cmd::Quit => break 'main,
-                        Cmd::Config(c) => cfg = *c,
-                        Cmd::Foreground(f) => foreground = Some(f),
-                        Cmd::Rediscover | Cmd::Check => {}
+                        Cmd::Config(c) => {
+                            choice.reload(&cfg, &c, foreground.as_deref());
+                            cfg = *c;
+                        }
+                        Cmd::Foreground(f) => {
+                            foreground = Some(f);
+                            choice.look(&cfg, foreground.as_deref());
+                        }
+                        Cmd::Rediscover | Cmd::Check | Cmd::Switch(_) => {}
                     }
                 }
                 held.iter_mut().for_each(|h| h.need_discover = true);
@@ -475,26 +623,43 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             Ok(Cmd::Check) => continue,
             Ok(Cmd::Config(c)) => {
                 let settings_changed = (&c.headset, &c.mouse) != (&cfg.headset, &cfg.mouse);
+                choice.reload(&cfg, &c, foreground.as_deref());
                 cfg = *c;
-                for h in &mut held {
-                    if !h.update(&cfg, foreground.as_deref()) {
-                        h.need_discover = true;
-                    }
-                }
+                use_profile(&mut held, &cfg, &choice);
+                pass_all(&mut held, &mut known, &cfg, &choice, &mut passing);
                 if !settings_changed && !held.iter().any(|h| h.need_discover) {
                     continue;
                 }
             }
-            Ok(Cmd::Foreground(f)) => {
-                if foreground.as_deref() != Some(f.as_str()) {
-                    foreground = Some(f);
-                    for b in held.iter_mut().flat_map(|h| &mut h.binders) {
-                        if let Err(e) = b.apply(foreground.as_deref()) {
-                            tracing::warn!("{}: {e}", b.name);
-                        }
+            Ok(c @ (Cmd::Foreground(_) | Cmd::Switch(_))) => {
+                let before = (choice.profile(), choice.equalizer);
+                let changed = match c {
+                    Cmd::Foreground(f) => {
+                        foreground = Some(f);
+                        choice.look(&cfg, foreground.as_deref());
+                        None
+                    }
+                    Cmd::Switch(Switch::Profile(p)) => Some(("Profile", choice.switch_profile(&cfg, &p).ok_or("There is no such profile"))),
+                    Cmd::Switch(Switch::Equalizer(p)) => Some(("Equalizer", switch_equalizer(&mut held, &known, &mut choice, &p).ok_or("No headset has this preset"))),
+                    _ => None,
+                };
+                let mut again = false;
+                if before.0 != choice.profile() {
+                    again = use_profile(&mut held, &cfg, &choice);
+                }
+                if before != (choice.profile(), choice.equalizer) {
+                    pass_all(&mut held, &mut known, &cfg, &choice, &mut passing);
+                }
+                if let Some((what, name)) = changed {
+                    let name = name.unwrap_or_else(str::to_string);
+                    tracing::info!("{what}: {name}");
+                    if cfg.show_changes && out.send(News::Changed(what, name)).is_ok() {
+                        wake();
                     }
                 }
-                continue;
+                if !again {
+                    continue;
+                }
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -531,7 +696,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                         tracing::warn!("HID refresh failed: {e}");
                     }
                 }
-                h.discover(api, &cfg, foreground.as_deref(), &inject, &notify);
+                h.discover(api, &cfg.with_profile(choice.profile()), choice.profile(), &inject, &notify);
                 if !busy {
                     next_heartbeat = Instant::now() + HEARTBEAT;
                 }
@@ -543,11 +708,12 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                     None
                 });
                 let on = battery.is_some_and(|b| b.percent.is_some()) || d.driver.always_on();
-                // The window knows mice by the name of their model.
-                let name = d.mouse.as_ref().map_or(d.name.as_str(), |m| m.model().name);
+                let name = shown_name(d).to_string();
                 let before = known.iter().position(|k| k.name == name);
-                if let Some(s) = apply_settings(name, &mut *d.driver, on, &cfg, before.map(|i| &known[i]), &mut refused) {
-                    with_settings.push(name.to_string());
+                let is_passing = |id: &str| passing.contains_key(&(name.clone(), id.to_string()));
+                if let Some(mut s) = apply_settings(&name, &mut *d.driver, on, &cfg, before.map(|i| &known[i]), &mut refused, &is_passing) {
+                    pass(&mut s, &mut *d.driver, &cfg, &choice, &mut passing);
+                    with_settings.push(name);
                     match before {
                         Some(i) => known[i] = s,
                         None => known.push(s),
@@ -592,13 +758,27 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
         let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));
         let secs = if low { cfg.poll_seconds_low } else { cfg.poll_seconds };
         next_poll = Instant::now() + Duration::from_secs(secs);
-        if out.send(snap).is_err() {
+        if out.send(News::Snapshot(snap)).is_err() {
             break;
         }
         wake();
     }
+    // What was only for a while goes back.
+    pass_all(&mut held, &mut known, &Config { profiles: Vec::new(), ..cfg }, &Choice::default(), &mut passing);
     drop(held);
     brands::restore_all();
+}
+
+/// Apply the settings with the profile in use. True if a device has to be taken over or
+/// given back for it.
+fn use_profile(held: &mut [Held], cfg: &Config, choice: &Choice) -> bool {
+    let now = cfg.with_profile(choice.profile());
+    let mut again = false;
+    for h in held.iter_mut().filter(|h| !h.need_discover) {
+        h.need_discover = !h.update(&now, choice.profile());
+        again |= h.need_discover;
+    }
+    again
 }
 
 /// Values that a device refused since we started, by device and setting.
@@ -606,8 +786,9 @@ type Refused = BTreeMap<(String, String), u16>;
 
 /// Give a device the settings it doesn't have yet. It keeps them itself, so each is sent
 /// once: a later change on the device or in another program stays. Returns what there is to
-/// know about its settings; `before` is what we knew.
-fn apply_settings(name: &str, driver: &mut dyn Driver, on: bool, cfg: &Config, before: Option<&DeviceSettings>, refused: &mut Refused) -> Option<DeviceSettings> {
+/// know about its settings; `before` is what we knew. A setting that `is_passing` is sent
+/// even if it already has the value, since the device doesn't keep that one.
+fn apply_settings(name: &str, driver: &mut dyn Driver, on: bool, cfg: &Config, before: Option<&DeviceSettings>, refused: &mut Refused, is_passing: &dyn Fn(&str) -> bool) -> Option<DeviceSettings> {
     let device = driver.settings()?;
     #[cfg(windows)]
     let device = crate::mic::with_mic(device);
@@ -631,7 +812,7 @@ fn apply_settings(name: &str, driver: &mut dyn Driver, on: bool, cfg: &Config, b
     let mut changed = false;
     for s in &settings {
         let Some(&value) = want.get(&s.id).filter(|v| set.get(&s.id) != Some(v)) else { continue };
-        if !now.get(&s.id).is_some_and(|n| s.same(*n, value)) {
+        if is_passing(&s.id) || !now.get(&s.id).is_some_and(|n| s.same(*n, value)) {
             let key = (name.to_string(), s.id.clone());
             if !(on || device.anytime()) || refused.get(&key) == Some(&value) {
                 continue;
@@ -662,7 +843,7 @@ fn apply_settings(name: &str, driver: &mut dyn Driver, on: bool, cfg: &Config, b
 /// Take a mouse or keyboard over when the config asks for binds, lighting or other DPI
 /// steps than its own. If there is nothing to do, make sure a crash or another
 /// program didn't leave it taken over.
-fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injector) -> Option<Binder> {
+fn setup_device(d: &mut Device, cfg: &Config, profile: Option<usize>, inject: &Injector) -> Option<Binder> {
     let m = d.mouse.as_deref_mut()?;
     let Some(w) = wanted(cfg, m.model()) else {
         match m.tidy_up() {
@@ -672,13 +853,14 @@ fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injecto
         }
         return None;
     };
-    Binder::start(&d.name, m, w.profiles, cfg, fg, Arc::clone(inject)).map_err(|e| tracing::warn!("{}: not taken over: {e}", d.name)).ok()
+    Binder::start(&d.name, m, w.profiles, cfg, profile, Arc::clone(inject)).map_err(|e| tracing::warn!("{}: not taken over: {e}", d.name)).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hidra_core::settings::{self, Control, Owner, Setting, Settings};
+    use hidra_config::ProfileConfig;
+    use hidra_core::settings::{self, Owner, Setting, Settings};
 
     fn model(name: &str) -> &'static ModelInfo {
         corsair_devices::MODELS.iter().find(|m| m.name == name).unwrap()
@@ -694,7 +876,7 @@ mod tests {
         cfg.keyboard_lighting.effect = Effect::Static;
         let w = wanted(&cfg, k).unwrap();
         // Its special keys keep working, and no key is switched off for it.
-        let p = binds::select_profile(&w.profiles, None).unwrap();
+        let p = w.profiles.iter().find(|p| p.apps.is_empty()).unwrap();
         assert_eq!(p.binds[&k.buttons.len()], Action::Keyboard(KeyboardAction::Lock));
         assert!(binds::key_map(Some(p), k.buttons.len(), k.protected).iter().all(|&b| b == 1));
     }
@@ -705,6 +887,8 @@ mod tests {
         now: Values,
         sent: Vec<(String, u16)>,
         kept: usize,
+        /// It takes the equalizer after all, and only for a while.
+        quick: bool,
     }
 
     impl Driver for Told {
@@ -721,14 +905,14 @@ mod tests {
             Owner::Headset
         }
         fn list(&self) -> Vec<Setting> {
-            vec![settings::sidetone(9), settings::auto_off(&[0, 10, 20]), Setting::new("equalizer", "equalizer", "", 0, Control::Level(5))]
+            vec![settings::sidetone(9), settings::auto_off(&[0, 10, 20]), Setting { quick: self.quick, ..Setting::new("equalizer", "equalizer", "", 0, Control::Level(5)) }]
         }
         fn read(&mut self) -> Result<Values, TransportError> {
             Ok(self.now.clone())
         }
         fn set(&mut self, id: &str, value: u16) -> Result<(), TransportError> {
             self.sent.push((id.into(), value));
-            if id == "equalizer" {
+            if id == "equalizer" && !self.quick {
                 return Err(TransportError("no".into()));
             }
             self.now.insert(id.into(), value);
@@ -751,27 +935,85 @@ mod tests {
         let mut cfg = Config { headset: values(&[("sidetone", 4), ("auto_off_minutes", 15), ("elsewhere", 1)]), ..Config::default() };
 
         // Switched off: what it has already counts, the rest waits.
-        let s = apply_settings("H", &mut d, false, &cfg, None, &mut refused).unwrap();
+        let s = apply_settings("H", &mut d, false, &cfg, None, &mut refused, &|_| false).unwrap();
         assert_eq!((s.set.clone(), d.sent.len(), d.kept), (values(&[("sidetone", 4)]), 0, 0));
-        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused, &|_| false).unwrap();
         assert_eq!((&d.sent[..], d.kept), (&[("auto_off_minutes".to_string(), 10)][..], 1));
         assert_eq!(s.now, values(&[("sidetone", 4), ("auto_off_minutes", 10)]));
 
         // Changed on the device: that stays until the user sets something else here.
         d.now.insert("sidetone".into(), 7);
-        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused, &|_| false).unwrap();
         assert_eq!((s.now["sidetone"], d.sent.len()), (7, 1));
         cfg.headset.insert("sidetone".into(), 2);
-        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused, &|_| false).unwrap();
         assert_eq!((d.sent.len(), d.kept), (2, 2));
 
         // Refused: asked once, not every minute.
         cfg.headset.insert("equalizer".into(), 3);
         for _ in 0..2 {
-            let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+            let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused, &|_| false).unwrap();
             assert!(!s.set.contains_key("equalizer"));
         }
         assert_eq!((d.sent.len(), d.kept), (3, 2));
+    }
+
+    #[test]
+    fn a_game_has_its_equalizer_until_it_ends() {
+        let mut d = Told { now: values(&[("sidetone", 4), ("equalizer", 1)]), quick: true, ..Told::default() };
+        let game = ProfileConfig { name: "Game".into(), apps: vec!["game.exe".into()], headset: values(&[("equalizer", 4)]), ..ProfileConfig::default() };
+        let quiet = ProfileConfig { name: "Quiet".into(), headset: values(&[("equalizer", 5)]), ..ProfileConfig::default() };
+        let mut cfg = Config { profiles: vec![ProfileConfig::default(), game, quiet], ..Config::default() };
+        let mut known = apply_settings("H", &mut d, true, &cfg, None, &mut Refused::new(), &|_| false).unwrap();
+        let (mut choice, mut passing) = (Choice::default(), AllPassing::new());
+        let mut step = |choice: &Choice, cfg: &Config, d: &mut Told| {
+            pass(&mut known, d, cfg, choice, &mut passing);
+            assert_eq!(known.now["equalizer"], d.now["equalizer"]);
+            (d.now["equalizer"], d.sent.len())
+        };
+        choice.look(&cfg, None);
+        assert_eq!(step(&choice, &cfg, &mut d), (1, 0));
+        choice.look(&cfg, Some("game.exe"));
+        assert_eq!(step(&choice, &cfg, &mut d), (4, 1));
+        assert_eq!(step(&choice, &cfg, &mut d), (4, 1));
+        // By hand, in the game.
+        choice.equalizer = Some(2);
+        assert_eq!(step(&choice, &cfg, &mut d), (2, 2));
+        assert_eq!(choice.switch_profile(&cfg, &binds::Pick::Next).as_deref(), Some("Quiet"));
+        assert_eq!(step(&choice, &cfg, &mut d), (5, 3));
+        // The same program doesn't undo that, another one does.
+        choice.look(&cfg, Some("Game.exe"));
+        assert_eq!(step(&choice, &cfg, &mut d), (5, 3));
+        choice.look(&cfg, Some("other.exe"));
+        assert_eq!(step(&choice, &cfg, &mut d), (1, 4));
+
+        // Changed on the headset during the game: that stays.
+        choice.look(&cfg, Some("game.exe"));
+        step(&choice, &cfg, &mut d);
+        d.now.insert("equalizer".into(), 3);
+        choice.look(&cfg, None);
+        assert_eq!(d.now["equalizer"], 3);
+        pass(&mut known, &mut d, &cfg, &choice, &mut passing);
+        assert_eq!((d.now["equalizer"], d.sent.len(), d.kept), (3, 5, 0), "nothing is stored");
+
+        // The profile picked by hand is gone.
+        choice.switch_profile(&cfg, &binds::Pick::Name("quiet".into()));
+        assert_eq!(choice.profile(), Some(2));
+        let old = cfg.clone();
+        cfg.profiles.pop();
+        choice.reload(&old, &cfg, None);
+        assert_eq!(choice.profile(), Some(0));
+        assert_eq!(choice.switch_profile(&cfg, &binds::Pick::Name("quiet".into())), None);
+    }
+
+    #[test]
+    fn a_device_is_taken_over_for_the_game_that_needs_it() {
+        let k = model("K95 Platinum XT");
+        let red = LightingConfig { effect: Effect::Static, ..LightingConfig::default() };
+        let game = ProfileConfig { apps: vec!["game.exe".into()], keyboard_lighting: Some(red), ..ProfileConfig::default() };
+        let cfg = Config { profiles: vec![ProfileConfig::default(), game], ..Config::default() };
+        assert!(wanted(&cfg.with_profile(Some(0)), k).is_none());
+        assert!(wanted(&cfg.with_profile(Some(1)), k).is_some());
     }
 
     /// `cargo test -p hidra -- --ignored --nocapture connected_devices`
@@ -782,7 +1024,7 @@ mod tests {
         let notify: Notify = Arc::new(|_| {});
         for brand in brands::all() {
             for mut d in brand.discover(&api, &notify).devices {
-                if let Some(s) = apply_settings(&d.name, &mut *d.driver, false, &Config::default(), None, &mut Refused::new()) {
+                if let Some(s) = apply_settings(&d.name, &mut *d.driver, false, &Config::default(), None, &mut Refused::new(), &|_| false) {
                     println!("{}:", s.name);
                     for i in &s.settings {
                         println!("    {}: {:?}", i.name, s.now.get(&i.id));

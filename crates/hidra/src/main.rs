@@ -9,6 +9,7 @@
 
 mod brands;
 mod dpi;
+mod hotkeys;
 mod icon;
 #[cfg_attr(target_os = "linux", path = "input_linux.rs")]
 #[cfg_attr(target_os = "macos", path = "input_macos.rs")]
@@ -20,6 +21,8 @@ mod macos;
 mod macros;
 #[cfg(windows)]
 mod mic;
+#[cfg(windows)]
+mod popup;
 mod state;
 mod tray;
 #[cfg(unix)]
@@ -34,6 +37,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hidra_config as config;
+use hidra_core::binds::Action;
 #[cfg(target_os = "linux")]
 use linux as sys;
 #[cfg(target_os = "macos")]
@@ -88,7 +92,12 @@ fn main() {
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (snap_tx, snap_rx) = mpsc::channel();
     let worker_cfg = cfg.clone();
-    let inject: worker::Injector = Arc::new(input::perform);
+    let switches = Mutex::new(cmd_tx.clone());
+    let inject: worker::Injector = Arc::new(move |action, down| match action {
+        // Changes other devices too, so the worker does it.
+        Action::Switch(s) if down => drop(switches.lock().unwrap().send(worker::Cmd::Switch(s.clone()))),
+        _ => input::perform(action, down),
+    });
     let tx = Mutex::new(cmd_tx.clone());
     let notify: hidra_hid::Notify = Arc::new(move |change| {
         let _ = tx.lock().unwrap().send(match change {
@@ -145,6 +154,10 @@ fn main() {
         }
     };
 
+    let switches = Mutex::new(cmd_tx.clone());
+    let mut hotkeys = hotkeys::Hotkeys::new(move |s| drop(switches.lock().unwrap().send(worker::Cmd::Switch(s))));
+    set_hotkeys(&mut hotkeys, &cfg);
+
     // The installer starts us in the background too, so a new user would see nothing.
     if !background || !cfg.welcomed {
         open_settings();
@@ -156,8 +169,14 @@ fn main() {
     waker.wake();
 
     main_loop.run(|| {
-        // Snapshots from the worker.
-        while let Ok(snap) = snap_rx.try_recv() {
+        while let Ok(news) = snap_rx.try_recv() {
+            let snap = match news {
+                worker::News::Snapshot(s) => s,
+                worker::News::Changed(what, to) => {
+                    sys::popup(what, &to);
+                    continue;
+                }
+            };
             view.tooltip = snap.tooltip();
             view.icon = tray::picture(snap.lowest(), cfg.low_battery_percent);
             view.lines = snap.lines();
@@ -174,6 +193,7 @@ fn main() {
                     tracing::info!("settings changed");
                     cfg = new;
                     UPDATES_WANTED.store(cfg.check_updates, Ordering::SeqCst);
+                    set_hotkeys(&mut hotkeys, &cfg);
                     let _ = cmd_tx.send(worker::Cmd::Config(Box::new(cfg.clone())));
                 }
                 Ok(_) => {}
@@ -201,6 +221,7 @@ fn main() {
                 Click::Quit => return false,
                 Click::Refresh => {
                     cfg = config::load();
+                    set_hotkeys(&mut hotkeys, &cfg);
                     let _ = cmd_tx.send(worker::Cmd::Config(Box::new(cfg.clone())));
                     let _ = cmd_tx.send(worker::Cmd::Rediscover);
                 }
@@ -230,6 +251,13 @@ fn main() {
     let _ = worker.join();
     if !config::window::close() {
         tracing::warn!("the settings window did not close");
+    }
+}
+
+fn set_hotkeys(hotkeys: &mut hotkeys::Hotkeys, cfg: &config::Config) {
+    let failed = hotkeys.set(&cfg.hotkeys);
+    if !failed.is_empty() {
+        sys::toast("A hotkey doesn't work", &format!("{}: perhaps another program uses it. Choose another one in the settings.", failed.join(", ")));
     }
 }
 

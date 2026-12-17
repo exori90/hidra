@@ -33,7 +33,7 @@ use std::sync::Arc;
 pub use hidra_core::binds::Repeat;
 pub use hidra_core::lighting::{color_text, parse_color, Effect};
 pub use hidra_core::settings::{Owner, Values};
-use hidra_core::binds::{parse_step, Action, Macro};
+use hidra_core::binds::{parse_step, select_profile, Action, Macro};
 use hidra_core::model::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,8 @@ pub struct Config {
     pub low_battery_percent: u8,
     /// Look for new versions on GitHub and download them.
     pub check_updates: bool,
+    /// Show what a button or hotkey changed for a moment.
+    pub show_changes: bool,
     /// Seconds between battery reads.
     pub poll_seconds: u64,
     /// Seconds between reads while any device is at or below the threshold.
@@ -54,6 +56,8 @@ pub struct Config {
     /// Button binds. The first profile whose `apps` lists the foreground
     /// program wins; otherwise the first profile without `apps`.
     pub profiles: Vec<ProfileConfig>,
+    /// Keys that work in every program -> "profile:..." or "equalizer:...".
+    pub hotkeys: BTreeMap<String, String>,
     /// By name; a bind "macro:Name" plays one.
     pub macros: BTreeMap<String, MacroConfig>,
     pub dpi: DpiConfig,
@@ -150,13 +154,45 @@ impl MacroConfig {
 #[serde(default)]
 pub struct ProfileConfig {
     pub name: String,
-    /// Program file names, e.g. "game.exe". Empty = default profile.
+    /// Program file names, e.g. "game.exe". The first profile without any is for all other
+    /// programs; more of them are only used when someone switches to them.
     pub apps: Vec<String>,
     /// Button name (from data/models) -> action, e.g. "Side 1" = "F13".
     pub binds: BTreeMap<String, String>,
+    /// What is different from the settings for all programs. Binds aren't: a profile has
+    /// its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dpi: Option<DpiConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lighting: Option<LightingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyboard_lighting: Option<LightingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mousepad_lighting: Option<LightingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stand_lighting: Option<LightingConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headset_lighting: Option<LightingConfig>,
+    /// Only settings that are [quick](hidra_core::settings::Setting::quick).
+    #[serde(skip_serializing_if = "Values::is_empty")]
+    pub headset: Values,
 }
 
 impl ProfileConfig {
+    pub fn lighting_for_mut(&mut self, model: &hidra_core::ModelInfo) -> &mut Option<LightingConfig> {
+        match model.kind {
+            Kind::Mouse => &mut self.lighting,
+            Kind::Keyboard => &mut self.keyboard_lighting,
+            Kind::Mousepad => &mut self.mousepad_lighting,
+            Kind::Stand => &mut self.stand_lighting,
+            Kind::Headset => &mut self.headset_lighting,
+        }
+    }
+
+    fn lights(&mut self) -> [&mut Option<LightingConfig>; 5] {
+        [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting, &mut self.headset_lighting]
+    }
+
     /// Resolve against a model's button names. Buttons it doesn't have are
     /// skipped: they may be on another device. Bad actions are logged and
     /// skipped so one typo doesn't disable every bind.
@@ -185,11 +221,43 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { welcomed: false, low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new() }
+        Self { welcomed: false, low_battery_percent: 15, check_updates: true, show_changes: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), hotkeys: BTreeMap::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new() }
     }
 }
 
 impl Config {
+    /// The profile for the program in front.
+    pub fn profile_for(&self, exe: Option<&str>) -> Option<usize> {
+        select_profile(self.profiles.iter().map(|p| p.apps.as_slice()), exe)
+    }
+
+    /// What people know a profile by.
+    pub fn profile_title(&self, i: usize) -> String {
+        let p = &self.profiles[i];
+        match p.apps.first() {
+            None if self.profile_for(None) == Some(i) => "All programs".into(),
+            Some(first) if p.name.trim().is_empty() => program_name(first),
+            _ => p.name.clone(),
+        }
+    }
+
+    /// The settings while this profile is in use.
+    pub fn with_profile(&self, i: Option<usize>) -> Self {
+        let mut c = self.clone();
+        let Some(mut p) = i.and_then(|i| self.profiles.get(i)).cloned() else { return c };
+        c.dpi = p.dpi.take().unwrap_or(c.dpi);
+        for (own, all) in p.lights().into_iter().zip(c.lights()) {
+            if let Some(l) = own.take() {
+                *all = l;
+            }
+        }
+        c
+    }
+
+    fn lights(&mut self) -> [&mut LightingConfig; 5] {
+        [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting, &mut self.headset_lighting]
+    }
+
     /// What the user set for this kind of device.
     pub fn settings_of(&self, owner: Owner) -> &Values {
         match owner {
@@ -223,14 +291,27 @@ impl Config {
         self.poll_seconds = self.poll_seconds.clamp(30, 3600);
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
-        for l in [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting, &mut self.headset_lighting] {
+        for l in self.lights() {
             l.brightness = l.brightness.min(100);
         }
-        if self.dpi.stages.is_empty() {
-            self.dpi.stages = DpiConfig::default().stages;
+        for p in &mut self.profiles {
+            for l in p.lights().into_iter().flatten() {
+                l.brightness = l.brightness.min(100);
+            }
+        }
+        for dpi in self.profiles.iter_mut().filter_map(|p| p.dpi.as_mut()).chain([&mut self.dpi]) {
+            if dpi.stages.is_empty() {
+                dpi.stages = DpiConfig::default().stages;
+            }
         }
         self
     }
+}
+
+/// "C:\\Games\\Cool Game.exe" -> "Cool Game".
+pub fn program_name(path: &str) -> String {
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE")).or_else(|| file.strip_suffix(".app")).unwrap_or(file).to_string()
 }
 
 const FOLDER: &str = if cfg!(target_os = "linux") { "hidra" } else { "Hidra" };
@@ -383,7 +464,8 @@ const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/mode
 # Bound buttons stop sending their normal input; the app performs the action.
 # Actions: "F13", "ctrl+shift+s", "media:play_pause", "mouse:back",
 #          "launch:C:\\Windows\\notepad.exe", "dpi:next", "dpi:sniper",
-#          "text:Hello", "macro:Name", "disabled".
+#          "text:Hello", "macro:Name", "disabled",
+#          "profile:next", "profile:Name", "equalizer:next", "equalizer:Name".
 #
 # [[profiles]]
 # name = "Default"
@@ -396,6 +478,14 @@ const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/mode
 # apps = ["game.exe"]
 # [profiles.binds]
 # "Side 1" = "ctrl+1"
+# [profiles.dpi]
+# stages = [800]
+# [profiles.lighting]
+# effect = "static"
+# color = '#ff0000'
+#
+# [hotkeys]
+# "ctrl+alt+p" = "profile:next"
 #
 # [macros."Copy all"]
 # repeat = "once"     # or "held" or "toggle"
@@ -447,6 +537,8 @@ mod tests {
         let c: Config = toml::from_str(&text).unwrap();
         assert_eq!(c.profiles.len(), 2);
         assert!(c.macros["Copy all"].resolve("Copy all").is_some());
+        assert_eq!(c.hotkeys.len(), 1);
+        assert_eq!(c.profiles[1].dpi.as_ref().unwrap().stages, [800]);
     }
 
     #[test]
@@ -460,7 +552,12 @@ mod tests {
             name: "Game \"1\"".into(),
             apps: vec!["game.exe".into()],
             binds: BTreeMap::from([("Side 1".into(), r"launch:C:\Windows\notepad.exe".into())]),
+            dpi: Some(DpiConfig::default()),
+            stand_lighting: Some(LightingConfig::default()),
+            headset: Values::from([("equalizer".into(), 2)]),
+            ..ProfileConfig::default()
         });
+        c.hotkeys.insert("ctrl+alt+p".into(), "profile:next".into());
         save_to(&path, &c).unwrap();
         assert_eq!(load_from(&path), Ok(c.clone()));
         backup(&path).unwrap();
@@ -469,6 +566,20 @@ mod tests {
         std::fs::write(&path, "profiles = 3").unwrap();
         assert!(load_from(&path).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_profile_changes_only_what_it_has() {
+        let red = LightingConfig { effect: Effect::Static, color: "#ff0000".into(), ..LightingConfig::default() };
+        let profile = |name: &str, apps: &[&str]| ProfileConfig { name: name.into(), apps: apps.iter().map(|a| a.to_string()).collect(), ..ProfileConfig::default() };
+        let game = ProfileConfig { keyboard_lighting: Some(red.clone()), ..profile("", &["Game.exe"]) };
+        let c = Config { dpi: DpiConfig { stages: vec![900], sniper: 400 }, profiles: vec![profile("Default", &[]), game, profile("Quiet", &[])], ..Config::default() };
+        assert_eq!((0..3).map(|i| c.profile_title(i)).collect::<Vec<_>>(), ["All programs", "Game", "Quiet"]);
+        assert_eq!([None, Some("game.exe"), Some("x.exe")].map(|e| c.profile_for(e)), [Some(0), Some(1), Some(0)]);
+        let g = c.with_profile(Some(1));
+        assert_eq!((g.keyboard_lighting, g.lighting, g.dpi), (red, c.lighting.clone(), c.dpi.clone()));
+        assert_eq!(c.with_profile(Some(0)), c);
+        assert_eq!(c.with_profile(None), c);
     }
 
     #[test]

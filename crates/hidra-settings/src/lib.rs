@@ -5,6 +5,7 @@ mod actions;
 mod buttons;
 mod dpi;
 mod general;
+mod hotkeys;
 mod kept;
 mod lighting;
 mod macros;
@@ -19,7 +20,7 @@ use hidra_config::{crash, mice};
 use hidra_config::status::{self, Status};
 use hidra_config::devices::{self, DeviceSettings};
 use hidra_config::{Config, ProfileConfig};
-use hidra_core::settings::Owner;
+use hidra_core::settings::{Control, Owner, EQUALIZER};
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText};
 
@@ -27,6 +28,9 @@ pub use hidra_config::window::TITLE;
 /// Seconds to wait after the last change before saving, so dragging a slider
 /// is one save.
 const SAVE_DELAY: f64 = 0.3;
+
+/// Texts and the actions they stand for.
+type Choices = Vec<(String, String)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -36,10 +40,11 @@ enum Page {
     Dpi,
     Sensor,
     Headset,
+    Hotkeys,
     General,
 }
 
-const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Sensor, "Sensor"), (Page::Headset, "Headset"), (Page::General, "General")];
+const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Sensor, "Sensor"), (Page::Headset, "Headset"), (Page::Hotkeys, "Hotkeys"), (Page::General, "General")];
 
 pub struct SettingsApp {
     path: PathBuf,
@@ -61,6 +66,7 @@ pub struct SettingsApp {
     mouse: usize,
     buttons: buttons::State,
     macros: macros::State,
+    hotkeys: hotkeys::State,
     /// `None` when nobody asked the system (tests).
     tray_running: Option<bool>,
     had_focus: bool,
@@ -96,6 +102,7 @@ impl SettingsApp {
             mouse: 0,
             buttons: buttons::State::default(),
             macros: macros::State::default(),
+            hotkeys: hotkeys::State::default(),
             tray_running: None,
             had_focus: false,
             update: general::Update::default(),
@@ -165,7 +172,7 @@ impl SettingsApp {
             Page::Dpi => self.mice.get(self.mouse).is_some_and(|m| m.dpi_range.is_some()),
             Page::Sensor => self.kept_by_mouse().is_some(),
             Page::Headset => self.kept_by_headset().is_some(),
-            Page::General => true,
+            Page::Hotkeys | Page::General => true,
         }
     }
 
@@ -252,10 +259,12 @@ impl SettingsApp {
             self.page = PAGES.iter().map(|p| p.0).find(|p| self.shown(*p)).unwrap_or(Page::General);
             self.buttons.recording = false;
             self.macros.recording = None;
+            self.hotkeys.recording = None;
         }
         let before = self.cfg.clone();
         buttons::record_key(self, ui);
         macros::record_keys(self, ui);
+        hotkeys::record_keys(self, ui);
         if !self.welcome {
             egui::Panel::left("nav").exact_size(176.0).resizable(false).show(ui, |ui| self.nav(ui));
         }
@@ -267,25 +276,20 @@ impl SettingsApp {
             match (self.page, self.mice.get(self.mouse).copied()) {
                 (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
                 (Page::Macros, Some(_)) => macros::show(self, ui),
-                (Page::Lighting, Some(model)) => {
-                    let light = self.cfg.lighting_for_mut(model);
-                    if model.keyboard.is_some() {
-                        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| lighting::show(light, ui, model));
-                    } else {
-                        lighting::show(light, ui, model);
-                    }
-                }
-                (Page::Dpi, Some(model)) => dpi::show(&mut self.cfg, ui, model),
+                (Page::Lighting, Some(model)) => self.lighting_page(ui, model),
+                (Page::Dpi, Some(model)) => self.dpi_page(ui, model),
                 (Page::Sensor, _) => {
                     if let Some(d) = self.kept_by_mouse().cloned() {
-                        kept::show(&mut self.cfg.mouse, ui, "Sensor", &d);
+                        heading(ui, "Sensor", &d.name);
+                        kept::show(&mut self.cfg.mouse, ui, &d);
                     }
                 }
                 (Page::Headset, _) => {
                     if let Some(d) = self.kept_by_headset().cloned() {
-                        kept::show(&mut self.cfg.headset, ui, "Headset", &d);
+                        self.headset_page(ui, &d);
                     }
                 }
+                (Page::Hotkeys, _) => hotkeys::show(self, ui),
                 _ => general::show(self, ui),
             }
         });
@@ -303,6 +307,67 @@ impl SettingsApp {
                 ui.request_repaint_after(std::time::Duration::from_secs_f64(left));
             }
         }
+    }
+
+    /// The row of profiles. Returns the place of the one to edit, or `None` for the
+    /// settings for all programs.
+    fn choose_profile(&mut self, ui: &mut egui::Ui, title: &str) -> Option<usize> {
+        buttons::profiles(self, ui, title);
+        buttons::add_program_dialog(self, ui);
+        ui.add_space(8.0);
+        Some(self.buttons.profile).filter(|i| *i > 0)
+    }
+
+    fn lighting_page(&mut self, ui: &mut egui::Ui, model: &'static ModelInfo) {
+        heading(ui, "Lighting", &format!("Changes show on the {} right away, or once the program is in front.", model.kind.name()));
+        let profile = self.choose_profile(ui, "Lighting");
+        let all = self.cfg.lighting_for(model).clone();
+        let light = match profile {
+            None => Some(self.cfg.lighting_for_mut(model)),
+            Some(i) => of_its_own(ui, "lighting", self.cfg.profiles[i].lighting_for_mut(model), &all),
+        };
+        let Some(light) = light else { return };
+        if model.keyboard.is_some() {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| lighting::show(light, ui, model));
+        } else {
+            lighting::show(light, ui, model);
+        }
+    }
+
+    fn dpi_page(&mut self, ui: &mut egui::Ui, model: &'static ModelInfo) {
+        heading(ui, "DPI", "Higher is faster. Each press of the DPI button goes to the next step.");
+        let profile = self.choose_profile(ui, "DPI");
+        let all = self.cfg.dpi.clone();
+        let is_sniper = |p: &ProfileConfig| p.binds.values().any(|a| a.trim().eq_ignore_ascii_case("dpi:sniper"));
+        let has_sniper = self.cfg.profiles.iter().any(is_sniper);
+        let dpi = match profile {
+            None => Some(&mut self.cfg.dpi),
+            Some(i) => of_its_own(ui, "DPI steps", &mut self.cfg.profiles[i].dpi, &all),
+        };
+        if let Some(d) = dpi {
+            dpi::show(d, has_sniper, ui, model);
+        }
+    }
+
+    fn headset_page(&mut self, ui: &mut egui::Ui, device: &DeviceSettings) {
+        heading(ui, "Headset", &device.name);
+        let quick = device.settings.iter().any(|s| s.quick);
+        match quick.then(|| self.choose_profile(ui, "Headset")).flatten() {
+            None => kept::show(&mut self.cfg.headset, ui, device),
+            Some(i) => kept::for_profile(&mut self.cfg.profiles[i].headset, &self.cfg.headset, ui, device),
+        }
+    }
+
+    /// What a button or hotkey can switch to, as text and action: the profiles, and the
+    /// equalizer presets if there are any.
+    fn switches(&self) -> (Choices, Choices) {
+        let owned = |l: &[(&str, &str)]| l.iter().map(|(t, a)| (t.to_string(), a.to_string())).collect::<Vec<_>>();
+        let mut profiles = owned(actions::PROFILES);
+        profiles.extend(self.cfg.profiles.iter().enumerate().filter(|(_, p)| !p.name.trim().is_empty()).map(|(i, p)| (self.cfg.profile_title(i), format!("profile:{}", p.name.trim()))));
+        let equalizer = self.kept_by_headset().and_then(|d| d.settings.iter().find(|s| s.id == EQUALIZER && s.quick));
+        let Some(Control::Choice(presets)) = equalizer.map(|s| &s.control) else { return (profiles, Vec::new()) };
+        let presets = presets.iter().map(|(_, n)| (n.clone(), format!("equalizer:{n}")));
+        (profiles, owned(actions::EQUALIZERS).into_iter().chain(presets).collect())
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
@@ -335,6 +400,7 @@ impl SettingsApp {
                 self.page = *page;
                 self.buttons.recording = false;
                 self.macros.recording = None;
+                self.hotkeys.recording = None;
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -451,6 +517,19 @@ fn heading(ui: &mut egui::Ui, title: &str, help: &str) {
     ui.add_space(10.0);
 }
 
+/// Whether a profile has something of its own. `None` if it has what all programs have.
+fn of_its_own<'a, T: Clone>(ui: &mut egui::Ui, what: &str, own: &'a mut Option<T>, all: &T) -> Option<&'a mut T> {
+    let mut on = own.is_some();
+    if ui.checkbox(&mut on, format!("Its own {what}")).changed() {
+        *own = on.then(|| all.clone());
+    }
+    if own.is_none() {
+        ui.label(RichText::new("The same as for all programs.").small().weak());
+    }
+    ui.add_space(8.0);
+    own.as_mut()
+}
+
 /// The window always shows a profile for all programs, and shows it first.
 fn with_default_profile(mut c: Config) -> Config {
     match c.profiles.iter().position(|p| p.apps.is_empty()) {
@@ -461,6 +540,12 @@ fn with_default_profile(mut c: Config) -> Config {
         }
         None => c.profiles.insert(0, ProfileConfig { name: "Default".into(), ..Default::default() }),
     }
+    // What the file has only for that one is the same as having it for all.
+    let mut c = c.with_profile(Some(0));
+    let p = &mut c.profiles[0];
+    let own = std::mem::take(&mut p.headset);
+    *p = ProfileConfig { name: std::mem::take(&mut p.name), binds: std::mem::take(&mut p.binds), ..Default::default() };
+    c.headset.extend(own);
     c
 }
 

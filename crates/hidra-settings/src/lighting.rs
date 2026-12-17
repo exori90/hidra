@@ -31,11 +31,6 @@ const SWATCHES: &[(&str, [u8; 3])] = &[
 ];
 
 pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
-    if model.leds.is_empty() {
-        crate::heading(ui, "Lighting", &format!("This {}'s lights can't be changed here.", model.kind.name()));
-        return;
-    }
-    crate::heading(ui, "Lighting", &format!("Changes show on the {} right away.", model.kind.name()));
     let own = match model.kind {
         Kind::Mouse => "Mouse's own",
         Kind::Keyboard => "Keyboard's own",

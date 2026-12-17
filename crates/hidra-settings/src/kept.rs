@@ -8,11 +8,11 @@ use hidra_core::settings::{Control, Setting};
 
 use crate::theme;
 
-pub fn show(cfg: &mut Values, ui: &mut egui::Ui, title: &str, device: &DeviceSettings) {
-    crate::heading(ui, title, &device.name);
+pub fn show(cfg: &mut Values, ui: &mut egui::Ui, device: &DeviceSettings) {
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         for s in &device.settings {
-            setting(cfg, ui, s, device.now.get(&s.id).copied());
+            let now = device.now.get(&s.id).copied();
+            setting(cfg, ui, s, now.unwrap_or(s.first), now);
             ui.add_space(14.0);
         }
         let note = "Unticked settings stay as they are in the device. Changes reach it when it is switched on.";
@@ -20,10 +20,21 @@ pub fn show(cfg: &mut Values, ui: &mut egui::Ui, title: &str, device: &DeviceSet
     });
 }
 
-fn setting(cfg: &mut Values, ui: &mut egui::Ui, s: &Setting, now: Option<u16>) {
+/// What can be different for a program. `all` is what the other programs get.
+pub fn for_profile(cfg: &mut Values, all: &Values, ui: &mut egui::Ui, device: &DeviceSettings) {
+    for s in device.settings.iter().filter(|s| s.quick) {
+        let first = all.get(&s.id).or(device.now.get(&s.id)).copied().unwrap_or(s.first);
+        setting(cfg, ui, s, first, None);
+        ui.add_space(14.0);
+    }
+    ui.label(RichText::new("It goes back when the program isn't in front any more. The other settings are the same for all programs.").small().weak());
+}
+
+/// `first` is what it starts with when the user takes it over.
+fn setting(cfg: &mut Values, ui: &mut egui::Ui, s: &Setting, first: u16, now: Option<u16>) {
     let mut title = s.name.clone();
-    if let Some(first) = title.get_mut(..1) {
-        first.make_ascii_uppercase();
+    if let Some(letter) = title.get_mut(..1) {
+        letter.make_ascii_uppercase();
     }
     ui.label(RichText::new(title).family(theme::bold()));
     ui.label(RichText::new(&s.help).small().weak());
@@ -31,7 +42,7 @@ fn setting(cfg: &mut Values, ui: &mut egui::Ui, s: &Setting, now: Option<u16>) {
     let mut on = cfg.contains_key(&s.id);
     if ui.checkbox(&mut on, format!("Set the {}", s.name)).changed() {
         if on {
-            cfg.insert(s.id.clone(), now.unwrap_or(s.first));
+            cfg.insert(s.id.clone(), first);
         } else {
             cfg.remove(&s.id);
         }

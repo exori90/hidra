@@ -20,6 +20,10 @@ pub struct Setting {
     /// What to start with if the device can't tell how it is set.
     pub first: u16,
     pub control: Control,
+    /// It can be changed as often as you like, since the device only stores it when told
+    /// to ([`Settings::keep`]). Those can be different for each program.
+    #[serde(default)]
+    pub quick: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,7 +36,11 @@ pub enum Control {
 
 impl Setting {
     pub fn new(id: &str, name: &str, help: &str, first: u16, control: Control) -> Self {
-        Self { id: id.into(), name: name.into(), help: help.into(), first, control }
+        Self { id: id.into(), name: name.into(), help: help.into(), first, control, quick: false }
+    }
+
+    pub fn quick(self) -> Self {
+        Self { quick: true, ..self }
     }
 
     /// The nearest value the device has, going down.
@@ -120,6 +128,7 @@ impl<S: Settings + ?Sized> Settings for &mut S {
 
 pub const SIDETONE: &str = "sidetone";
 pub const AUTO_OFF: &str = "auto_off_minutes";
+pub const EQUALIZER: &str = "equalizer";
 
 pub fn sidetone(max: u16) -> Setting {
     Setting::new(SIDETONE, "sidetone", "How loud you hear your own voice.", 3.min(max).max(max / 3), Control::Level(max))

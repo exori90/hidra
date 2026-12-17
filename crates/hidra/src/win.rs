@@ -289,6 +289,8 @@ pub fn watch_dir(dir: PathBuf, changed: impl Fn() + Send + 'static) {
 
 // --- notifications ---------------------------------------------------------
 
+pub use crate::popup::show as popup;
+
 pub fn toast(title: &str, text: &str) {
     use tauri_winrt_notification::Toast;
     // Windows shows nothing for an app that was never installed.
@@ -446,7 +448,7 @@ pub fn watch_session_end() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hidra_core::binds::{select_profile, Profile};
+    use hidra_core::binds::select_profile;
 
     /// Runs the real foreground hook next to a normally used desktop, opens
     /// nothing, and prints the profile each program would get:
@@ -463,10 +465,9 @@ mod tests {
         });
         main_loop.run(|| false);
         let seen: Vec<String> = rx.try_iter().filter_map(|c| if let Cmd::Foreground(f) = c { Some(f) } else { None }).collect();
-        let profile = |name: &str, apps: Vec<String>| Profile { name: name.into(), apps, binds: Default::default() };
-        let profiles = [profile("default", vec![]), profile("first program", seen.first().cloned().into_iter().collect())];
+        let apps = [vec![], seen.first().cloned().into_iter().collect()];
         for exe in &seen {
-            println!("{exe} -> {}", select_profile(&profiles, Some(exe)).unwrap().name);
+            println!("{exe} -> {}", ["default", "first program"][select_profile(apps.iter().map(Vec::as_slice), Some(exe)).unwrap()]);
         }
         assert!(!seen.is_empty());
     }

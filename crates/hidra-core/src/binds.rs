@@ -10,6 +10,9 @@
 //!   `dpi:next`, `dpi:prev`, `dpi:sniper`  DPI stage; sniper while held
 //!   `keyboard:lock`                       Windows key on or off
 //!   `keyboard:brightness|brighter|dimmer` keyboard light: next step, up, down
+//!   `profile:next`, `profile:prev`        the other profiles, one after another
+//!   `profile:Name`                        the profile with that name
+//!   `equalizer:next|prev|Name`            an equalizer preset of the headset
 //!   `launch:C:\path\to\program.exe`       started on press
 //!   `text:Hello!`                         types this text
 //!   `macro:Name`                          plays the macro with that name
@@ -52,6 +55,43 @@ pub enum KeyboardAction {
     Dimmer,
 }
 
+/// Which of several to change to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pick {
+    Next,
+    Prev,
+    Name(String),
+}
+
+impl Pick {
+    fn parse(s: &str) -> Result<Self, String> {
+        Ok(match s.trim() {
+            "" => return Err("nothing to change to".into()),
+            n if n.eq_ignore_ascii_case("next") => Self::Next,
+            n if n.eq_ignore_ascii_case("prev") || n.eq_ignore_ascii_case("previous") => Self::Prev,
+            n => Self::Name(n.into()),
+        })
+    }
+
+    /// Its place among these, when `now` is in use. The first and last are neighbours.
+    pub fn among(&self, names: &[&str], now: Option<usize>) -> Option<usize> {
+        let n = names.len();
+        match self {
+            _ if n == 0 => None,
+            Self::Next => Some(now.map_or(0, |i| (i + 1) % n)),
+            Self::Prev => Some(now.map_or(n - 1, |i| (i + n - 1) % n)),
+            Self::Name(name) => names.iter().position(|o| o.trim().eq_ignore_ascii_case(name)),
+        }
+    }
+}
+
+/// Changes for all devices at once. Not something for one device, so the app does it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Switch {
+    Profile(Pick),
+    Equalizer(Pick),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Pressed in order on button down, released in reverse on button up.
@@ -59,6 +99,7 @@ pub enum Action {
     Mouse(MouseButton),
     Dpi(DpiAction),
     Keyboard(KeyboardAction),
+    Switch(Switch),
     Launch(String),
     Text(String),
     /// From [`parse_action`] it only has its name; the config knows the steps.
@@ -107,7 +148,7 @@ pub fn parse_step(s: &str) -> Result<Step, String> {
         return Ok(Step::Do(Action::Text(text.into())));
     }
     match parse_action(s)? {
-        Action::Dpi(_) | Action::Keyboard(_) | Action::Macro(_) | Action::Disabled => Err(format!("{s:?} can't be part of a macro")),
+        Action::Dpi(_) | Action::Keyboard(_) | Action::Switch(_) | Action::Macro(_) | Action::Disabled => Err(format!("{s:?} can't be part of a macro")),
         a => Ok(Step::Do(a)),
     }
 }
@@ -181,6 +222,12 @@ pub fn parse_action(s: &str) -> Result<Action, String> {
     if let Some(name) = s.get(6..).filter(|_| lower.starts_with("macro:")) {
         return Ok(Action::Macro(Arc::new(Macro { name: name.trim().into(), ..Macro::default() })));
     }
+    if let Some(p) = s.get(8..).filter(|_| lower.starts_with("profile:")) {
+        return Pick::parse(p).map(|p| Action::Switch(Switch::Profile(p)));
+    }
+    if let Some(p) = s.get(10..).filter(|_| lower.starts_with("equalizer:")) {
+        return Pick::parse(p).map(|p| Action::Switch(Switch::Equalizer(p)));
+    }
     if lower == "disabled" {
         return Ok(Action::Disabled);
     }
@@ -235,8 +282,8 @@ pub fn parse_action(s: &str) -> Result<Action, String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
     pub name: String,
-    /// Executable names (e.g. `game.exe`) this profile applies to. Empty =
-    /// the default profile.
+    /// Executable names (e.g. `game.exe`) this profile applies to. The first without any
+    /// is for all other programs.
     pub apps: Vec<String>,
     /// Button index -> action.
     pub binds: BTreeMap<usize, Action>,
@@ -244,12 +291,12 @@ pub struct Profile {
 
 /// The profile for the foreground app: the first whose `apps` contains it,
 /// else the first profile without apps.
-pub fn select_profile<'a>(profiles: &'a [Profile], exe: Option<&str>) -> Option<&'a Profile> {
-    let exe = exe.map(str::to_ascii_lowercase);
-    profiles
-        .iter()
-        .find(|p| exe.as_deref().is_some_and(|e| p.apps.iter().any(|a| a.eq_ignore_ascii_case(e))))
-        .or_else(|| profiles.iter().find(|p| p.apps.is_empty()))
+///
+/// Takes the `apps` of each profile and returns its place.
+pub fn select_profile<'a>(profiles: impl Iterator<Item = &'a [String]> + Clone, exe: Option<&str>) -> Option<usize> {
+    let mut all = profiles.clone();
+    let its_own = exe.and_then(|e| all.position(|apps| apps.iter().any(|a| a.eq_ignore_ascii_case(e))));
+    its_own.or_else(|| profiles.clone().position(<[String]>::is_empty))
 }
 
 /// Key enable map for a profile: bound buttons disabled (0), others normal
@@ -308,8 +355,22 @@ mod tests {
         assert_eq!(parse_action("disabled"), Ok(Action::Disabled));
         assert_eq!(parse_action("dpi:sniper"), Ok(Action::Dpi(DpiAction::Sniper)));
         assert!(parse_action("dpi:900").is_err());
+        assert_eq!(parse_action("Profile:My game"), Ok(Action::Switch(Switch::Profile(Pick::Name("My game".into())))));
+        assert_eq!(parse_action("equalizer:NEXT"), Ok(Action::Switch(Switch::Equalizer(Pick::Next))));
+        assert!(parse_action("profile: ").is_err() && parse_step("profile:next").is_err());
         assert!(parse_action("ctrl+bogus").is_err());
         assert!(parse_action("F25").is_err());
+    }
+
+    #[test]
+    fn picks() {
+        let names = ["Flat", "Music", "Voice"];
+        assert_eq!(Pick::Next.among(&names, Some(2)), Some(0));
+        assert_eq!(Pick::Prev.among(&names, Some(0)), Some(2));
+        assert_eq!(Pick::Next.among(&names, None), Some(0));
+        assert_eq!(Pick::Name("music".into()).among(&names, Some(0)), Some(1));
+        assert_eq!(Pick::Name("Bass".into()).among(&names, Some(0)), None);
+        assert_eq!(Pick::Next.among(&[], None), None);
     }
 
     fn profile(name: &str, apps: &[&str], binds: &[(usize, Action)]) -> Profile {
@@ -322,14 +383,15 @@ mod tests {
 
     #[test]
     fn profile_selection_and_key_map() {
-        let ps = vec![
+        let ps = [
             profile("default", &[], &[(5, Action::Keys(vec![0x7C]))]),
             profile("game", &["Game.exe"], &[(0, Action::Disabled), (6, Action::Disabled)]),
         ];
-        assert_eq!(select_profile(&ps, Some("game.EXE")).unwrap().name, "game");
-        assert_eq!(select_profile(&ps, Some("explorer.exe")).unwrap().name, "default");
-        assert_eq!(select_profile(&ps, None).unwrap().name, "default");
-        let m = key_map(select_profile(&ps, Some("game.exe")), 8, &[0]);
+        let pick = |exe| select_profile(ps.iter().map(|p| p.apps.as_slice()), exe).map(|i| &ps[i]);
+        assert_eq!(pick(Some("game.EXE")).unwrap().name, "game");
+        assert_eq!(pick(Some("explorer.exe")).unwrap().name, "default");
+        assert_eq!(pick(None).unwrap().name, "default");
+        let m = key_map(pick(Some("game.exe")), 8, &[0]);
         assert_eq!(m, vec![1, 1, 1, 1, 1, 1, 0, 1]); // left click protected
     }
 
@@ -338,7 +400,7 @@ mod tests {
         let mut ps = vec![profile("game", &["game.exe"], &[(3, Action::Disabled)])];
         add_dpi_buttons(&mut ps, &[(3, DpiAction::Next)]);
         assert_eq!(ps[0].binds[&3], Action::Disabled);
-        assert_eq!(select_profile(&ps, Some("other.exe")).unwrap().binds[&3], Action::Dpi(DpiAction::Next));
+        assert_eq!(ps[select_profile(ps.iter().map(|p| p.apps.as_slice()), Some("other.exe")).unwrap()].binds[&3], Action::Dpi(DpiAction::Next));
     }
 
     #[test]

@@ -190,11 +190,20 @@ pub fn watch_dir(dir: PathBuf, changed: impl Fn() + Send + 'static) {
 }
 
 pub fn toast(title: &str, text: &str) {
+    notify(title, title, text);
+}
+
+/// Also a notice; a new one replaces it.
+pub fn popup(title: &str, text: &str) {
+    notify("popup", title, text);
+}
+
+fn notify(id: &str, title: &str, text: &str) {
     // macOS ends a program that asks for this without being an app.
     if NSBundle::mainBundle().bundleIdentifier().is_none() {
         return tracing::warn!("no notice outside of the app bundle: {title}");
     }
-    let (title, text) = (title.to_string(), text.to_string());
+    let (id, title, text) = (id.to_string(), title.to_string(), text.to_string());
     // Asks the user once; after that the answer comes at once.
     let allowed = RcBlock::new(move |yes: objc2::runtime::Bool, _: *mut objc2_foundation::NSError| {
         if !yes.as_bool() {
@@ -203,7 +212,7 @@ pub fn toast(title: &str, text: &str) {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&title));
         content.setBody(&NSString::from_str(&text));
-        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&title), &content, None);
+        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&id), &content, None);
         UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, None);
     });
     UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &allowed);

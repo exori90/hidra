@@ -44,6 +44,8 @@ over SSH only.
 - **Buttons per program** go by the program in front. On Wayland, Hidra can only see that for
   programs that run through XWayland, as most games do. For the others the buttons of *All
   programs* apply.
+- **Hotkeys** need X11. On Wayland they only work while a program that runs through XWayland
+  is in front; switch with a mouse button instead.
 - **Texts and shortcuts** go by your keyboard layout as X11 or XWayland knows it. Characters
   that aren't on your layout are left out.
 - **Other programs for the same device**, such as OpenRazer, Solaar, logiops, ckb-next and
