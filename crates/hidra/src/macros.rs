@@ -128,6 +128,16 @@ mod tests {
         std::thread::sleep(Duration::from_millis(ms));
     }
 
+    /// A busy computer may take its time.
+    fn until_played(log: &Log, events: usize) {
+        for _ in 0..100 {
+            if log.lock().unwrap().len() >= events {
+                break;
+            }
+            pause(50);
+        }
+    }
+
     #[test]
     fn once_plays_to_the_end_after_the_button_is_up() {
         let (p, log) = player();
@@ -135,7 +145,8 @@ mod tests {
         p.button(&m, true);
         p.button(&m, false);
         p.button(&m, true); // still playing: ignored
-        pause(400);
+        until_played(&log, 4);
+        pause(200); // and no more than that
         assert_eq!(*log.lock().unwrap(), [(1, true), (1, false), (2, true), (2, false)]);
     }
 
@@ -148,13 +159,7 @@ mod tests {
             if repeat == Repeat::Toggle {
                 p.button(&m, false); // means nothing
             }
-            // A busy computer may take its time.
-            for _ in 0..100 {
-                if log.lock().unwrap().len() > 6 {
-                    break;
-                }
-                pause(50);
-            }
+            until_played(&log, 7);
             p.button(&m, repeat == Repeat::Toggle);
             pause(400);
             let n = log.lock().unwrap().len();
