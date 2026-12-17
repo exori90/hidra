@@ -34,8 +34,8 @@ Hidra from the list and add it again.
 - **The Command key** is called `win` in the settings file, as it is the same key on a PC.
 - **Buttons per program** go by the name of the app, such as `Safari`.
 - **Keys that a Mac doesn't have**, such as Print Screen and F21 to F24, do nothing.
-- **Other programs for the same device**, such as iCUE or G HUB for Mac: quit them first.
-  Hidra leaves the devices of a brand alone if it recognises its program.
+- **Other programs for the same device**, such as iCUE, G HUB or Synapse for Mac: quit them
+  first. Hidra leaves a Corsair, Logitech or Razer device alone while it sees them running.
 - **Updates:** Hidra tells you about a new version; you install it the same way.
 
 ## Files

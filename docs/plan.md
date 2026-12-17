@@ -258,6 +258,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Release readiness (0.6.0):** a welcome page for new users, crash reports that stay on
   the computer with a restart after a crash, and a README with pictures.
 - **Linux (2026-12-16), untested on a real computer:** everything the Windows version does,
-  as a .deb and a .tar.gz ([for users](linux.md), [how](architecture.md#linux)). macOS is next.
+  as a .deb and a .tar.gz ([for users](linux.md), [how](architecture.md#linux)).
+- **macOS (2026-12-17), experimental, no device tried:** the same as an app in a .dmg
+  ([for users](macos.md), [how](architecture.md#macos)). Not signed by Apple: their
+  membership costs money each year, so that waits until people use it.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.

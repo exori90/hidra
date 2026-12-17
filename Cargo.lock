@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-devices"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "toml",
@@ -725,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-lab"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-probe"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
@@ -748,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "corsair-proto"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
 ]
@@ -1622,7 +1622,7 @@ dependencies = [
 
 [[package]]
 name = "hidra"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "block2 0.6.2",
  "corsair-devices",
@@ -1659,7 +1659,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-asus"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1667,7 +1667,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-config"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "inotify",
@@ -1685,7 +1685,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "libc",
  "serde",
@@ -1695,7 +1695,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-corsair"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "corsair-devices",
  "corsair-proto",
@@ -1705,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-glorious"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-hid"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidapi",
  "hidra-core",
@@ -1722,7 +1722,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-hyperx"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-logitech"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1738,7 +1738,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-razer"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1746,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-settings"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "corsair-devices",
  "eframe",
@@ -1761,7 +1761,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-steelseries"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",
@@ -1769,7 +1769,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-update"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-config",
  "serde",
@@ -1780,7 +1780,7 @@ dependencies = [
 
 [[package]]
 name = "hidra-wooting"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidra-core",
  "hidra-hid",

@@ -255,7 +255,7 @@ others.
 ## Linux
 
 The same programs, with the parts that ask the system swapped: `win.rs`/`linux.rs`,
-`tray_win.rs`/`tray_linux.rs` and `input.rs`/`input_linux.rs` in `crates/hidra`,
+`tray_native.rs`/`tray_linux.rs` and `input.rs`/`input_linux.rs` in `crates/hidra`,
 `platform.rs` in the settings window, and `linux/` in `hidra-config`. For users:
 [linux.md](linux.md).
 
@@ -277,7 +277,26 @@ The same programs, with the parts that ask the system swapped: `win.rs`/`linux.r
   its button to a key, and back to how it was. It runs on GitHub (`check.yml`), as no real
   Linux computer has been used yet.
 
-macOS is next: IOKit for HID, `CGEvent` for keys.
+## macOS
+
+As on Linux, with `macos.rs` and `input_macos.rs` in `crates/hidra` and `macos/` in
+`hidra-config`; what both share is in `unix.rs` and `unix/`. The tray is the one of Windows
+(`tray_native.rs`). For users: [macos.md](macos.md).
+
+- **HID:** IOKit through hidapi, opened shared, so the normal keys stay with the system. All
+  collections of an interface are one device, so reports are sorted as on Linux.
+- **Hot-plug:** IOKit's matching notifications for `IOHIDDevice`.
+- **Main loop:** that of `NSApplication`, which the worker wakes with an event of our own.
+- **Keys** are `CGEvent`s, looked up in the current layout; texts bring their own characters.
+  Needs the permission for Accessibility.
+- **Program in front:** `NSWorkspace`. Notices: `UNUserNotificationCenter`, only in the app.
+- **App Nap** is off, as it would slow down macros and lights.
+- **The app:** `tools/package-macos.sh` builds it for Apple and Intel Macs, with an ad-hoc
+  signature. It isn't notarized, so users have to allow it once, and macOS may forget the
+  permissions after an update.
+- **Tests:** GitHub runs the unit tests on a Mac, installs the app, starts and quits it
+  (`tools/try_macos.sh`). A simulated device needs an entitlement from Apple, so none has
+  been tried.
 
 ## What we deliberately don't do
 

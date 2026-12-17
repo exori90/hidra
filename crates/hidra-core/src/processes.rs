@@ -89,9 +89,29 @@ pub fn processes() -> Vec<(u32, String)> {
     Vec::new()
 }
 
+/// Which of these programs are running, by file name without ".exe", sorted. macOS and
+/// Linux have no such ending.
+pub fn running(programs: &[&str]) -> Vec<String> {
+    let mut found: Vec<String> = processes().into_iter().map(|(_, name)| name).filter(|n| is_one_of(n, programs)).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+fn is_one_of(file: &str, programs: &[&str]) -> bool {
+    let file = file.to_ascii_lowercase();
+    programs.contains(&file.strip_suffix(".exe").unwrap_or(&file))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_program_on_each_system() {
+        let programs = ["lghub_agent"];
+        assert_eq!(["LGHUB_Agent.exe", "lghub_agent", "lghub_agent_2"].map(|f| is_one_of(f, &programs)), [true, true, false]);
+    }
 
     #[test]
     fn finds_this_program() {

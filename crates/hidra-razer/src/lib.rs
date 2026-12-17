@@ -16,7 +16,7 @@ use hidra_hid::{Brand, Found, HidApi, Notify, Supported};
 pub struct Razer;
 
 /// Synapse 4, 3 and 2, and OpenRazer on Linux.
-const PROGRAMS: [&str; 6] = ["openrazer-daemon", "razerappengine.exe", "razer synapse 3.exe", "razer synapse service process.exe", "rzsynapse.exe", "razer synapse.exe"];
+const PROGRAMS: [&str; 7] = ["openrazer-daemon", "razerappengine", "razer synapse 3", "razer synapse service process", "rzsynapse", "razer synapse", "rzdeviceengine"];
 
 impl Brand for Razer {
     fn name(&self) -> &'static str {
@@ -25,10 +25,7 @@ impl Brand for Razer {
 
     /// They change the same settings as we do.
     fn blocked_by(&self) -> Vec<String> {
-        let mut found: Vec<String> = hidra_core::processes::processes().into_iter().map(|(_, n)| n).filter(|n| PROGRAMS.iter().any(|p| n.eq_ignore_ascii_case(p))).collect();
-        found.sort();
-        found.dedup();
-        found
+        hidra_core::processes::running(&PROGRAMS)
     }
 
     fn supported(&self) -> Vec<Supported> {

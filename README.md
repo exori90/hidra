@@ -1,7 +1,8 @@
 # Hidra
 
 One small app for the mice, keyboards, headsets and mousepads of several brands,
-instead of one big program per brand. For Windows 10 and 11, and for [Linux](docs/linux.md). Not connected
+instead of one big program per brand. For Windows 10 and 11,
+[Linux](docs/linux.md) and, as an experiment, [macOS](docs/macos.md). Not connected
 to any of the brands. **It is a beta:** see [what works](#what-works).
 
 ![The buttons of a mouse, with their own actions in one game](docs/images/buttons.png)
@@ -34,7 +35,8 @@ example, is running, Hidra leaves the devices of that brand alone.
 
 ## Install
 
-On Linux: see [Hidra on Linux](docs/linux.md), also for what is different there. On Windows:
+On Linux and macOS: see [Hidra on Linux](docs/linux.md) and [Hidra on macOS](docs/macos.md),
+also for what is different there. On Windows:
 
 Run `hidra-setup-<version>.exe` from the
 [releases](https://github.com/exori90/hidra/releases). It installs to Program Files, and if you leave the box
@@ -54,8 +56,8 @@ copy of *All programs*.
 Buttons with their own action stop sending their normal input, and the app performs the
 action instead. So it has to keep running. To quit, right-click the icon.
 
-The settings are in `%APPDATA%\Hidra\config.toml` (on Linux `~/.config/hidra/config.toml`) and can be edited by hand. The version
-from before the window last changed it is `config.toml.bak`.
+The settings are in `%APPDATA%\Hidra\config.toml` (on Linux `~/.config/hidra/config.toml`, on macOS
+`~/Library/Application Support/Hidra/config.toml`) and can be edited by hand. The version from before the window last changed it is `config.toml.bak`.
 
 ```toml
 [[profiles]]
@@ -90,7 +92,8 @@ It needs the Windows SDK, Inno Setup 6, and SimplySign Desktop connected, becaus
 both programs and the installer are signed. The result is in `target\dist`.
 `.\tools\Release.ps1` then puts it on GitHub as a draft, and `.\tools\Release.ps1 -Publish`
 makes that public. The notes are in `docs/releases`. The Linux packages come from
-`.\tools\Publish-Linux.ps1`, which needs Docker.
+`.\tools\Publish-Linux.ps1`, which needs Docker. The Mac app is built on GitHub for every
+change; `.\tools\Publish-MacOS.ps1` gets the one of this commit.
 
 The signature isn't decoration. Windows drops the keys an app sends to programs
 that run as administrator, such as some games, unless the app has `uiAccess`, and
@@ -114,6 +117,7 @@ while iCUE is running.
 - [Plan, milestones and open questions](docs/plan.md)
 - [Architecture](docs/architecture.md)
 - [Linux](docs/linux.md)
+- [macOS](docs/macos.md)
 - Protocol notes: [Bragi](docs/protocol/bragi.md), [NXP](docs/protocol/nxp.md),
   [Logitech](docs/protocol/logitech.md), [Razer](docs/protocol/razer.md),
   [SteelSeries](docs/protocol/steelseries.md), [HyperX](docs/protocol/hyperx.md),

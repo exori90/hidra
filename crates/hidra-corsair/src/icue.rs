@@ -27,6 +27,7 @@ mod tests {
     #[test]
     fn names() {
         assert!(is_icue("iCUE.exe"));
+        assert!(is_icue("iCUE"));
         assert!(is_icue("Corsair.Service.exe"));
         assert!(is_icue("CorsairCpuIdService.exe"));
         assert!(!is_icue("corsair-probe.exe"));
