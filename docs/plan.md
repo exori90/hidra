@@ -273,6 +273,8 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Battery history and sharing profiles (0.14.0):** a Battery page with a graph and the time
   left, and profiles as `.hidra` files. The estimate hasn't been compared with a real
   battery yet.
+- **A richer look (0.15.0):** a Home page with a card for each device, icons, and settings
+  grouped in cards.
 - **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.
