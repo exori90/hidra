@@ -141,7 +141,7 @@ def main():
     Path(f"{home}/.config/hidra/config.toml").write_text(
         'welcomed = true\ncheck_updates = false\n[lighting]\neffect = "static"\ncolor = "#0000ff"\n[[profiles]]\nname = "Default"\n[profiles.binds]\n"Side 1" = "ctrl+z"\n'
         '[[profiles]]\nname = "Terminal"\napps = ["xterm"]\n[profiles.lighting]\neffect = "static"\ncolor = "#ff0000"\n[profiles.binds]\n"Side 1" = "text:aB"\n"Side 2" = "profile:Music"\n'
-        '[[profiles]]\nname = "Music"\n[profiles.lighting]\neffect = "static"\ncolor = "#00ff00"\n[hotkeys]\n"ctrl+alt+F9" = "profile:next"\n'
+        '[[profiles]]\nname = "Music"\n[profiles.lighting]\neffect = "static"\ncolor = "#00ff00"\n[hotkeys]\n"ctrl+alt+p" = "profile:next"\n'
     )
     run = f"{home}/run"
     os.mkdir(run, 0o700)
@@ -175,7 +175,7 @@ def main():
         mouse.press(1 << SIDE_2)
         until("a button switches to a profile with green lights", lambda: mouse.colours == bytes(5) + b"\xFF" * 5 + bytes(5))
         mouse.press(0)
-        subprocess.run(["xdotool", "key", "ctrl+alt+F9"], env=env, check=True, timeout=20)
+        subprocess.run(["xdotool", "key", "ctrl+alt+p"], env=env, check=True, timeout=20)
         until("a hotkey goes on to the first profile", lambda: mouse.colours == bytes(10) + b"\xFF" * 5)
         subprocess.run([program, "--quit"], env=env, check=True, timeout=20)
         app.wait(20)
