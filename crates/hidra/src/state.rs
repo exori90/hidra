@@ -90,28 +90,69 @@ impl Snapshot {
     }
 }
 
-/// Notify once per discharge cycle: when a device first reaches the threshold
-/// while discharging, re-armed when it charges or rises 5 points above it.
-#[derive(Default)]
-pub struct LowBatteryNotifier {
-    notified: HashMap<String, bool>,
+/// When to tell someone about a battery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Alerts {
+    pub low: u8,
+    /// A second warning; 0 is none.
+    pub very_low: u8,
+    pub full: bool,
 }
 
-impl LowBatteryNotifier {
-    pub fn check(&mut self, snap: &Snapshot, threshold: u8) -> Vec<String> {
+impl Alerts {
+    pub fn of(cfg: &hidra_config::Config) -> Self {
+        Self { low: cfg.low_battery_percent, very_low: cfg.very_low_battery_percent, full: cfg.full_battery_notice }
+    }
+}
+
+/// What was told about one device.
+#[derive(Default, Clone, Copy)]
+struct Told {
+    /// 0, or 1 and 2 for the two warnings.
+    warned: u8,
+    full: bool,
+}
+
+/// Each warning once per discharge, re-armed when the device charges or rises 5 points
+/// above it. "Full" once per charge, re-armed when it runs on its battery again.
+#[derive(Default)]
+pub struct BatteryNotifier {
+    told: HashMap<String, Told>,
+}
+
+impl BatteryNotifier {
+    /// Title and text of each notice.
+    pub fn check(&mut self, snap: &Snapshot, a: Alerts) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
         for d in &snap.devices {
             let Some(b) = d.battery else { continue };
-            let threshold = d.warn_at(threshold);
-            let flag = self.notified.entry(d.key.clone()).or_default();
+            let low = d.warn_at(a.low);
+            // A device with coarse levels can't tell the two apart.
+            let very_low = if a.very_low == 0 || a.very_low >= a.low || d.warn_at(a.very_low) >= low { 0 } else { d.warn_at(a.very_low) };
+            let told = self.told.entry(d.key.clone()).or_default();
             match (b.percent, b.state) {
-                (_, ChargeState::Charging | ChargeState::Full) => *flag = false,
-                (Some(p), _) if p > threshold.saturating_add(5) => *flag = false,
-                (Some(p), ChargeState::Discharging) if p <= threshold && !*flag => {
-                    *flag = true;
-                    out.push(format!("{} battery is at {p}%", d.name));
-                }
+                (_, ChargeState::Charging | ChargeState::Full) => told.warned = 0,
+                (Some(p), _) if p > low.saturating_add(5) => told.warned = 0,
+                (Some(p), _) if very_low > 0 && p > very_low.saturating_add(5) => told.warned = told.warned.min(1),
                 _ => {}
+            }
+            if let (Some(p), ChargeState::Discharging) = (b.percent, b.state) {
+                if very_low > 0 && p <= very_low && told.warned < 2 {
+                    told.warned = 2;
+                    out.push(("Battery almost empty", format!("{} battery is at {p}%. Charge it soon.", d.name)));
+                } else if p <= low && told.warned < 1 {
+                    told.warned = 1;
+                    out.push(("Low battery", format!("{} battery is at {p}%", d.name)));
+                }
+            }
+            let full = b.state == ChargeState::Full || (b.state == ChargeState::Charging && b.percent == Some(100));
+            if b.state == ChargeState::Discharging {
+                told.full = false;
+            } else if full && !told.full {
+                told.full = true;
+                if a.full {
+                    out.push(("Battery full", format!("{} is fully charged", d.name)));
+                }
             }
         }
         out
@@ -135,25 +176,64 @@ mod tests {
         }
     }
 
+    const ONE: Alerts = Alerts { low: 15, very_low: 0, full: false };
+    const ALL: Alerts = Alerts { low: 15, very_low: 5, full: true };
+
+    fn titles(n: &mut BatteryNotifier, s: &Snapshot, a: Alerts) -> Vec<&'static str> {
+        n.check(s, a).into_iter().map(|t| t.0).collect()
+    }
+
     #[test]
     fn notifies_once_per_cycle() {
-        let mut n = LowBatteryNotifier::default();
-        assert!(n.check(&snap(50, ChargeState::Discharging), 15).is_empty());
-        assert_eq!(n.check(&snap(15, ChargeState::Discharging), 15).len(), 1);
-        assert!(n.check(&snap(12, ChargeState::Discharging), 15).is_empty());
-        assert!(n.check(&snap(13, ChargeState::Charging), 15).is_empty());
-        assert_eq!(n.check(&snap(14, ChargeState::Discharging), 15).len(), 1);
+        let mut n = BatteryNotifier::default();
+        assert!(n.check(&snap(50, ChargeState::Discharging), ONE).is_empty());
+        assert_eq!(n.check(&snap(15, ChargeState::Discharging), ONE).len(), 1);
+        assert!(n.check(&snap(12, ChargeState::Discharging), ONE).is_empty());
+        assert!(n.check(&snap(13, ChargeState::Charging), ONE).is_empty());
+        assert_eq!(n.check(&snap(14, ChargeState::Discharging), ONE).len(), 1);
+        assert!(n.check(&snap(2, ChargeState::Discharging), ONE).is_empty());
+    }
+
+    #[test]
+    fn warns_again_when_almost_empty() {
+        let mut n = BatteryNotifier::default();
+        assert_eq!(titles(&mut n, &snap(14, ChargeState::Discharging), ALL), ["Low battery"]);
+        assert!(titles(&mut n, &snap(8, ChargeState::Discharging), ALL).is_empty());
+        assert_eq!(titles(&mut n, &snap(5, ChargeState::Discharging), ALL), ["Battery almost empty"]);
+        assert!(titles(&mut n, &snap(3, ChargeState::Discharging), ALL).is_empty());
+        // A wobble up and down again says nothing new.
+        assert!(titles(&mut n, &snap(9, ChargeState::Discharging), ALL).is_empty());
+        assert!(titles(&mut n, &snap(5, ChargeState::Discharging), ALL).is_empty());
+        // Straight past both says the second.
+        let mut n = BatteryNotifier::default();
+        assert_eq!(titles(&mut n, &snap(4, ChargeState::Discharging), ALL), ["Battery almost empty"]);
+    }
+
+    #[test]
+    fn tells_when_full_once_per_charge() {
+        let mut n = BatteryNotifier::default();
+        assert!(titles(&mut n, &snap(90, ChargeState::Charging), ALL).is_empty());
+        assert_eq!(titles(&mut n, &snap(100, ChargeState::Charging), ALL), ["Battery full"]);
+        assert!(titles(&mut n, &snap(100, ChargeState::Full), ALL).is_empty());
+        assert!(titles(&mut n, &snap(99, ChargeState::Discharging), ALL).is_empty());
+        assert_eq!(titles(&mut n, &snap(100, ChargeState::Full), ALL), ["Battery full"]);
+        assert!(titles(&mut n, &snap(100, ChargeState::Full), ONE).is_empty());
+        let mut n = BatteryNotifier::default();
+        assert!(titles(&mut n, &snap(100, ChargeState::Full), ONE).is_empty());
     }
 
     #[test]
     fn coarse_levels_warn_at_the_last_step() {
-        let mut n = LowBatteryNotifier::default();
+        let mut n = BatteryNotifier::default();
         let mut s = snap(50, ChargeState::Discharging);
         s.devices[0].step = 25;
-        assert!(n.check(&s, 15).is_empty());
+        assert!(n.check(&s, ALL).is_empty());
         s.devices[0].battery = snap(25, ChargeState::Discharging).devices[0].battery;
         assert!(s.devices[0].is_low(15) && !s.devices[0].is_low(0));
-        assert_eq!(n.check(&s, 15).len(), 1);
+        // Only one warning: its next level is empty.
+        assert_eq!(titles(&mut n, &s, ALL), ["Low battery"]);
+        s.devices[0].battery = snap(0, ChargeState::Discharging).devices[0].battery;
+        assert!(n.check(&s, ALL).is_empty());
     }
 
     #[test]

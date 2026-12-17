@@ -13,17 +13,17 @@ const MIN_WIDTH: f32 = 280.0;
 const HEIGHT: f32 = 150.0;
 
 /// One card.
-struct Device {
-    name: String,
-    icon: &'static str,
+pub(crate) struct Device {
+    pub name: String,
+    pub icon: &'static str,
     /// Where a click goes, with the mouse or keyboard to show there.
     page: Page,
     mouse: Option<usize>,
-    lines: Vec<Line>,
-    connected: bool,
+    pub lines: Vec<Line>,
+    pub connected: bool,
 }
 
-enum Line {
+pub(crate) enum Line {
     Text(String),
     Colours(String, Vec<Color32>),
     /// Percent and text.
@@ -61,7 +61,16 @@ fn kind_icon(k: Kind) -> &'static str {
 }
 
 /// The profile the tray app uses, by its place.
-fn in_use(app: &SettingsApp) -> usize {
+/// Red when nearly empty, yellow when low.
+pub(crate) fn battery_colour(ui: &egui::Ui, percent: u8) -> Color32 {
+    match percent {
+        0..=15 => ui.visuals().error_fg_color,
+        16..=35 => ui.visuals().warn_fg_color,
+        _ => theme::GOOD,
+    }
+}
+
+pub(crate) fn in_use(app: &SettingsApp) -> usize {
     let cfg = &app.cfg;
     let title = app.status.profile.as_deref().unwrap_or_default();
     (0..cfg.profiles.len()).find(|i| cfg.profile_title(*i) == title).unwrap_or(0)
@@ -109,7 +118,7 @@ fn find(name: &str, out: &mut Vec<Device>) -> usize {
     }
 }
 
-fn devices(app: &SettingsApp) -> Vec<Device> {
+pub(crate) fn devices(app: &SettingsApp) -> Vec<Device> {
     let profile = in_use(app);
     let cfg = app.cfg.with_profile(Some(profile));
     let mut out: Vec<Device> = Vec::new();
@@ -230,11 +239,7 @@ fn card(ui: &mut egui::Ui, d: &Device, width: f32) -> egui::Response {
             }
             Line::Battery(p, t) => {
                 let (bar, _) = ui.allocate_exact_size([inner.width(), 6.0].into(), Sense::hover());
-                let colour = match p {
-                    0..=15 => ui.visuals().error_fg_color,
-                    16..=35 => ui.visuals().warn_fg_color,
-                    _ => theme::GOOD,
-                };
+                let colour = battery_colour(ui, *p);
                 ui.painter().rect_filled(bar, 3.0, ui.visuals().widgets.inactive.bg_fill);
                 ui.painter().rect_filled(Rect::from_min_size(bar.min, [bar.width() * f32::from(*p) / 100.0, bar.height()].into()), 3.0, colour);
                 ui.add(egui::Label::new(RichText::new(t).weak()).truncate());

@@ -36,11 +36,17 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
             look_for_updates(app, ui);
             update(app, ui, real);
         });
-        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices.", |ui| {
-            ui.horizontal(|ui| {
+        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices. 0 % is never.", |ui| {
+            let cfg = &mut app.cfg;
+            egui::Grid::new("alerts").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
                 let l = ui.label("Warn me at");
-                ui.add(egui::Slider::new(&mut app.cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
+                ui.add(egui::Slider::new(&mut cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
+                ui.end_row();
+                let l = ui.label("And again at");
+                ui.add(egui::Slider::new(&mut cfg.very_low_battery_percent, 0..=cfg.low_battery_percent).suffix(" %")).labelled_by(l.id);
+                ui.end_row();
             });
+            ui.checkbox(&mut cfg.full_battery_notice, "Tell me when a device is fully charged");
         });
         theme::section(ui, icon::CHAT_CIRCLE_TEXT, "Your devices", "Most devices have never been tried with Hidra. It helps to know that yours works, too.", |ui| {
             if ui.link("Tell us how Hidra does with your device").on_hover_text("Opens a form on GitHub").clicked() && real {

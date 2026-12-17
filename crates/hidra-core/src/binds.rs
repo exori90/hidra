@@ -61,6 +61,8 @@ pub enum Pick {
     Next,
     Prev,
     Name(String),
+    /// By its place, as the quick panel picks it.
+    At(usize),
 }
 
 impl Pick {
@@ -81,6 +83,7 @@ impl Pick {
             Self::Next => Some(now.map_or(0, |i| (i + 1) % n)),
             Self::Prev => Some(now.map_or(n - 1, |i| (i + n - 1) % n)),
             Self::Name(name) => names.iter().position(|o| o.trim().eq_ignore_ascii_case(name)),
+            Self::At(i) => (*i < n).then_some(*i),
         }
     }
 }

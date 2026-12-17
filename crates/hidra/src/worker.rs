@@ -36,6 +36,8 @@ pub enum Cmd {
     Foreground(String),
     /// Someone switches to another profile or equalizer preset.
     Switch(Switch),
+    /// Go to this DPI step, counted from 0.
+    Dpi(usize),
     Quit,
 }
 
@@ -617,13 +619,21 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                             foreground = Some(f);
                             choice.look(&cfg, foreground.as_deref());
                         }
-                        Cmd::Rediscover | Cmd::Check | Cmd::Switch(_) => {}
+                        Cmd::Rediscover | Cmd::Check | Cmd::Switch(_) | Cmd::Dpi(_) => {}
                     }
                 }
                 held.iter_mut().for_each(|h| h.need_discover = true);
             }
             Ok(Cmd::Check) if busy => next_heartbeat = Instant::now(),
             Ok(Cmd::Check) => continue,
+            Ok(Cmd::Dpi(step)) => {
+                for dpi in held.iter().flat_map(|h| &h.binders).filter_map(|b| b.dpi.as_ref()) {
+                    if let Err(e) = dpi.lock().unwrap().go_to(step) {
+                        tracing::warn!("DPI: {e}");
+                    }
+                }
+                continue;
+            }
             Ok(Cmd::Config(c)) => {
                 let settings_changed = (&c.headset, &c.mouse) != (&cfg.headset, &cfg.mouse);
                 choice.reload(&cfg, &c, foreground.as_deref());

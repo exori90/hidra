@@ -116,6 +116,7 @@ fn pick(p: &Pick) -> &str {
         // What we call the first one, which the window shows like this.
         Pick::Name(n) if n.eq_ignore_ascii_case("default") => "All programs",
         Pick::Name(n) => n,
+        Pick::At(_) => "another",
     }
 }
 

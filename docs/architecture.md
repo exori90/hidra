@@ -206,6 +206,14 @@ others.
   what it does in the profile in use. The tray writes that profile's name to the status
   file when it changes. Icons come from the Phosphor font (`egui-phosphor`, MIT or
   Apache 2.0), which is a fallback of the normal font so any text can hold one.
+- **Quick panel** (`hidra-settings/src/panel.rs`): a left click on the tray icon starts
+  the settings program with `--panel x y`, a small window without a frame next to the
+  icon that closes when it loses focus. It reads the same files as the window, and asks
+  the tray app to switch by writing `request.toml` next to the settings, which the tray
+  app watches already, reads and removes.
+- **Battery notices** (`state.rs`): a warning at the first level and one at the second,
+  each once per discharge, and "full" once per charge. A device with coarse levels gets
+  the second warning only if it can tell the two levels apart.
 - **Popup** (`popup.rs`): a layered window that takes neither focus nor clicks. Programs in
   exclusive full screen cover it. On Linux and macOS it is a notice of the system.
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to

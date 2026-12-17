@@ -7,6 +7,7 @@ use hidra_config::devices::DeviceSettings;
 use hidra_config::status::{Paused, Status};
 use hidra_config::{load_from, Effect, Values};
 use hidra_core::settings::{self, Control, Owner, Setting};
+use hidra_settings::panel::Panel;
 use hidra_settings::{theme, SettingsApp};
 use eframe::egui::{Key, Modifiers, Theme};
 use egui_kittest::kittest::Queryable;
@@ -30,6 +31,11 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
 }
 
 fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) -> Window {
+    run(builder, fixture(path, mice).past_home())
+}
+
+/// The window with these mice and keyboards, a headset and two batteries.
+fn fixture(path: &Path, mice: &[&str]) -> SettingsApp {
     let mice = mice.iter().map(|n| corsair_devices::MODELS.iter().find(|m| m.name == *n).unwrap()).collect();
     let presets = (0..).zip(["Balanced", "Music", "Voice"].map(String::from)).collect();
     let equalizer = Setting::new(settings::EQUALIZER, "equalizer", "The presets in the base station.", 0, Control::Choice(presets)).quick();
@@ -48,7 +54,7 @@ fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) 
         settings: vec![Setting::new("polling_rate", "polling rate", "How often the mouse reports.", 1000, Control::Choice(rates.into()))],
         ..headset.clone()
     };
-    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]).with_batteries(batteries()).past_home())
+    SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]).with_batteries(batteries())
 }
 
 /// Four days of a mouse that was charged once, and of a headset with four levels.
@@ -93,7 +99,7 @@ fn window(path: &Path) -> Window {
     start(Harness::builder(), path)
 }
 
-fn click(w: &mut Window, label: &str) {
+fn click<S>(w: &mut Harness<'static, S>, label: &str) {
     w.get_by_label(label).click();
     w.run_steps(3);
 }
@@ -398,6 +404,41 @@ fn batteries_have_a_page() {
     clean(&path);
 }
 
+/// The quick panel, with the same devices as the window.
+fn panel(builder: HarnessBuilder<Panel>, path: &Path, requests: &Path) -> Harness<'static, Panel> {
+    let panel = Panel::new(fixture(path, &["Scimitar RGB Elite (Bragi)"]), None).sending_to(requests.into());
+    let mut themed = false;
+    let mut w = builder.with_size([340.0, 600.0]).build_ui_state(
+        move |ui, p: &mut Panel| {
+            if !std::mem::replace(&mut themed, true) {
+                theme::apply(ui.ctx());
+            }
+            eframe::egui::Frame::new().inner_margin(16).show(ui, |ui| p.show(ui));
+        },
+        panel,
+    );
+    w.run_steps(3);
+    w
+}
+
+#[test]
+fn the_panel_asks_the_tray_app() {
+    use hidra_config::request::{take, Request};
+    let path = temp_config("panel");
+    std::fs::write(&path, GAME).unwrap();
+    let requests = path.with_file_name("request.toml");
+    let mut w = panel(Harness::builder(), &path, &requests);
+    w.get_by_label("Dark Core RGB Pro");
+    for (label, asked) in [("Game", Request::Profile { index: 1 }), ("Music", Request::Equalizer { name: "Music".into() }), ("1500", Request::Dpi { step: 1 })] {
+        click(&mut w, label);
+        assert_eq!(take(&requests), Some(asked));
+    }
+    // What is in use already isn't asked for again.
+    click(&mut w, "Game");
+    assert_eq!(take(&requests), None);
+    clean(&path);
+}
+
 #[test]
 fn home_has_a_card_for_each_device() {
     let path = temp_config("home");
@@ -474,6 +515,10 @@ fn pictures() {
             }
         };
         shot(&mut w, "start");
+        let mut p = panel(Harness::builder().with_theme(theme).wgpu(), &path, &path.with_file_name("request.toml"));
+        p.run_steps(3);
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        p.render().unwrap().save(format!("{root}/target/ui-panel{suffix}.png")).unwrap();
         click_containing(&mut w, "Home");
         w.get_by_label("Your devices");
         shot(&mut w, "home");

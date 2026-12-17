@@ -14,8 +14,10 @@ to any of the brands. **It is a beta:** see [what works](#what-works).
 - **Profiles:** a game or program can have its own buttons, lights, DPI and equalizer. Switch
   yourself with a button or a hotkey, and see for a moment what changed.
 - **Share profiles** as files, or take them to another computer.
-- **Batteries** next to the clock, with a warning when one is low, a graph of the last
-  weeks and how long they will last. Sidetone,
+- **Quick panel:** click the icon next to the clock for the batteries, and to switch the
+  profile, equalizer or DPI step.
+- **Batteries** next to the clock, with two warnings when one runs low, a notice when it
+  is full, a graph of the last weeks and how long they will last. Sidetone,
   equalizer presets and more for headsets, polling rate for mice, if the device has them.
 
 No kernel driver, no service, no account. When you quit, buttons, lights and DPI go back to

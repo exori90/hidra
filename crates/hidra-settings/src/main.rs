@@ -24,6 +24,12 @@ fn main() -> eframe::Result {
             Err(e) => error = Some(e),
         }
     }
+    // A click on the tray icon: the quick panel, as often as it is clicked.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--panel") {
+        let at = args.get(i + 1..i + 3).and_then(|xy| Some([xy[0].parse().ok()?, xy[1].parse().ok()?]));
+        return panel(at);
+    }
     if !platform::only_window() {
         return Ok(());
     }
@@ -45,6 +51,30 @@ fn main() -> eframe::Result {
             #[cfg(unix)]
             let _ = WINDOW.set(cc.egui_ctx.clone());
             Ok(Box::new(SettingsApp::open(hidra_config::config_path()).with_tray_check().with_welcome().with_error(error)))
+        }),
+    )
+}
+
+fn panel(at: Option<[f32; 2]>) -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(hidra_settings::panel::TITLE)
+            .with_app_id("hidra-panel")
+            .with_inner_size([340.0, 200.0])
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_always_on_top()
+            .with_taskbar(false)
+            // Shown once it is in its place.
+            .with_visible(false),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "hidra-panel",
+        options,
+        Box::new(move |cc| {
+            theme::apply(&cc.egui_ctx);
+            Ok(Box::new(hidra_settings::panel::Panel::new(SettingsApp::open(hidra_config::config_path()), at)))
         }),
     )
 }

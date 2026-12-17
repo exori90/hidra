@@ -17,6 +17,7 @@ pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod mice;
+pub mod request;
 pub mod status;
 #[cfg(unix)]
 pub mod unix;
@@ -46,6 +47,10 @@ pub struct Config {
     pub welcomed: bool,
     /// Notify once per discharge when a device drops to this level or below.
     pub low_battery_percent: u8,
+    /// Notify a second time at this level; 0 is never.
+    pub very_low_battery_percent: u8,
+    /// Notify when a charging device is full.
+    pub full_battery_notice: bool,
     /// Look for new versions on GitHub and download them.
     pub check_updates: bool,
     /// Show what a button or hotkey changed for a moment.
@@ -223,7 +228,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { welcomed: false, low_battery_percent: 15, check_updates: true, show_changes: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), hotkeys: BTreeMap::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new() }
+        Self { welcomed: false, low_battery_percent: 15, very_low_battery_percent: 5, full_battery_notice: true, check_updates: true, show_changes: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), hotkeys: BTreeMap::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new() }
     }
 }
 
@@ -293,6 +298,7 @@ impl Config {
         self.poll_seconds = self.poll_seconds.clamp(30, 3600);
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
+        self.very_low_battery_percent = self.very_low_battery_percent.min(self.low_battery_percent);
         for l in self.lights() {
             l.brightness = l.brightness.min(100);
         }

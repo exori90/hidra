@@ -20,6 +20,9 @@ pub fn quit_running_instance() -> bool {
     window::end(window::APP)
 }
 
+/// The quick panel comes to the front by itself here.
+pub fn pass_the_front() {}
+
 pub fn start_program(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
     window::open(&program.to_string_lossy(), arg.unwrap_or_default()).map_err(std::io::Error::other)
 }

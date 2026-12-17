@@ -38,7 +38,8 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hidra_config as config;
-use hidra_core::binds::Action;
+use config::request::Request;
+use hidra_core::binds::{Action, Pick, Switch};
 #[cfg(target_os = "linux")]
 use linux as sys;
 #[cfg(target_os = "macos")]
@@ -165,7 +166,7 @@ fn main() {
     }
 
     let mut ready = None;
-    let mut notifier = state::LowBatteryNotifier::default();
+    let mut notifier = state::BatteryNotifier::default();
     // For what came in before the loop starts.
     waker.wake();
 
@@ -181,14 +182,23 @@ fn main() {
             view.tooltip = snap.tooltip();
             view.icon = tray::picture(snap.lowest(), cfg.low_battery_percent);
             view.lines = snap.menu();
-            for msg in notifier.check(&snap, cfg.low_battery_percent) {
-                tracing::info!("low battery: {msg}");
-                sys::toast("Low battery", &msg);
+            for (title, msg) in notifier.check(&snap, state::Alerts::of(&cfg)) {
+                tracing::info!("{title}: {msg}");
+                sys::toast(title, &msg);
             }
         }
         // The settings window (or an editor) saved the file. A file that can't
         // be read keeps the current settings.
         if CONFIG_CHANGED.swap(false, Ordering::SeqCst) {
+            // Or the quick panel asked for something.
+            if let Some(r) = config::request::take(&config::request::path()) {
+                tracing::info!("from the panel: {r:?}");
+                let _ = cmd_tx.send(match r {
+                    Request::Profile { index } => worker::Cmd::Switch(Switch::Profile(Pick::At(index))),
+                    Request::Equalizer { name } => worker::Cmd::Switch(Switch::Equalizer(Pick::Name(name))),
+                    Request::Dpi { step } => worker::Cmd::Dpi(step),
+                });
+            }
             match config::load_from(&config::config_path()) {
                 Ok(new) if new != cfg => {
                     tracing::info!("settings changed");
@@ -237,6 +247,10 @@ fn main() {
                 }
                 Click::Update => run_settings(Some("--install-update")),
                 Click::Settings => open_settings(),
+                Click::Panel(x, y) => {
+                    sys::pass_the_front();
+                    run_settings(Some(&format!("--panel {x} {y}")));
+                }
                 Click::OpenConfig => log_failure("the settings file", sys::open_config(&config::config_path())),
                 Click::OpenLog => log_failure("the log folder", sys::open_folder(&config::log_dir())),
             }

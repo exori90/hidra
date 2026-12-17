@@ -132,6 +132,13 @@ fn windows_dir() -> PathBuf {
 }
 
 /// Start a program with the user's normal rights, whatever this app has.
+/// Let the next window, the quick panel, come to the front. The click on the icon gave us
+/// that right; Windows only passes it on when asked.
+pub fn pass_the_front() {
+    // SAFETY: no pointers.
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY) };
+}
+
 pub fn start_program(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
     const ERROR_ELEVATION_REQUIRED: i32 = 740;
     match start_under_explorer(program, arg) {

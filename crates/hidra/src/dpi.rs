@@ -65,6 +65,16 @@ impl DpiControl {
         Ok(())
     }
 
+    /// Straight to a step, as the quick panel asks.
+    pub fn go_to(&mut self, stage: usize) -> Result<(), TransportError> {
+        if stage >= self.stages.len() || stage == self.stage {
+            return Ok(());
+        }
+        self.stage = stage;
+        hidra_config::save_dpi_stage(stage);
+        self.apply()
+    }
+
     pub fn perform(&mut self, action: DpiAction, down: bool) -> Result<(), TransportError> {
         let n = self.stages.len();
         match (action, down) {

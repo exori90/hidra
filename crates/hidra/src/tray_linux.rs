@@ -42,8 +42,8 @@ impl ksni::Tray for Item {
         ksni::ToolTip { title: "Hidra".into(), description: self.view.tooltip.clone(), ..Default::default() }
     }
 
-    fn activate(&mut self, _: i32, _: i32) {
-        (self.clicked)(Click::Settings);
+    fn activate(&mut self, x: i32, y: i32) {
+        (self.clicked)(Click::Panel(x, y));
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {

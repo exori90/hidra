@@ -275,6 +275,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
   battery yet.
 - **A richer look (0.15.0):** a Home page with a card for each device, icons, and settings
   grouped in cards.
+- **Quick panel and battery notices (0.16.0):** a panel from the tray icon to switch
+  profile, equalizer and DPI step, a second low-battery warning and a notice when full.
+  The panel hasn't been seen on a real screen yet.
 - **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.

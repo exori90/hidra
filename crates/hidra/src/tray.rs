@@ -16,6 +16,8 @@ pub use imp::Tray;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Click {
     Settings,
+    /// The quick panel, from a click at this place on the screen, in pixels.
+    Panel(i32, i32),
     Autostart,
     Refresh,
     OpenConfig,

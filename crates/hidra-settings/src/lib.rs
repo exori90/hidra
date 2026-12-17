@@ -11,6 +11,7 @@ mod hotkeys;
 mod kept;
 mod lighting;
 mod macros;
+pub mod panel;
 pub mod platform;
 mod record;
 mod share;
@@ -66,7 +67,7 @@ const PAGES: &[(Page, &str, &str)] = &[
 ];
 
 pub struct SettingsApp {
-    path: PathBuf,
+    pub(crate) path: PathBuf,
     cfg: Config,
     /// What is on disk.
     saved: Config,
@@ -168,7 +169,7 @@ impl SettingsApp {
         self
     }
 
-    fn look_for_devices(&mut self) {
+    pub(crate) fn look_for_devices(&mut self) {
         self.devices = devices::load(&devices::path());
         self.batteries.batteries = battery::load(&battery::path());
         self.set_mice(mice::load(&mice::path()));
@@ -616,6 +617,16 @@ fn with_default_profile(mut c: Config) -> Config {
 fn bind_key(p: &ProfileConfig, model: &ModelInfo, button: u8) -> String {
     let name = model.buttons[usize::from(button)];
     p.binds.keys().find(|k| k.trim().eq_ignore_ascii_case(name)).cloned().unwrap_or_else(|| name.into())
+}
+
+impl eframe::App for panel::Panel {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        egui::Frame::new().inner_margin(16).show(ui, |ui| self.show(ui));
+    }
+
+    fn clear_color(&self, v: &egui::Visuals) -> [f32; 4] {
+        v.panel_fill.to_normalized_gamma_f32()
+    }
 }
 
 impl eframe::App for SettingsApp {

@@ -46,10 +46,10 @@ impl Tray {
                 on_menu(*c);
             }
         })));
-        // A left click opens the settings; the right click is for the menu.
+        // A left click opens the quick panel; the right click is for the menu.
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                clicked(Click::Settings);
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, position, .. } = e {
+                clicked(Click::Panel(position.x as i32, position.y as i32));
             }
         }));
 
