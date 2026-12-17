@@ -5,14 +5,50 @@ use std::sync::Arc;
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle, Theme, Vec2};
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x2F, 0x7D, 0xE1);
+/// A full battery.
+pub const GOOD: Color32 = Color32::from_rgb(0x3F, 0xA9, 0x5A);
 
 /// Family for headings; falls back to the normal font.
 pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
+/// The background of a card, one step off the panel.
+pub fn card_fill(dark: bool) -> Color32 {
+    if dark { Color32::from_gray(35) } else { Color32::WHITE }
+}
+
+/// A group of things that belong together.
+pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let v = ui.visuals();
+    let frame = egui::Frame::new().fill(card_fill(v.dark_mode)).stroke(Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)).corner_radius(10).inner_margin(16);
+    let r = frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui)
+    });
+    ui.add_space(10.0);
+    r.inner
+}
+
+/// A card with an icon, a title and a line of help.
+pub fn section<R>(ui: &mut egui::Ui, icon: &str, title: &str, help: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(icon).size(18.0).color(ACCENT));
+            ui.label(egui::RichText::new(title).family(bold()));
+        });
+        if !help.is_empty() {
+            ui.label(egui::RichText::new(help).small().weak());
+        }
+        ui.add_space(4.0);
+        add(ui)
+    })
+}
+
 pub fn apply(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
+    // The icons, in every text.
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     let mut bold_family = fonts.families[&FontFamily::Proportional].clone();
     for (name, file) in [("segoe", "segoeui.ttf"), ("segoe-bold", "seguisb.ttf")] {
         let dir = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());

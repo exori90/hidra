@@ -13,7 +13,6 @@ pub fn show(cfg: &mut Values, ui: &mut egui::Ui, device: &DeviceSettings) {
         for s in &device.settings {
             let now = device.now.get(&s.id).copied();
             setting(cfg, ui, s, now.unwrap_or(s.first), now);
-            ui.add_space(14.0);
         }
         let note = "Unticked settings stay as they are in the device. Changes reach it when it is switched on.";
         ui.label(RichText::new(note).small().weak());
@@ -25,7 +24,6 @@ pub fn for_profile(cfg: &mut Values, all: &Values, ui: &mut egui::Ui, device: &D
     for s in device.settings.iter().filter(|s| s.quick) {
         let first = all.get(&s.id).or(device.now.get(&s.id)).copied().unwrap_or(s.first);
         setting(cfg, ui, s, first, None);
-        ui.add_space(14.0);
     }
     ui.label(RichText::new("It goes back when the program isn't in front any more. The other settings are the same for all programs.").small().weak());
 }
@@ -36,9 +34,24 @@ fn setting(cfg: &mut Values, ui: &mut egui::Ui, s: &Setting, first: u16, now: Op
     if let Some(letter) = title.get_mut(..1) {
         letter.make_ascii_uppercase();
     }
-    ui.label(RichText::new(title).family(theme::bold()));
-    ui.label(RichText::new(&s.help).small().weak());
+    theme::section(ui, icon(&s.id), &title, &s.help, |ui| body(cfg, ui, s, first, now));
+}
 
+fn icon(id: &str) -> &'static str {
+    use egui_phosphor::regular as i;
+    match id {
+        "equalizer" => i::EQUALIZER,
+        "polling_rate" => i::TIMER,
+        "lift_off" | "angle_snap" => i::CROSSHAIR,
+        "sidetone" | "mic_volume" | "noise_gate" => i::MICROPHONE,
+        _ if id.contains("sleep") || id.contains("off") => i::MOON,
+        _ if id.contains("light") || id.contains("led") => i::LIGHTBULB,
+        _ if id.contains("volume") || id.contains("gain") => i::SPEAKER_HIGH,
+        _ => i::SLIDERS_HORIZONTAL,
+    }
+}
+
+fn body(cfg: &mut Values, ui: &mut egui::Ui, s: &Setting, first: u16, now: Option<u16>) {
     let mut on = cfg.contains_key(&s.id);
     if ui.checkbox(&mut on, format!("Set the {}", s.name)).changed() {
         if on {

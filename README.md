@@ -5,8 +5,9 @@ instead of one big program per brand. For Windows 10 and 11,
 [Linux](docs/linux.md) and, as an experiment, [macOS](docs/macos.md). Not connected
 to any of the brands. **It is a beta:** see [what works](#what-works).
 
-![The buttons of a mouse, with their own actions in one game](docs/images/buttons.png)
+![The Home page: a card for each device with its battery, lights and DPI](docs/images/home.png)
 
+- **Home:** a card for each device, with its battery, lights, DPI and equalizer.
 - **Buttons:** keys, shortcuts, media, clicks, texts, programs and macros.
 - **Lighting:** effects, or a colour for each light or key.
 - **DPI:** your own steps, and a sniper button.
@@ -21,6 +22,8 @@ No kernel driver, no service, no account. When you quit, buttons, lights and DPI
 how they were. SteelSeries mice, mousepads and Apex 3 keyboards, ASUS keyboards, mousepads
 and stands, and the HyperX Pulsefire Dart can't do that; unplug those to undo what you set.
 Some Razer lights go back to the standard colour cycle instead.
+
+![The buttons of a mouse, with their own actions in one game](docs/images/buttons.png)
 
 ![A colour for each key of a keyboard](docs/images/keyboard.png)
 

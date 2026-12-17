@@ -48,7 +48,7 @@ fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) 
         settings: vec![Setting::new("polling_rate", "polling rate", "How often the mouse reports.", 1000, Control::Choice(rates.into()))],
         ..headset.clone()
     };
-    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]).with_batteries(batteries()))
+    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]).with_batteries(batteries()).past_home())
 }
 
 /// Four days of a mouse that was charged once, and of a headset with four levels.
@@ -141,7 +141,7 @@ fn new_user(builder: HarnessBuilder<SettingsApp>, path: &Path, status: Status) -
 #[test]
 fn the_welcome_page_is_shown_once() {
     let path = temp_config("welcome");
-    let status = Status { devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }], denied: vec!["G502".into()] };
+    let status = Status { profile: None, devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }], denied: vec!["G502".into()] };
     let mut w = new_user(Harness::builder(), &path, status);
     w.get_by_label_contains("Basilisk V3 Pro");
     w.get_by_label_contains("Corsair devices are left alone while its.exe is running");
@@ -399,6 +399,25 @@ fn batteries_have_a_page() {
 }
 
 #[test]
+fn home_has_a_card_for_each_device() {
+    let path = temp_config("home");
+    let mut w = start_with(Harness::builder(), &path, &["Scimitar RGB Elite (Bragi)", "K95 Platinum XT"]);
+    click(&mut w, "Home");
+    w.get_by_label("Your devices");
+    for name in ["Scimitar RGB Elite", "Arctis Pro Wireless", "Dark Core RGB Pro"] {
+        w.get_by_label(&format!("Settings of {name}"));
+    }
+    // A card opens the settings of its device.
+    click(&mut w, "Settings of K95 Platinum XT");
+    w.get_by_label_contains("G1: ");
+    click(&mut w, "Home");
+    click(&mut w, "Settings of Arctis Pro Wireless");
+    w.get_by_label_contains("The presets in the base station");
+    assert!(!path.exists());
+    clean(&path);
+}
+
+#[test]
 fn sensor_settings_of_the_shown_mouse() {
     let path = temp_config("sensor");
     let mut w = start_with(Harness::builder(), &path, &["Scimitar RGB Elite (Bragi)"]);
@@ -449,12 +468,16 @@ fn pictures() {
             let picture = w.render().unwrap();
             picture.save(format!("{root}/target/ui-{name}{suffix}.png")).unwrap();
             // The ones in the README.
-            let file = [("profile", "buttons"), ("key-colours", "keyboard")].iter().find(|(n, _)| *n == name && suffix.is_empty());
+            let file = [("home", "home"), ("profile", "buttons"), ("key-colours", "keyboard")].iter().find(|(n, _)| *n == name && suffix.is_empty());
             if let Some((_, file)) = file {
                 picture.save(format!("{root}/docs/images/{file}.png")).unwrap();
             }
         };
         shot(&mut w, "start");
+        click_containing(&mut w, "Home");
+        w.get_by_label("Your devices");
+        shot(&mut w, "home");
+        click_containing(&mut w, "Buttons");
         click_containing(&mut w, "Side 1: ");
         shot(&mut w, "buttons");
         click(&mut w, "Game");

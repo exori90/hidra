@@ -2,8 +2,10 @@
 
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use hidra_config::updates::{self, version_text, Version};
+
+use egui_phosphor::regular as icon;
 
 use crate::{platform, theme, SettingsApp};
 
@@ -23,39 +25,34 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     crate::heading(ui, "General", "The app itself.");
     // Tests don't look at the real machine.
     let real = app.tray_running.is_some();
-    let mut on = real && platform::autostart();
-    if ui.checkbox(&mut on, platform::AUTOSTART).changed() {
-        app.save_error = platform::set_autostart(on).err();
-    }
-    ui.label(RichText::new("Your buttons, lights and DPI steps work while the app is running.").small().weak());
-    ui.add_space(14.0);
-
-    ui.label(RichText::new("Updates").family(theme::bold()));
-    ui.label(RichText::new(format!("This is version {}.", env!("CARGO_PKG_VERSION"))).small().weak());
-    look_for_updates(app, ui);
-    update(app, ui, real);
-    ui.add_space(14.0);
-
-    ui.label(RichText::new("Battery").family(theme::bold()));
-    ui.label(RichText::new("Only for wireless devices.").small().weak());
-    ui.horizontal(|ui| {
-        let l = ui.label("Warn me at");
-        ui.add(egui::Slider::new(&mut app.cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
+    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        theme::section(ui, icon::POWER, "Start", "Your buttons, lights and DPI steps work while the app is running.", |ui| {
+            let mut on = real && platform::autostart();
+            if ui.checkbox(&mut on, platform::AUTOSTART).changed() {
+                app.save_error = platform::set_autostart(on).err();
+            }
+        });
+        theme::section(ui, icon::ARROW_CIRCLE_UP, "Updates", &format!("This is version {}.", env!("CARGO_PKG_VERSION")), |ui| {
+            look_for_updates(app, ui);
+            update(app, ui, real);
+        });
+        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices.", |ui| {
+            ui.horizontal(|ui| {
+                let l = ui.label("Warn me at");
+                ui.add(egui::Slider::new(&mut app.cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
+            });
+        });
+        theme::section(ui, icon::CHAT_CIRCLE_TEXT, "Your devices", "Most devices have never been tried with Hidra. It helps to know that yours works, too.", |ui| {
+            if ui.link("Tell us how Hidra does with your device").on_hover_text("Opens a form on GitHub").clicked() && real {
+                app.save_error = platform::open(REPORT).err();
+            }
+        });
+        theme::section(ui, icon::SCALES, "Licences", "Hidra is free software, under the MIT or Apache 2.0 licence as you like.", |ui| {
+            if ui.link("Licences of the libraries in it").clicked() && real {
+                app.save_error = platform::open_next_to_us("LICENSES-THIRD-PARTY.txt").err();
+            }
+        });
     });
-    ui.add_space(14.0);
-
-    ui.label(RichText::new("Your devices").family(theme::bold()));
-    ui.label(RichText::new("Most devices have never been tried with Hidra. It helps to know that yours works, too.").small().weak());
-    if ui.link("Tell us how Hidra does with your device").on_hover_text("Opens a form on GitHub").clicked() && real {
-        app.save_error = platform::open(REPORT).err();
-    }
-    ui.add_space(14.0);
-
-    ui.label(RichText::new("Licences").family(theme::bold()));
-    ui.label(RichText::new("Hidra is free software, under the MIT or Apache 2.0 licence as you like.").small().weak());
-    if ui.link("Licences of the libraries in it").clicked() && real {
-        app.save_error = platform::open_next_to_us("LICENSES-THIRD-PARTY.txt").err();
-    }
 }
 
 pub fn look_for_updates(app: &mut SettingsApp, ui: &mut egui::Ui) {

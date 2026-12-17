@@ -6,6 +6,7 @@ mod batteries;
 mod buttons;
 mod dpi;
 mod general;
+mod home;
 mod hotkeys;
 mod kept;
 mod lighting;
@@ -36,6 +37,7 @@ type Choices = Vec<(String, String)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
+    Home,
     Buttons,
     Macros,
     Lighting,
@@ -47,7 +49,21 @@ enum Page {
     General,
 }
 
-const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Sensor, "Sensor"), (Page::Headset, "Headset"), (Page::Battery, "Battery"), (Page::Hotkeys, "Hotkeys"), (Page::General, "General")];
+use egui_phosphor::regular as icon;
+
+/// Page, name and icon.
+const PAGES: &[(Page, &str, &str)] = &[
+    (Page::Home, "Home", icon::HOUSE_SIMPLE),
+    (Page::Buttons, "Buttons", icon::CURSOR_CLICK),
+    (Page::Macros, "Macros", icon::STACK),
+    (Page::Lighting, "Lighting", icon::LIGHTBULB),
+    (Page::Dpi, "DPI", icon::GAUGE),
+    (Page::Sensor, "Sensor", icon::CROSSHAIR),
+    (Page::Headset, "Headset", icon::HEADSET),
+    (Page::Battery, "Battery", icon::BATTERY_HIGH),
+    (Page::Hotkeys, "Hotkeys", icon::COMMAND),
+    (Page::General, "General", icon::GEAR_SIX),
+];
 
 pub struct SettingsApp {
     path: PathBuf,
@@ -102,7 +118,7 @@ impl SettingsApp {
             changed_at: None,
             load_error,
             save_error: None,
-            page: Page::Buttons,
+            page: Page::Home,
             mice: Vec::new(),
             mouse: 0,
             buttons: buttons::State::default(),
@@ -173,6 +189,12 @@ impl SettingsApp {
         self
     }
 
+    /// Start on the first page after Home, as the tests of single pages do.
+    pub fn past_home(mut self) -> Self {
+        self.page = PAGES.iter().map(|p| p.0).find(|p| *p != Page::Home && self.shown(*p)).unwrap_or(Page::General);
+        self
+    }
+
     fn shown(&self, page: Page) -> bool {
         match page {
             Page::Buttons | Page::Macros => self.mice.get(self.mouse).is_some_and(|m| !m.buttons.is_empty()),
@@ -181,7 +203,7 @@ impl SettingsApp {
             Page::Sensor => self.kept_by_mouse().is_some(),
             Page::Headset => self.kept_by_headset().is_some(),
             Page::Battery => self.batteries.batteries.iter().any(|b| !b.log.is_empty()),
-            Page::Hotkeys | Page::General => true,
+            Page::Home | Page::Hotkeys | Page::General => true,
         }
     }
 
@@ -273,7 +295,7 @@ impl SettingsApp {
         }
         self.had_focus = focused;
         let time = ui.input(|i| i.time);
-        let changes = self.welcome || matches!(self.page, Page::Sensor | Page::Headset | Page::Battery);
+        let changes = self.welcome || matches!(self.page, Page::Home | Page::Sensor | Page::Headset | Page::Battery);
         if changes && self.tray_running.is_some() && time - self.looked_at > 1.0 {
             self.looked_at = time;
             self.tray_running = Some(platform::tray_running());
@@ -281,7 +303,7 @@ impl SettingsApp {
         }
 
         if !self.shown(self.page) {
-            self.page = PAGES.iter().map(|p| p.0).find(|p| self.shown(*p)).unwrap_or(Page::General);
+            self.page = PAGES.iter().map(|p| p.0).filter(|p| *p != Page::Home).find(|p| self.shown(*p)).unwrap_or(Page::General);
             self.buttons.recording = false;
             self.macros.recording = None;
             self.hotkeys.recording = None;
@@ -299,6 +321,7 @@ impl SettingsApp {
                 return welcome::show(self, ui);
             }
             match (self.page, self.mice.get(self.mouse).copied()) {
+                (Page::Home, _) => home::show(self, ui),
                 (Page::Buttons, Some(model)) => buttons::show(self, ui, model),
                 (Page::Macros, Some(_)) => macros::show(self, ui),
                 (Page::Lighting, Some(model)) => self.lighting_page(ui, model),
@@ -357,7 +380,7 @@ impl SettingsApp {
         if model.keyboard.is_some() {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| lighting::show(light, ui, model));
         } else {
-            lighting::show(light, ui, model);
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| theme::card(ui, |ui| lighting::show(light, ui, model)));
         }
     }
 
@@ -399,6 +422,8 @@ impl SettingsApp {
 
     fn nav(&mut self, ui: &mut egui::Ui) {
         ui.add_space(14.0);
+        ui.label(RichText::new("Hidra").size(20.0).family(theme::bold()));
+        ui.add_space(6.0);
         if self.mice.len() > 1 {
             let before = self.mouse;
             let l = ui.label(RichText::new("Device").small().weak());
@@ -416,14 +441,18 @@ impl SettingsApp {
             ui.label(RichText::new(m.name.split(" (").next().unwrap_or(m.name)).family(theme::bold()));
         }
         ui.add_space(8.0);
-        for (page, text) in PAGES {
+        for (page, text, icon) in PAGES {
             if !self.shown(*page) {
                 continue;
             }
             let keys = *page == Page::Buttons && self.mice.get(self.mouse).is_some_and(|m| m.keyboard.is_some());
-            let text = if keys { "Keys" } else { *text };
-            let b = row_button(ui, self.page == *page, text, 38.0);
-            if ui.add(b).clicked() {
+            let name = if keys { "Keys" } else { text };
+            let shown = format!("{}   {name}", if keys { icon::KEYBOARD } else { icon });
+            let selected = self.page == *page;
+            let r = ui.add(row_button(ui, selected, &shown, 38.0));
+            // Screen readers say the name without the icon.
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
+            if r.clicked() {
                 self.page = *page;
                 self.buttons.recording = false;
                 self.macros.recording = None;
@@ -539,7 +568,13 @@ fn row_button<'a>(ui: &egui::Ui, selected: bool, text: &'a str, height: f32) -> 
 
 /// Page title with one line of help.
 fn heading(ui: &mut egui::Ui, title: &str, help: &str) {
-    ui.heading(title);
+    let icon = PAGES.iter().find(|p| p.1 == title).map(|p| p.2);
+    ui.horizontal(|ui| {
+        if let Some(icon) = icon {
+            ui.label(RichText::new(icon).size(22.0).color(theme::ACCENT));
+        }
+        ui.heading(title);
+    });
     ui.label(RichText::new(help).weak());
     ui.add_space(10.0);
 }

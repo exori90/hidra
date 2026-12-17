@@ -202,6 +202,10 @@ others.
   a `.hidra` file. The window shows all that a file does before adding it, leaves out what
   opens programs unless asked, and drops what it doesn't know. `hidra_profile` is the
   version of the format; a higher one is refused.
+- **Home page** (`hidra-settings/src/home.rs`): a card for each device the tray sees, with
+  what it does in the profile in use. The tray writes that profile's name to the status
+  file when it changes. Icons come from the Phosphor font (`egui-phosphor`, MIT or
+  Apache 2.0), which is a fallback of the normal font so any text can hold one.
 - **Popup** (`popup.rs`): a layered window that takes neither focus nor clicks. Programs in
   exclusive full screen cover it. On Linux and macOS it is a notice of the system.
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to

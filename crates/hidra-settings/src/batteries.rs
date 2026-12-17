@@ -33,15 +33,16 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         for h in &st.batteries {
             let Some(last) = h.log.last() else { continue };
-            ui.label(RichText::new(&h.name).family(theme::bold()));
-            ui.label(RichText::new(summary(h, last, now)).weak());
-            graph(ui, h, now, SPANS[chosen]);
-            ui.add_space(16.0);
+            let icon = if last.charging { egui_phosphor::regular::BATTERY_CHARGING } else { egui_phosphor::regular::BATTERY_HIGH };
+            theme::section(ui, icon, &h.name, "", |ui| {
+                ui.label(RichText::new(summary(h, last, now)).weak());
+                graph(ui, h, now, SPANS[chosen]);
+            });
         }
     });
 }
 
-fn summary(h: &History, last: &Stretch, now: u64) -> String {
+pub fn summary(h: &History, last: &Stretch, now: u64) -> String {
     let p = last.percent;
     let left = h.left().map(battery::left_text);
     match (now.saturating_sub(last.to), last.charging) {

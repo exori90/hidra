@@ -10,6 +10,7 @@ publish.workspace = true
 hidra-config.workspace = true
 hidra-core.workspace = true
 hidra-update.workspace = true
+egui-phosphor = "0.15"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "accesskit"] }

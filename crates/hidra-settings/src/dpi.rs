@@ -4,6 +4,8 @@ use hidra_config::DpiConfig;
 use hidra_core::ModelInfo;
 use eframe::egui::{self, RichText};
 
+use egui_phosphor::regular as icon;
+
 use crate::theme;
 
 const MAX_STEPS: usize = 8;
@@ -16,6 +18,22 @@ pub fn show(dpi: &mut DpiConfig, has_sniper: bool, ui: &mut egui::Ui, model: &Mo
         ui.label(RichText::new(format!("This mouse takes the first {most} steps.{kept}")).weak());
         ui.add_space(8.0);
     }
+    theme::section(ui, icon::GAUGE, "Steps", "The DPI button goes through these in turn.", |ui| steps(dpi, ui, min, max));
+    if model.buttons.is_empty() {
+        return; // none can be bound to it
+    }
+    theme::section(ui, icon::CROSSHAIR, "Sniper", "A slower speed for precise aiming, while you hold a button.", |ui| {
+        ui.horizontal(|ui| {
+            let l = ui.label("Speed");
+            ui.add(egui::Slider::new(&mut dpi.sniper, min..=max).logarithmic(true).step_by(50.0)).labelled_by(l.id);
+        });
+        if !has_sniper {
+            ui.label(RichText::new("No button does this yet. On the Buttons page, pick a button, then Change DPI and Sniper while held.").small().weak());
+        }
+    });
+}
+
+fn steps(dpi: &mut DpiConfig, ui: &mut egui::Ui, min: u16, max: u16) {
     let slider = |ui: &mut egui::Ui, v: &mut u16, label: egui::Id| {
         ui.add(egui::Slider::new(v, min..=max).logarithmic(true).step_by(50.0)).labelled_by(label);
     };
@@ -44,17 +62,4 @@ pub fn show(dpi: &mut DpiConfig, has_sniper: bool, ui: &mut egui::Ui, model: &Mo
             *dpi = standard;
         }
     });
-    if model.buttons.is_empty() {
-        return; // none can be bound to it
-    }
-    ui.add_space(14.0);
-    ui.label(RichText::new("Sniper").family(theme::bold()));
-    ui.label(RichText::new("A slower speed for precise aiming, while you hold a button.").weak());
-    ui.horizontal(|ui| {
-        let l = ui.label("Speed");
-        slider(ui, &mut dpi.sniper, l.id);
-    });
-    if !has_sniper {
-        ui.label(RichText::new("No button does this yet. On the Buttons page, pick a button, then Change DPI and Sniper while held.").small().weak());
-    }
 }

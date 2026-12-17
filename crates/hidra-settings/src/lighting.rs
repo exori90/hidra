@@ -41,7 +41,7 @@ pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     ui.horizontal_wrapped(|ui| {
         for (text, effect) in EFFECTS {
             let text = if *effect == Effect::Own { own } else { *text };
-            let b = egui::Button::new(text).selected(light.effect == *effect).min_size([112.0, 42.0].into());
+            let b = egui::Button::new(text).selected(light.effect == *effect).min_size([96.0, 40.0].into());
             if ui.add(b).clicked() {
                 light.effect = *effect;
             }

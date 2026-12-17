@@ -597,6 +597,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
     choice.look(&cfg, None);
     let mut passing = AllPassing::new();
     let mut history = Recorder::load();
+    let mut status = Status::default();
 
     'main: loop {
         let busy = held.iter().any(|h| !h.binders.is_empty());
@@ -648,6 +649,9 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                 let mut again = false;
                 if before.0 != choice.profile() {
                     again = use_profile(&mut held, &cfg, &choice);
+                }
+                if before.0 != choice.profile() {
+                    save_status(&mut status, &cfg, &choice);
                 }
                 if before != (choice.profile(), choice.equalizer) {
                     pass_all(&mut held, &mut known, &cfg, &choice, &mut passing);
@@ -752,10 +756,8 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
             }
         }
 
-        let status = Status { devices: snap.devices.iter().map(|d| d.name.clone()).collect(), paused: snap.paused.clone(), denied: snap.denied.clone() };
-        if let Err(e) = status::save(&status::path(), &status) {
-            tracing::warn!("{e}");
-        }
+        status = Status { devices: snap.devices.iter().map(|d| d.name.clone()).collect(), paused: snap.paused.clone(), denied: snap.denied.clone(), profile: None };
+        save_status(&mut status, &cfg, &choice);
 
         let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));
         let secs = if low { cfg.poll_seconds_low } else { cfg.poll_seconds };
@@ -771,6 +773,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
     pass_all(&mut held, &mut known, &Config { profiles: Vec::new(), ..cfg }, &Choice::default(), &mut passing);
     drop(held);
     brands::restore_all();
+}
+
+/// For the settings window, with the profile in use.
+fn save_status(status: &mut Status, cfg: &Config, choice: &Choice) {
+    status.profile = choice.profile().filter(|i| *i < cfg.profiles.len()).map(|i| cfg.profile_title(i));
+    if let Err(e) = status::save(&status::path(), status) {
+        tracing::warn!("{e}");
+    }
 }
 
 /// Apply the settings with the profile in use. True if a device has to be taken over or

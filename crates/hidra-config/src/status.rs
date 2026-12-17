@@ -14,6 +14,8 @@ pub struct Status {
     pub paused: Vec<Paused>,
     /// What the system doesn't let us use, on Linux.
     pub denied: Vec<String>,
+    /// What people know the profile in use by.
+    pub profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +50,7 @@ mod tests {
     fn survives_the_file() {
         let path = std::env::temp_dir().join(format!("hidra-status-test-{}.toml", std::process::id()));
         assert_eq!(load(&path), Status::default());
-        let s = Status { devices: vec!["Mouse".into()], paused: vec![Paused { brand: "Brand".into(), program: "its.exe".into() }], denied: vec!["Keyboard".into()] };
+        let s = Status { devices: vec!["Mouse".into()], paused: vec![Paused { brand: "Brand".into(), program: "its.exe".into() }], denied: vec!["Keyboard".into()], profile: Some("Game".into()) };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         std::fs::remove_file(&path).unwrap();
