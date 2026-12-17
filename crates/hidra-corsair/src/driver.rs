@@ -3,6 +3,7 @@
 use corsair_proto::bragi::{self, Property, Status};
 use corsair_proto::{headset_legacy, nxp, ultralight};
 
+use hidra_core::settings::{Control, Owner, Setting, Settings, Values};
 use hidra_core::{Battery, ChargeState, Driver, SharedTransport, TransportError};
 
 // ---------------------------------------------------------------------------
@@ -12,6 +13,8 @@ use hidra_core::{Battery, ChargeState, Driver, SharedTransport, TransportError};
 pub struct BragiDriver {
     transport: SharedTransport,
     target: u8,
+    /// A mouse with a cable, whose own settings we offer.
+    mouse: bool,
 }
 
 /// A device paired to a Bragi receiver.
@@ -23,7 +26,11 @@ pub struct PairedDevice {
 
 impl BragiDriver {
     pub fn new(transport: SharedTransport, target: u8) -> Self {
-        Self { transport, target }
+        Self { transport, target, mouse: false }
+    }
+
+    pub fn for_mouse(self) -> Self {
+        Self { mouse: true, ..self }
     }
 
     pub fn target(&self) -> u8 {
@@ -95,6 +102,80 @@ impl Driver for BragiDriver {
             (None, None) => None,
             (percent, state) => Some(Battery { percent, state: state.unwrap_or(ChargeState::Unknown(0)) }),
         })
+    }
+
+    fn always_on(&self) -> bool {
+        self.mouse
+    }
+
+    fn settings(&mut self) -> Option<Box<dyn Settings + '_>> {
+        if !self.mouse {
+            return None;
+        }
+        let now: Vec<(Property, u16)> = KEPT.iter().filter_map(|p| Some((*p, self.get_u16(*p).ok()??))).filter(|(p, v)| bragi::set_kept_request(self.target, *p, *v).is_some()).collect();
+        let fastest = self.get_u16(Property::MAX_POLL_RATE).ok().flatten().filter(|v| (1..=4).contains(v)).unwrap_or(4);
+        (!now.is_empty()).then(|| Box::new(Kept { driver: self, now, fastest }) as _)
+    }
+}
+
+/// Settings the mouse keeps. The polling rate is last: with a new one the mouse
+/// disconnects for a moment (omp).
+const KEPT: [Property; 3] = [Property::LIFT_OFF, Property::ANGLE_SNAP, Property::POLL_RATE];
+
+struct Kept<'a> {
+    driver: &'a BragiDriver,
+    /// Those the mouse has and their values.
+    now: Vec<(Property, u16)>,
+    fastest: u16,
+}
+
+/// 1 to 4 stand for 125 to 1000 times a second.
+fn hertz(rate: u16) -> u16 {
+    1000 >> (4 - rate)
+}
+
+fn id(prop: Property) -> &'static str {
+    match prop {
+        Property::LIFT_OFF => "lift_off",
+        Property::ANGLE_SNAP => "angle_snapping",
+        _ => "polling_rate",
+    }
+}
+
+impl Settings for Kept<'_> {
+    fn owner(&self) -> Owner {
+        Owner::Mouse
+    }
+
+    fn list(&self) -> Vec<Setting> {
+        let setting = |prop| match prop {
+            Property::LIFT_OFF => {
+                let heights = [(2, "Low"), (3, "Medium"), (4, "High")].map(|(v, n)| (v, n.to_string()));
+                Setting::new(id(prop), "lift-off distance", "How high you can lift the mouse before the pointer stops.", 2, Control::Choice(heights.into()))
+            }
+            Property::ANGLE_SNAP => Setting::new(id(prop), "angle snapping", "Straightens your movements. Most people leave this off for games.", 0, Control::Choice(vec![(0, "Off".into()), (1, "On".into())])),
+            _ => {
+                let rates = (1..=self.fastest).map(hertz).map(|hz| (hz, format!("{hz} times a second")));
+                Setting::new(id(prop), "polling rate", "How often the mouse reports. It disconnects for a moment when you change this.", 1000, Control::Choice(rates.collect()))
+            }
+        };
+        self.now.iter().map(|(p, _)| setting(*p)).collect()
+    }
+
+    fn read(&mut self) -> Result<Values, TransportError> {
+        Ok(self.now.iter().map(|&(p, v)| (id(p).into(), if p == Property::POLL_RATE { hertz(v) } else { v })).collect())
+    }
+
+    fn set(&mut self, what: &str, value: u16) -> Result<(), TransportError> {
+        let (prop, _) = *self.now.iter().find(|(p, _)| id(*p) == what).ok_or_else(|| TransportError(format!("no setting {what}")))?;
+        let value = if prop == Property::POLL_RATE { (1..=self.fastest).find(|r| hertz(*r) == value).unwrap_or(0) } else { value };
+        let request = bragi::set_kept_request(self.driver.target, prop, value).ok_or_else(|| TransportError(format!("{what} can't be {value}")))?;
+        let mut t = self.driver.transport.lock().map_err(|_| TransportError("transport lock poisoned".into()))?;
+        let reply = t.request(&request, &|p| p.get(1) == Some(&bragi::CMD_SET))?;
+        match reply.as_deref().and_then(bragi::parse_reply).map(|r| r.status) {
+            Some(Status::Ok) => Ok(()),
+            s => Err(TransportError(format!("the mouse answered {s:?}"))),
+        }
     }
 }
 
@@ -206,6 +287,29 @@ mod tests {
             .on(&[0x08, 0x02, 0x10], Some(NOT_SUPPORTED));
         let mut d = BragiDriver::new(share(t), bragi::TARGET_SELF);
         assert_eq!(d.battery().unwrap(), None);
+    }
+
+    #[test]
+    fn settings_the_mouse_keeps() {
+        // As our Scimitar answers, but at 500 Hz.
+        let t = FakeTransport::new()
+            .on(&[0x08, 0x01], Some(&[0x00, 0x01, 0x00]))
+            .on(&[0x08, 0x02, 0x01], Some(&[0x00, 0x02, 0x00, 0x03, 0x00]))
+            .on(&[0x08, 0x02, 0x96], Some(&[0x00, 0x02, 0x00, 0x04, 0x00]))
+            .on(&[0x08, 0x02, 0x06], Some(&[0x00, 0x02, 0x00, 0x02, 0x00]))
+            .on(&[0x08, 0x02, 0x07], Some(NOT_SUPPORTED));
+        let sent = t.sent.clone();
+        let mut d = BragiDriver::new(share(t), bragi::TARGET_SELF);
+        assert!(d.settings().is_none());
+        let mut d = d.for_mouse();
+        let mut s = d.settings().unwrap();
+        assert_eq!(s.read().unwrap(), Values::from([("lift_off".into(), 2), ("polling_rate".into(), 500)]));
+        assert_eq!(s.list().len(), 2);
+        sent.lock().unwrap().clear();
+        s.set("polling_rate", 1000).unwrap();
+        s.set("lift_off", 4).unwrap();
+        assert!(s.set("lift_off", 9).is_err() && s.set("polling_rate", 700).is_err() && s.set("angle_snapping", 1).is_err());
+        assert_eq!(*sent.lock().unwrap(), [[0x08, 0x01, 0x01, 0x00, 4, 0], [0x08, 0x01, 0x06, 0x00, 4, 0]]);
     }
 
     #[test]

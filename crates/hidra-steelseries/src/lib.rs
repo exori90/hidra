@@ -234,7 +234,7 @@ impl Brand for SteelSeries {
 
     fn supported(&self) -> Vec<Supported> {
         let features = |m: &Model| match m.speaks {
-            Speaks::ArctisPro => vec!["battery", "sidetone", "automatic switch-off"],
+            Speaks::ArctisPro => vec!["battery", "sidetone", "automatic switch-off", "equalizer presets", "microphone light", "base station screen"],
             Speaks::Arctis(p) => p.features(),
         };
         let built = MODELS.iter().map(|m| Supported { kind: "headset".into(), name: m.name.into(), features: features(m), tested: m.tested });

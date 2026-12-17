@@ -2,10 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use hidra_config::headset::HeadsetState;
+use hidra_config::devices::DeviceSettings;
 use hidra_config::status::{Paused, Status};
-use hidra_config::{load_from, Effect, HeadsetConfig};
-use hidra_core::HeadsetInfo;
+use hidra_config::{load_from, Effect, Values};
+use hidra_core::settings::{self, Control, Owner, Setting};
 use hidra_settings::{theme, SettingsApp};
 use eframe::egui::{Key, Modifiers, Theme};
 use egui_kittest::kittest::Queryable;
@@ -30,12 +30,22 @@ fn start(builder: HarnessBuilder<SettingsApp>, path: &Path) -> Window {
 
 fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) -> Window {
     let mice = mice.iter().map(|n| corsair_devices::MODELS.iter().find(|m| m.name == *n).unwrap()).collect();
-    let headset = HeadsetState {
+    let headset = DeviceSettings {
         name: "Arctis Pro Wireless".into(),
-        info: HeadsetInfo { sidetone_max: 9, auto_off: (0..=90).step_by(10).collect() },
-        set: HeadsetConfig::default(),
+        owner: Owner::Headset,
+        set: Values::new(),
+        now: Values::from([("sidetone".into(), 5)]),
+        settings: vec![settings::sidetone(9), settings::auto_off(&[0, 10, 20, 30, 40, 50, 60, 70, 80, 90])],
     };
-    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_headset(headset))
+    let rates = [(500, "500 times a second"), (1000, "1000 times a second")].map(|(v, n)| (v, n.to_string()));
+    let mouse = DeviceSettings {
+        name: "Scimitar RGB Elite (Bragi)".into(),
+        owner: Owner::Mouse,
+        now: Values::from([("polling_rate".into(), 1000)]),
+        settings: vec![Setting::new("polling_rate", "polling rate", "How often the mouse reports.", 1000, Control::Choice(rates.into()))],
+        ..headset.clone()
+    };
+    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]))
 }
 
 fn run(builder: HarnessBuilder<SettingsApp>, app: SettingsApp) -> Window {
@@ -252,13 +262,28 @@ fn headset_settings_start_out_untouched() {
     click(&mut w, "Headset");
     wait(&mut w);
     assert!(!path.exists());
-    click(&mut w, "Set the sidetone");
+    w.get_by_label("Now: 5");
+    click(&mut w, "Set the sidetone"); // starts with how it is set
     wait(&mut w);
-    assert_eq!(load_from(&path).unwrap().headset, HeadsetConfig { sidetone: Some(3), auto_off_minutes: None });
+    assert!(w.query_by_label("Now: 5").is_none());
+    assert_eq!(load_from(&path).unwrap().headset, Values::from([("sidetone".into(), 5)]));
     click(&mut w, "Set the sidetone");
     click(&mut w, "Set the switch-off time");
     wait(&mut w);
-    assert_eq!(load_from(&path).unwrap().headset, HeadsetConfig { sidetone: None, auto_off_minutes: Some(30) });
+    assert_eq!(load_from(&path).unwrap().headset, Values::from([("auto_off_minutes".into(), 30)]));
+    clean(&path);
+}
+
+#[test]
+fn sensor_settings_of_the_shown_mouse() {
+    let path = temp_config("sensor");
+    let mut w = start_with(Harness::builder(), &path, &["Scimitar RGB Elite (Bragi)"]);
+    click(&mut w, "Sensor");
+    click(&mut w, "Set the polling rate");
+    wait(&mut w);
+    assert_eq!(load_from(&path).unwrap().mouse, Values::from([("polling_rate".into(), 1000)]));
+    let w = start_with(Harness::builder(), &path, &["K95 Platinum XT"]);
+    assert!(w.query_by_label("Sensor").is_none());
     clean(&path);
 }
 
@@ -323,6 +348,9 @@ fn pictures() {
         shot(&mut w, "colours");
         click(&mut w, "DPI");
         shot(&mut w, "dpi");
+        click(&mut w, "Sensor");
+        click(&mut w, "Set the polling rate");
+        shot(&mut w, "sensor");
         click(&mut w, "Headset");
         click(&mut w, "Set the sidetone");
         click(&mut w, "Set the switch-off time");

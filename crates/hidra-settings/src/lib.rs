@@ -5,7 +5,7 @@ mod actions;
 mod buttons;
 mod dpi;
 mod general;
-mod headset;
+mod kept;
 mod lighting;
 mod macros;
 pub mod platform;
@@ -17,8 +17,9 @@ use std::path::PathBuf;
 
 use hidra_config::{crash, mice};
 use hidra_config::status::{self, Status};
-use hidra_config::headset::{self as headset_state, HeadsetState};
+use hidra_config::devices::{self, DeviceSettings};
 use hidra_config::{Config, ProfileConfig};
+use hidra_core::settings::Owner;
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, RichText};
 
@@ -33,11 +34,12 @@ enum Page {
     Macros,
     Lighting,
     Dpi,
+    Sensor,
     Headset,
     General,
 }
 
-const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Headset, "Headset"), (Page::General, "General")];
+const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Sensor, "Sensor"), (Page::Headset, "Headset"), (Page::General, "General")];
 
 pub struct SettingsApp {
     path: PathBuf,
@@ -63,8 +65,8 @@ pub struct SettingsApp {
     tray_running: Option<bool>,
     had_focus: bool,
     update: general::Update,
-    /// The headset the tray app has seen, if any.
-    headset: Option<HeadsetState>,
+    /// Settings the devices keep. The connected ones come first.
+    devices: Vec<DeviceSettings>,
     status: Status,
     /// Show the welcome page instead of the others.
     welcome: bool,
@@ -97,7 +99,7 @@ impl SettingsApp {
             tray_running: None,
             had_focus: false,
             update: general::Update::default(),
-            headset: None,
+            devices: Vec::new(),
             status: Status::default(),
             welcome: false,
             looked_at: 0.0,
@@ -137,7 +139,7 @@ impl SettingsApp {
     }
 
     fn look_for_devices(&mut self) {
-        self.headset = headset_state::load(&headset_state::path());
+        self.devices = devices::load(&devices::path());
         self.set_mice(mice::load(&mice::path()));
         self.status = status::load(&status::path());
     }
@@ -161,7 +163,8 @@ impl SettingsApp {
             Page::Buttons | Page::Macros => self.mice.get(self.mouse).is_some_and(|m| !m.buttons.is_empty()),
             Page::Lighting => self.mice.get(self.mouse).is_some_and(|m| !m.leds.is_empty()),
             Page::Dpi => self.mice.get(self.mouse).is_some_and(|m| m.dpi_range.is_some()),
-            Page::Headset => self.headset.is_some(),
+            Page::Sensor => self.kept_by_mouse().is_some(),
+            Page::Headset => self.kept_by_headset().is_some(),
             Page::General => true,
         }
     }
@@ -172,10 +175,19 @@ impl SettingsApp {
         self
     }
 
-    /// Show the page for this headset.
-    pub fn with_headset(mut self, headset: HeadsetState) -> Self {
-        self.headset = Some(headset);
+    /// Show the pages for what these devices keep.
+    pub fn with_devices(mut self, devices: Vec<DeviceSettings>) -> Self {
+        self.devices = devices;
         self
+    }
+
+    fn kept_by_headset(&self) -> Option<&DeviceSettings> {
+        self.devices.iter().find(|d| d.owner == Owner::Headset)
+    }
+
+    fn kept_by_mouse(&self) -> Option<&DeviceSettings> {
+        let shown = self.mice.get(self.mouse)?;
+        self.devices.iter().find(|d| d.owner == Owner::Mouse && d.name == shown.name)
     }
 
     pub fn config(&self) -> &Config {
@@ -229,7 +241,8 @@ impl SettingsApp {
         }
         self.had_focus = focused;
         let time = ui.input(|i| i.time);
-        if self.welcome && self.tray_running.is_some() && time - self.looked_at > 1.0 {
+        let changes = self.welcome || matches!(self.page, Page::Sensor | Page::Headset);
+        if changes && self.tray_running.is_some() && time - self.looked_at > 1.0 {
             self.looked_at = time;
             self.tray_running = Some(platform::tray_running());
             self.look_for_devices();
@@ -263,9 +276,14 @@ impl SettingsApp {
                     }
                 }
                 (Page::Dpi, Some(model)) => dpi::show(&mut self.cfg, ui, model),
+                (Page::Sensor, _) => {
+                    if let Some(d) = self.kept_by_mouse().cloned() {
+                        kept::show(&mut self.cfg.mouse, ui, "Sensor", &d);
+                    }
+                }
                 (Page::Headset, _) => {
-                    if let Some(h) = &self.headset {
-                        headset::show(&mut self.cfg.headset, ui, h);
+                    if let Some(d) = self.kept_by_headset().cloned() {
+                        kept::show(&mut self.cfg.headset, ui, "Headset", &d);
                     }
                 }
                 _ => general::show(self, ui),

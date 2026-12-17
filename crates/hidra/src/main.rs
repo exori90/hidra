@@ -18,6 +18,8 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod macros;
+#[cfg(windows)]
+mod mic;
 mod state;
 mod tray;
 #[cfg(unix)]

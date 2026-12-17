@@ -12,11 +12,12 @@ use std::time::{Duration, Instant};
 
 use hidra_core::binds::{self, Action, DpiAction, KeyboardAction, Profile};
 use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
+use hidra_core::settings::Values;
 use hidra_hid::{Brand, Found, HidApi, Notify};
 
-use hidra_config::headset::{self, HeadsetState};
+use hidra_config::devices::{self, DeviceSettings};
 use hidra_config::status::{self, Paused, Status};
-use hidra_config::{HeadsetConfig, Config, DpiConfig, Effect, LightingConfig};
+use hidra_config::{Config, DpiConfig, Effect, LightingConfig};
 
 use crate::brands;
 use crate::dpi::DpiControl;
@@ -450,6 +451,8 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     let mut next_poll = Instant::now();
     let mut next_heartbeat = Instant::now() + HEARTBEAT;
     let mut foreground: Option<String> = None;
+    let mut known = devices::load(&devices::path());
+    let mut refused = Refused::new();
 
     'main: loop {
         let busy = held.iter().any(|h| !h.binders.is_empty());
@@ -471,14 +474,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
             Ok(Cmd::Check) if busy => next_heartbeat = Instant::now(),
             Ok(Cmd::Check) => continue,
             Ok(Cmd::Config(c)) => {
-                let headset_changed = c.headset != cfg.headset;
+                let settings_changed = (&c.headset, &c.mouse) != (&cfg.headset, &cfg.mouse);
                 cfg = *c;
                 for h in &mut held {
                     if !h.update(&cfg, foreground.as_deref()) {
                         h.need_discover = true;
                     }
                 }
-                if !headset_changed && !held.iter().any(|h| h.need_discover) {
+                if !settings_changed && !held.iter().any(|h| h.need_discover) {
                     continue;
                 }
             }
@@ -506,6 +509,8 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
 
         let mut snap = Snapshot::default();
         let mut refreshed = false;
+        let known_before = known.clone();
+        let mut with_settings = Vec::new();
         for h in &mut held {
             let blocked = h.brand.blocked_by();
             if let Some(program) = blocked.first() {
@@ -538,7 +543,16 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
                     None
                 });
                 let on = battery.is_some_and(|b| b.percent.is_some()) || d.driver.always_on();
-                set_headset(&d.name, &mut *d.driver, on, &cfg.headset);
+                // The window knows mice by the name of their model.
+                let name = d.mouse.as_ref().map_or(d.name.as_str(), |m| m.model().name);
+                let before = known.iter().position(|k| k.name == name);
+                if let Some(s) = apply_settings(name, &mut *d.driver, on, &cfg, before.map(|i| &known[i]), &mut refused) {
+                    with_settings.push(name.to_string());
+                    match before {
+                        Some(i) => known[i] = s,
+                        None => known.push(s),
+                    }
+                }
                 snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery, step: d.driver.battery_step() });
             }
         }
@@ -550,6 +564,15 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
         #[cfg(unix)]
         if !crate::input::init() {
             snap.denied.push("a virtual keyboard for your buttons".into());
+        }
+
+        // The connected ones first, as the window shows the first of each kind. The others
+        // are kept, so that they don't get everything again when they come back.
+        known.sort_by_key(|k| !with_settings.contains(&k.name));
+        if known != known_before {
+            if let Err(e) = devices::save(&devices::path(), &known) {
+                tracing::warn!("{e}");
+            }
         }
 
         // Only what is there now; with none, the last ones stay.
@@ -578,40 +601,62 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<Snapshot>, wake: impl Fn(), mut cfg:
     brands::restore_all();
 }
 
-/// Send a headset the settings it doesn't have yet. It stores them itself, so
-/// each is sent once and not at every start.
-fn set_headset(name: &str, driver: &mut dyn Driver, on: bool, want: &HeadsetConfig) {
-    let Some(h) = driver.headset() else { return };
-    let path = headset::path();
-    let before = headset::load(&path).filter(|s| s.name == name);
-    let mut now = HeadsetState { name: name.into(), info: h.info(), set: before.as_ref().map(|s| s.set.clone()).unwrap_or_default() };
-    // Another headset may not have what is set for this one.
-    let info = &now.info;
-    let want = HeadsetConfig {
-        sidetone: want.sidetone.filter(|_| info.sidetone_max > 0),
-        auto_off_minutes: want.auto_off_minutes.filter(|_| !info.auto_off.is_empty()),
-    };
-    let sent = |what: &str, done: Result<(), TransportError>| match done {
-        Ok(()) => {
-            tracing::info!("{name}: {what} set");
-            true
-        }
-        Err(e) => {
-            tracing::warn!("{name}: {what}: {e}");
-            false
-        }
-    };
-    if want.sidetone != now.set.sidetone && want.sidetone.is_none_or(|v| on && sent("sidetone", h.set_sidetone(v))) {
-        now.set.sidetone = want.sidetone;
+/// Values that a device refused since we started, by device and setting.
+type Refused = BTreeMap<(String, String), u16>;
+
+/// Give a device the settings it doesn't have yet. It keeps them itself, so each is sent
+/// once: a later change on the device or in another program stays. Returns what there is to
+/// know about its settings; `before` is what we knew.
+fn apply_settings(name: &str, driver: &mut dyn Driver, on: bool, cfg: &Config, before: Option<&DeviceSettings>, refused: &mut Refused) -> Option<DeviceSettings> {
+    let device = driver.settings()?;
+    #[cfg(windows)]
+    let device = crate::mic::with_mic(device);
+    let mut device = device;
+    let owner = device.owner();
+    let settings = device.list();
+    if settings.is_empty() {
+        return None;
     }
-    if want.auto_off_minutes != now.set.auto_off_minutes && want.auto_off_minutes.is_none_or(|v| on && sent("switch-off time", h.set_auto_off(v))) {
-        now.set.auto_off_minutes = want.auto_off_minutes;
+    let mut now = device.read().unwrap_or_else(|e| {
+        tracing::warn!("{name}: {e}");
+        Values::new()
+    });
+    if let Some(b) = before.filter(|_| now.is_empty()) {
+        now = b.now.clone();
     }
-    if before.as_ref() != Some(&now) {
-        if let Err(e) = headset::save(&path, &now) {
-            tracing::warn!("{e}");
+    // Another device may not have what is set for this one.
+    let want: Values = settings.iter().filter_map(|s| Some((s.id.clone(), s.fit(*cfg.settings_of(owner).get(&s.id)?)))).collect();
+    let mut set = before.map(|b| b.set.clone()).unwrap_or_default();
+    set.retain(|id, _| want.contains_key(id));
+    let mut changed = false;
+    for s in &settings {
+        let Some(&value) = want.get(&s.id).filter(|v| set.get(&s.id) != Some(v)) else { continue };
+        if !now.get(&s.id).is_some_and(|n| s.same(*n, value)) {
+            let key = (name.to_string(), s.id.clone());
+            if !(on || device.anytime()) || refused.get(&key) == Some(&value) {
+                continue;
+            }
+            if let Err(e) = device.set(&s.id, value) {
+                tracing::warn!("{name}: {}: {e}", s.name);
+                refused.insert(key, value);
+                continue;
+            }
+            tracing::info!("{name}: {} set", s.name);
+            refused.remove(&key);
+            changed = true;
+            if let Some(v) = now.get_mut(&s.id) {
+                *v = value;
+            }
+        }
+        set.insert(s.id.clone(), value);
+    }
+    if changed {
+        if let Err(e) = device.keep() {
+            tracing::warn!("{name}: {e}");
         }
     }
+    drop(device);
+    Some(DeviceSettings { name: name.into(), owner, set, now, settings })
 }
 
 /// Take a mouse or keyboard over when the config asks for binds, lighting or other DPI
@@ -633,6 +678,7 @@ fn setup_device(d: &mut Device, cfg: &Config, fg: Option<&str>, inject: &Injecto
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hidra_core::settings::{self, Control, Owner, Setting, Settings};
 
     fn model(name: &str) -> &'static ModelInfo {
         corsair_devices::MODELS.iter().find(|m| m.name == name).unwrap()
@@ -651,6 +697,99 @@ mod tests {
         let p = binds::select_profile(&w.profiles, None).unwrap();
         assert_eq!(p.binds[&k.buttons.len()], Action::Keyboard(KeyboardAction::Lock));
         assert!(binds::key_map(Some(p), k.buttons.len(), k.protected).iter().all(|&b| b == 1));
+    }
+
+    /// A headset that tells how it is set and doesn't take the equalizer.
+    #[derive(Default)]
+    struct Told {
+        now: Values,
+        sent: Vec<(String, u16)>,
+        kept: usize,
+    }
+
+    impl Driver for Told {
+        fn battery(&mut self) -> Result<Option<hidra_core::Battery>, TransportError> {
+            Ok(None)
+        }
+        fn settings(&mut self) -> Option<Box<dyn Settings + '_>> {
+            Some(Box::new(self))
+        }
+    }
+
+    impl Settings for Told {
+        fn owner(&self) -> Owner {
+            Owner::Headset
+        }
+        fn list(&self) -> Vec<Setting> {
+            vec![settings::sidetone(9), settings::auto_off(&[0, 10, 20]), Setting::new("equalizer", "equalizer", "", 0, Control::Level(5))]
+        }
+        fn read(&mut self) -> Result<Values, TransportError> {
+            Ok(self.now.clone())
+        }
+        fn set(&mut self, id: &str, value: u16) -> Result<(), TransportError> {
+            self.sent.push((id.into(), value));
+            if id == "equalizer" {
+                return Err(TransportError("no".into()));
+            }
+            self.now.insert(id.into(), value);
+            Ok(())
+        }
+        fn keep(&mut self) -> Result<(), TransportError> {
+            self.kept += 1;
+            Ok(())
+        }
+    }
+
+    fn values(v: &[(&str, u16)]) -> Values {
+        v.iter().map(|(id, v)| (id.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn each_setting_is_sent_once_and_only_if_it_differs() {
+        let mut d = Told { now: values(&[("sidetone", 4), ("auto_off_minutes", 0)]), ..Told::default() };
+        let mut refused = Refused::new();
+        let mut cfg = Config { headset: values(&[("sidetone", 4), ("auto_off_minutes", 15), ("elsewhere", 1)]), ..Config::default() };
+
+        // Switched off: what it has already counts, the rest waits.
+        let s = apply_settings("H", &mut d, false, &cfg, None, &mut refused).unwrap();
+        assert_eq!((s.set.clone(), d.sent.len(), d.kept), (values(&[("sidetone", 4)]), 0, 0));
+        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+        assert_eq!((&d.sent[..], d.kept), (&[("auto_off_minutes".to_string(), 10)][..], 1));
+        assert_eq!(s.now, values(&[("sidetone", 4), ("auto_off_minutes", 10)]));
+
+        // Changed on the device: that stays until the user sets something else here.
+        d.now.insert("sidetone".into(), 7);
+        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+        assert_eq!((s.now["sidetone"], d.sent.len()), (7, 1));
+        cfg.headset.insert("sidetone".into(), 2);
+        let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+        assert_eq!((d.sent.len(), d.kept), (2, 2));
+
+        // Refused: asked once, not every minute.
+        cfg.headset.insert("equalizer".into(), 3);
+        for _ in 0..2 {
+            let s = apply_settings("H", &mut d, true, &cfg, Some(&s), &mut refused).unwrap();
+            assert!(!s.set.contains_key("equalizer"));
+        }
+        assert_eq!((d.sent.len(), d.kept), (3, 2));
+    }
+
+    /// `cargo test -p hidra -- --ignored --nocapture connected_devices`
+    #[test]
+    #[ignore = "asks the connected devices; changes nothing"]
+    fn connected_devices_say_how_they_are_set() {
+        let api = HidApi::new().unwrap();
+        let notify: Notify = Arc::new(|_| {});
+        for brand in brands::all() {
+            for mut d in brand.discover(&api, &notify).devices {
+                if let Some(s) = apply_settings(&d.name, &mut *d.driver, false, &Config::default(), None, &mut Refused::new()) {
+                    println!("{}:", s.name);
+                    for i in &s.settings {
+                        println!("    {}: {:?}", i.name, s.now.get(&i.id));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

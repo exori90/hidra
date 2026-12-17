@@ -36,6 +36,9 @@ USB capture kept under `captures/`).
 | `i2` | [glorious-i2-battery](https://github.com/tvollstaedt/glorious-i2-battery) | GPL-2.0 | `1ebd2d5` | `tools/gi2-battery.py` |
 | `o3` | [glorious-model-o3-tools](https://github.com/andrewandneil/glorious-model-o3-tools) | MIT | `518282c` | `o3.py`: the Glorious Model O 3 Wireless |
 | `uch` | [uchroma](https://github.com/hyperb1iss/uchroma) | LGPL-3.0 | `ab05c7f` (2026-01-24) | `docs/reference/` |
+| `asm` | [Arctis-Sound-Manager](https://github.com/loteran/Arctis-Sound-Manager) | GPL-3.0 | read 2026-12-17 | settings of the Arctis Pro Wireless |
+| `claw` | clawdseries | none, so facts only | read 2026-12-17 | equalizer presets of the same |
+| `cham` | [chameth.com](https://chameth.com) | none, so facts only | read 2026-12-17 | the same headset |
 
 For SteelSeries mice, `orgb` was read too; their keyboards and mousepads are from `orgb` alone. HyperX headsets are from `hsc` (`hyperx_*.hpp`), their other devices from `orgb`. Wooting keyboards are from `wsdk`, with `orgb` for the layouts. ASUS mice are from `ghlp` and `orgb`, their other devices from `orgb`. For Razer, `orgb` gave the lights of each product and the key positions.
 For Logitech, `orgb` (lighting, product IDs) and `hsc` (headset battery, sidetone) were read too.

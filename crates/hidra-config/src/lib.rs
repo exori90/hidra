@@ -10,7 +10,7 @@ pub mod autostart;
 #[path = "macos/autostart.rs"]
 pub mod autostart;
 pub mod crash;
-pub mod headset;
+pub mod devices;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(target_os = "macos")]
@@ -30,8 +30,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use hidra_core::lighting::{color_text, parse_color, Effect};
 pub use hidra_core::binds::Repeat;
+pub use hidra_core::lighting::{color_text, parse_color, Effect};
+pub use hidra_core::settings::{Owner, Values};
 use hidra_core::binds::{parse_step, Action, Macro};
 use hidra_core::model::Kind;
 use serde::{Deserialize, Serialize};
@@ -61,23 +62,13 @@ pub struct Config {
     pub mousepad_lighting: LightingConfig,
     pub stand_lighting: LightingConfig,
     pub headset_lighting: LightingConfig,
-    pub headset: HeadsetConfig,
+    /// Settings the device keeps; a missing one is left as it is.
+    pub headset: Values,
+    pub mouse: Values,
 }
 
 fn yes() -> bool {
     true
-}
-
-/// Headset settings; a missing one is left as it is in the headset.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct HeadsetConfig {
-    /// 0 = off.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sidetone: Option<u8>,
-    /// 0 = never.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub auto_off_minutes: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -194,11 +185,19 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { welcomed: false, low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: HeadsetConfig::default() }
+        Self { welcomed: false, low_battery_percent: 15, check_updates: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new() }
     }
 }
 
 impl Config {
+    /// What the user set for this kind of device.
+    pub fn settings_of(&self, owner: Owner) -> &Values {
+        match owner {
+            Owner::Headset => &self.headset,
+            Owner::Mouse => &self.mouse,
+        }
+    }
+
     pub fn lighting_for(&self, model: &hidra_core::ModelInfo) -> &LightingConfig {
         match model.kind {
             Kind::Mouse => &self.lighting,
@@ -455,7 +454,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("hidra-config-test-{}", std::process::id()));
         let path = dir.join("config.toml");
         assert_eq!(load_from(&path), Ok(Config::default()));
-        let headset = HeadsetConfig { sidetone: Some(4), auto_off_minutes: None };
+        let headset = Values::from([("sidetone".into(), 4)]);
         let mut c = Config { low_battery_percent: 20, headset, ..Config::default() };
         c.profiles.push(ProfileConfig {
             name: "Game \"1\"".into(),

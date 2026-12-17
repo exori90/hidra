@@ -216,9 +216,12 @@ others.
 - **Which mouse or keyboard:** the tray writes the models it sees to
   `%LOCALAPPDATA%\Hidra\devices.toml`, and the settings window shows those. Pages a
   mouse has nothing for are hidden.
-- **Headset settings** can't be read back, so the tray keeps what it sent in
-  `%LOCALAPPDATA%\Hidra\headset.toml`, sends only changes, and the settings
-  window reads there which headset there is.
+- **Settings a device keeps by itself** (sidetone, polling rate): its driver gives a
+  list of them (`hidra-core/src/settings.rs`). The tray reads how they are set, if the
+  device tells, and sends each one the user set once, and only if it differs, so what is
+  changed on the device stays. It keeps what it knows in
+  `%LOCALAPPDATA%\Hidra\device-settings.toml`, and the settings window builds its Sensor
+  and Headset pages from that. The microphone volume is Windows' own (`hidra/src/mic.rs`).
 
 - Lighting and DPI steps (M3): live values sent through the same
   `SoftwareModeGuard`, which puts the old DPI back and closes the lighting

@@ -55,7 +55,11 @@ Not confirmed on the tested devices yet:
 - **Scimitar RGB Elite:** binds on right, middle and profile switch, the sniper
   button, and which light is which. There is an older version of this mouse with
   another protocol (`1B1C:1B8B`); that one has not been tried.
-- **Arctis Pro Wireless:** sidetone and automatic switch-off.
+- **Its sensor settings** (polling rate, lift-off distance, angle snapping): reading them
+  works, changing them has not been tried. Other Corsair mice with a cable are asked
+  which of these they have.
+- **Arctis Pro Wireless:** the headset does what its sidetone, switch-off time and
+  microphone light are set to.
 ";
 
     fn document() -> String {

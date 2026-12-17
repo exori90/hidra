@@ -292,7 +292,7 @@ fn probe_bragi(ch: &Channel, info: Option<&DeviceInfo>, opts: &Opts) -> bool {
 
     let mut props = vec![
         Property::PID, Property::APP_FIRMWARE, Property::BOOTLOADER_FIRMWARE,
-        Property::MODE, Property::POLL_RATE, Property::BATTERY_LEVEL, Property::BATTERY_STATUS,
+        Property::MODE, Property::POLL_RATE, Property::MAX_POLL_RATE, Property::LIFT_OFF, Property::ANGLE_SNAP, Property::BATTERY_LEVEL, Property::BATTERY_STATUS,
     ];
     let wireless = info.is_some_and(|i| i.wireless);
     let receiver = info.is_some_and(|i| i.category.contains("receiver"));

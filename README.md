@@ -11,8 +11,8 @@ to any of the brands. **It is a beta:** see [what works](#what-works).
   different ones for each game or program.
 - **Lighting:** effects, or a colour for each light or key.
 - **DPI:** your own steps, and a sniper button.
-- **Batteries** next to the clock, with a warning when one is low. Sidetone and
-  switch-off time for headsets.
+- **Batteries** next to the clock, with a warning when one is low. Sidetone,
+  equalizer presets and more for headsets, polling rate for mice, if the device has them.
 
 No kernel driver, no service, no account. When you quit, buttons, lights and DPI go back to
 how they were. SteelSeries mice, mousepads and Apex 3 keyboards, ASUS keyboards, mousepads

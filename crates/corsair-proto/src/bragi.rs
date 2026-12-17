@@ -157,6 +157,23 @@ pub fn set_dpi_request(target: u8, prop: Property, dpi: u16) -> [u8; 6] {
     [target, CMD_SET, p0, p1, v0, v1]
 }
 
+/// Whether a setting the device keeps has a value it can have. The numbers for
+/// [`Property::LIFT_OFF`] are those of the Scimitar RGB Elite.
+fn fits(prop: Property, value: u16) -> bool {
+    match prop {
+        Property::POLL_RATE => (1..=4).contains(&value),
+        Property::LIFT_OFF => (2..=4).contains(&value),
+        Property::ANGLE_SNAP => value <= 1,
+        _ => false,
+    }
+}
+
+/// SET one of the settings above. The device keeps it, so only send a new value.
+pub fn set_kept_request(target: u8, prop: Property, value: u16) -> Option<[u8; 6]> {
+    let ([p0, p1], [v0, v1]) = (prop.0.to_le_bytes(), value.to_le_bytes());
+    fits(prop, value).then_some([target, CMD_SET, p0, p1, v0, v1])
+}
+
 /// Unsolicited input on the event collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
@@ -191,6 +208,8 @@ impl Property {
     pub const POLL_RATE: Self = Self(0x01);
     pub const BRIGHTNESS: Self = Self(0x02);
     pub const MODE: Self = Self(0x03);
+    /// How far up the mouse stops moving the pointer: 2 to 4 (omp).
+    pub const LIFT_OFF: Self = Self(0x06);
     pub const ANGLE_SNAP: Self = Self(0x07);
     pub const SLEEP_ENABLE: Self = Self(0x0D);
     pub const SLEEP_TIMEOUT: Self = Self(0x0E);
@@ -213,12 +232,15 @@ impl Property {
     pub const IDLE: Self = Self(0x40);
     pub const HW_LAYOUT: Self = Self(0x41);
     pub const COARSE_BRIGHTNESS: Self = Self(0x44);
+    /// As in `POLL_RATE` (ckb, not sure).
+    pub const MAX_POLL_RATE: Self = Self(0x96);
 
     pub fn name(self) -> &'static str {
         match self.0 {
             0x01 => "poll rate",
             0x02 => "brightness",
             0x03 => "mode",
+            0x06 => "lift-off distance",
             0x07 => "angle snap",
             0x0D => "sleep enable",
             0x0E => "sleep timeout",
@@ -239,6 +261,7 @@ impl Property {
             0x40 => "idle time",
             0x41 => "hardware layout",
             0x44 => "coarse brightness",
+            0x96 => "fastest poll rate",
             _ => "unknown",
         }
     }

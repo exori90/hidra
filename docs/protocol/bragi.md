@@ -116,7 +116,8 @@ Sources: `ckb` bragi_proto.h for 0x01–0x0D, `olh` for 0x12 and 0x24.
 | `0x01` | poll rate | 1 = 8 ms, 2 = 4 ms, 3 = 2 ms, 4 = 1 ms (`ckb`) |
 | `0x02` | brightness | 0–1000 |
 | `0x03` | mode | 1 = hardware, 2 = software, 4 = sleep (`olh`) (newer keyboards use 6 for software) |
-| `0x07` | angle snap | bool |
+| `0x06` | lift-off distance | 2 to 4 (`omp`); the Scimitar RGB Elite has 2 (observed) |
+| `0x07` | angle snap | bool; 0 (observed) |
 | `0x0D` / `0x0E` | sleep enable / timeout | (`olh`, `hsc`) |
 | `0x0F` | battery level | 0–1000, ÷10 for percent |
 | `0x10` | battery status | 1 charging, 2 discharging, 3 full |
@@ -132,7 +133,7 @@ Sources: `ckb` bragi_proto.h for 0x01–0x0D, `olh` for 0x12 and 0x24.
 | `0x41` | hardware layout | keyboards (ANSI/ISO…) |
 | `0x44` | coarse brightness | keyboards (`ckb`) |
 | `0x46` / `0x47` | sidetone enable / volume | headsets |
-| `0x96` | max poll rate | *unverified*, seen in iCUE logs (`ckb`) |
+| `0x96` | max poll rate | as `0x01`; 4 on the Scimitar RGB Elite (observed) |
 | `0xA6` | mic status | HS80 (`hsc`) |
 
 Battery on wireless headsets can be read **without** switching to software

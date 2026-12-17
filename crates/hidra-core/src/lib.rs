@@ -16,6 +16,7 @@ pub mod lighting;
 pub mod model;
 pub mod panel;
 pub mod processes;
+pub mod settings;
 
 pub use battery::{Battery, ChargeState};
 pub use model::{ButtonGroup, ModelInfo};
@@ -76,16 +77,20 @@ pub trait Driver: Send {
     fn headset(&mut self) -> Option<&mut dyn Headset> {
         None
     }
+
+    /// What the device keeps by itself and the user can set.
+    fn settings(&mut self) -> Option<Box<dyn settings::Settings + '_>> {
+        self.headset().map(|h| Box::new(settings::Simple(h)) as _)
+    }
 }
 
-/// What can be set on a headset.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// What can be set on most headsets.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeadsetInfo {
     /// Loudest sidetone; 0 if it can't be set. Level 0 is off.
     pub sidetone_max: u8,
     /// Possible times for automatic switch-off in minutes, ascending; 0 is
     /// never. Empty if it can't be set.
-    #[serde(default)]
     pub auto_off: Vec<u16>,
 }
 

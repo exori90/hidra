@@ -262,5 +262,11 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **macOS (2026-12-17), experimental, no device tried:** the same as an app in a .dmg
   ([for users](macos.md), [how](architecture.md#macos)). Not signed by Apple: their
   membership costs money each year, so that waits until people use it.
+- **Device settings (0.12.0):** what a device keeps by itself is one list that its driver
+  gives (`hidra_core::settings`), and the window shows it. New: equalizer presets,
+  microphone light, base station screen and microphone volume for the Arctis Pro Wireless;
+  polling rate, lift-off distance and angle snapping for Corsair mice with a cable. Reading
+  them is checked on both real devices, changing them through the app is not yet.
+- **Next:** all settings per game, a battery graph, taking settings to another computer.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.

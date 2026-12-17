@@ -7,14 +7,15 @@
 
 use std::time::Duration;
 
-use hidra_core::{Battery, ChargeState, Driver, Headset, HeadsetInfo, TransportError};
+use hidra_core::settings::{self, Control, Owner, Setting, Settings, Values};
+use hidra_core::{Battery, ChargeState, Driver, TransportError};
+
 use crate::Wire;
 
 const ASK_BATTERY: u8 = 0x40;
 const ASK_STATUS: u8 = 0x41;
-const SET_SIDETONE: u8 = 0x39;
-const SET_AUTO_OFF: u8 = 0x3C;
-/// Keep the settings when the headset is switched off.
+const ASK_SETTINGS: u8 = 0x12;
+/// Keep the settings when the base station is switched off.
 const SAVE: u8 = 0x90;
 /// Second byte of every command.
 const COMMAND: u8 = 0xAA;
@@ -24,9 +25,29 @@ const STATUS_ON: u8 = 0x04;
 /// The battery level goes from 0 to this.
 const BATTERY_FULL: u8 = 4;
 
-const SIDETONE_MAX: u8 = 9;
-/// Sent as the place in this list.
-const AUTO_OFF: [u16; 10] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
+/// One setting: its command, where the answer to [`ASK_SETTINGS`] has it, and how many of
+/// our units one of its units is.
+struct Place {
+    id: &'static str,
+    command: u8,
+    at: usize,
+    unit: u16,
+}
+
+const PLACES: [Place; 7] = [
+    Place { id: settings::SIDETONE, command: 0x39, at: 0, unit: 1 },
+    Place { id: "equalizer", command: 0x2E, at: 3, unit: 1 },
+    Place { id: "mic_light", command: 0x3E, at: 4, unit: 1 },
+    Place { id: settings::AUTO_OFF, command: 0x3C, at: 2, unit: 10 },
+    Place { id: "screen_brightness", command: 0x85, at: 6, unit: 1 },
+    Place { id: "screen_idle", command: 0x89, at: 12, unit: 1 },
+    Place { id: "screen_idle_seconds", command: 0x60, at: 11, unit: 10 },
+];
+
+/// The answer has this many bytes that mean something.
+const SETTINGS_LEN: usize = 20;
+/// The base station misses commands that come closer together.
+const BETWEEN_COMMANDS: Duration = Duration::from_millis(40);
 
 /// How long the base station may take to answer.
 const REPLY_MS: i32 = 200;
@@ -45,8 +66,8 @@ impl<W: Wire> ArctisPro<W> {
         Self { wire }
     }
 
-    /// First byte of the answer, or `None` if there was no clear answer.
-    fn ask(&mut self, question: u8) -> Result<Option<u8>, TransportError> {
+    /// The answer, or `None` if there was no clear one.
+    fn ask(&mut self, question: u8) -> Result<Option<Vec<u8>>, TransportError> {
         for attempt in 0..TRIES {
             if attempt > 0 {
                 std::thread::sleep(BETWEEN_TRIES);
@@ -56,38 +77,85 @@ impl<W: Wire> ArctisPro<W> {
             self.wire.write(&[question, COMMAND])?;
             let answer = self.wire.read(REPLY_MS)?;
             if !answer.is_empty() && self.wire.read(QUIET_MS)?.is_empty() {
-                return Ok(Some(answer[0]));
+                return Ok(Some(answer));
             }
         }
         Ok(None)
     }
 
-    fn set(&mut self, what: u8, value: u8) -> Result<(), TransportError> {
-        self.wire.write(&[what, COMMAND, value])?;
-        self.wire.write(&[SAVE, COMMAND])
+    fn command(&mut self, command: &[u8]) -> Result<(), TransportError> {
+        self.wire.write(command)?;
+        std::thread::sleep(BETWEEN_COMMANDS);
+        Ok(())
     }
 }
 
-impl<W: Wire> Headset for ArctisPro<W> {
-    fn info(&self) -> HeadsetInfo {
-        HeadsetInfo { sidetone_max: SIDETONE_MAX, auto_off: AUTO_OFF.to_vec() }
+fn choice(names: &[&str]) -> Control {
+    Control::Choice((0..).zip(names.iter().map(|n| n.to_string())).collect())
+}
+
+impl<W: Wire> Settings for ArctisPro<W> {
+    fn owner(&self) -> Owner {
+        Owner::Headset
     }
 
-    fn set_sidetone(&mut self, level: u8) -> Result<(), TransportError> {
-        self.set(SET_SIDETONE, level.min(SIDETONE_MAX))
+    fn list(&self) -> Vec<Setting> {
+        let presets = choice(&["Balanced", "Immersion", "Performance", "Entertainment", "Music", "Voice", "Profile 1 (your own)"]);
+        let idle = (30..=600).step_by(30).map(|s| {
+            let text = match (s / 60, s % 60) {
+                (0, s) => format!("{s} seconds"),
+                (1, 0) => "1 minute".into(),
+                (m, 0) => format!("{m} minutes"),
+                (m, _) => format!("{m}½ minutes"),
+            };
+            (s, text)
+        });
+        vec![
+            settings::sidetone(9),
+            Setting::new("equalizer", "equalizer", "The presets in the base station.", 0, presets),
+            Setting::new("mic_light", "microphone light", "How bright it shows that the microphone is muted.", 10, Control::Level(10)),
+            settings::auto_off(&[0, 10, 20, 30, 40, 50, 60, 70, 80, 90]),
+            Setting::new("screen_brightness", "screen brightness", "Of the base station.", 10, Control::Level(10)),
+            Setting::new("screen_idle", "idle screen", "What the base station shows when you leave it alone.", 0, choice(&["The same, but dim", "Nothing", "A screen saver"])),
+            Setting::new("screen_idle_seconds", "idle time", "How long the screen waits for that.", 90, Control::Choice(idle.collect())),
+        ]
     }
 
-    fn set_auto_off(&mut self, minutes: u16) -> Result<(), TransportError> {
-        self.set(SET_AUTO_OFF, self.info().nearest_auto_off(minutes).0 as u8)
+    fn read(&mut self) -> Result<Values, TransportError> {
+        // The idle time is never 0, but is in the answers to the other questions.
+        let Some(a) = self.ask(ASK_SETTINGS)?.filter(|a| a.len() >= SETTINGS_LEN && a[11] != 0) else { return Ok(Values::new()) };
+        let list = self.list();
+        let values = PLACES.iter().map(|p| (p.id, u16::from(a[p.at]) * p.unit));
+        Ok(values.filter(|(id, v)| list.iter().any(|s| s.id == *id && s.has(*v))).map(|(id, v)| (id.into(), v)).collect())
+    }
+
+    fn set(&mut self, id: &str, value: u16) -> Result<(), TransportError> {
+        let setting = self.list().into_iter().find(|s| s.id == id);
+        let (Some(s), Some(p)) = (setting, PLACES.iter().find(|p| p.id == id)) else { return Err(TransportError(format!("no setting {id}"))) };
+        self.command(&[p.command, COMMAND, (s.fit(value) / p.unit) as u8])
+    }
+
+    fn keep(&mut self) -> Result<(), TransportError> {
+        self.command(&[SAVE, COMMAND])
+    }
+
+    /// The base station has them, not the headset.
+    fn anytime(&self) -> bool {
+        true
+    }
+
+    /// The other half of the base station.
+    fn microphone(&self) -> Option<(u16, u16)> {
+        Some((0x1038, 0x1294))
     }
 }
 
 impl<W: Wire> Driver for ArctisPro<W> {
     fn battery(&mut self) -> Result<Option<Battery>, TransportError> {
-        Ok(match self.ask(ASK_STATUS)? {
+        Ok(match self.ask(ASK_STATUS)?.map(|a| a[0]) {
             None => None,
             Some(STATUS_OFF) => Some(Battery { percent: None, state: ChargeState::Disconnected }),
-            Some(STATUS_ON) => self.ask(ASK_BATTERY)?.filter(|l| *l <= BATTERY_FULL).map(|l| Battery {
+            Some(STATUS_ON) => self.ask(ASK_BATTERY)?.map(|a| a[0]).filter(|l| *l <= BATTERY_FULL).map(|l| Battery {
                 percent: Some(l * (100 / BATTERY_FULL)),
                 // The battery is charged outside the headset.
                 state: ChargeState::Discharging,
@@ -100,8 +168,8 @@ impl<W: Wire> Driver for ArctisPro<W> {
         100 / BATTERY_FULL
     }
 
-    fn headset(&mut self) -> Option<&mut dyn Headset> {
-        Some(self)
+    fn settings(&mut self) -> Option<Box<dyn Settings + '_>> {
+        Some(Box::new(self))
     }
 }
 
@@ -128,7 +196,7 @@ mod tests {
 
     impl Wire for Fake {
         fn write(&mut self, p: &[u8]) -> Result<(), TransportError> {
-            if !matches!(p, [0x40 | 0x41, ..]) {
+            if !matches!(p, [0x40 | 0x41 | 0x12, ..]) {
                 self.set.push(p.to_vec());
                 return Ok(());
             }
@@ -136,6 +204,8 @@ mod tests {
                 [0x41, 0xAA] if self.on => report(&[4, 2]),
                 [0x41, 0xAA] => report(&[2]),
                 [0x40, 0xAA] => report(&[self.level]),
+                // Seen on a real one.
+                [0x12, 0xAA] => report(&[0, 1, 0, 0, 10, 1, 10, 0, 0, 0, 0, 9, 0, 0, 0, 6, 6, 6, 6, 6]),
                 other => panic!("unexpected command {other:02X?}"),
             };
             if self.strays > 0 {
@@ -163,12 +233,30 @@ mod tests {
         assert_eq!(battery(true, 9, 0), None);
     }
 
+    fn pro(strays: u32) -> ArctisPro<Fake> {
+        ArctisPro::new(Fake { on: true, level: 4, strays, set: Vec::new(), queue: VecDeque::new() })
+    }
+
     #[test]
-    fn settings_are_limited_and_saved() {
-        let mut h = ArctisPro::new(Fake { on: true, level: 4, strays: 0, set: Vec::new(), queue: VecDeque::new() });
-        h.set_sidetone(200).unwrap();
-        h.set_auto_off(30).unwrap();
-        assert_eq!(h.wire.set, [vec![0x39, 0xAA, 9], vec![0x90, 0xAA], vec![0x3C, 0xAA, 3], vec![0x90, 0xAA]]);
+    fn settings_are_limited() {
+        let mut h = pro(0);
+        for (id, value) in [("sidetone", 200), ("auto_off_minutes", 35), ("equalizer", 6), ("mic_light", 4), ("screen_brightness", 99), ("screen_idle", 1), ("screen_idle_seconds", 600)] {
+            h.set(id, value).unwrap();
+        }
+        h.keep().unwrap();
+        assert!(h.set("volume", 1).is_err());
+        let set = [[0x39, 9], [0x3C, 3], [0x2E, 6], [0x3E, 4], [0x85, 10], [0x89, 1], [0x60, 60]];
+        assert_eq!(h.wire.set[..7], set.map(|[c, v]| vec![c, 0xAA, v]));
+        assert_eq!(h.wire.set[7..], [[0x90, 0xAA]]);
+    }
+
+    #[test]
+    fn it_says_how_it_is_set() {
+        let want = [("sidetone", 0), ("auto_off_minutes", 0), ("equalizer", 0), ("mic_light", 10), ("screen_brightness", 10), ("screen_idle", 0), ("screen_idle_seconds", 90)];
+        let want: Values = want.map(|(id, v)| (id.to_string(), v)).into();
+        assert_eq!(pro(0).read().unwrap(), want);
+        assert_eq!(pro(2).read().unwrap(), want);
+        assert_eq!(pro(99).read().unwrap(), Values::new());
     }
 
     #[test]

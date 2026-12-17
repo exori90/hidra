@@ -184,10 +184,11 @@ pub fn discover(api: &HidApi, notify: &Notify) -> Found {
                         });
                     }
                 } else {
+                    let is_mouse = model(dev.pid).is_some_and(|m| m.kind == Kind::Mouse);
                     devices.push(Device {
                         key: key(0x08),
                         name,
-                        driver: Box::new(me),
+                        driver: Box::new(if is_mouse { me.for_mouse() } else { me }),
                         mouse: mouse(dev.pid, BragiControl { transport: t.clone(), target: bragi::TARGET_SELF, packet_size, receiver: None }, event_collection(api, &dev)),
                     });
                 }

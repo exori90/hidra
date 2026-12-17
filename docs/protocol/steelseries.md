@@ -19,11 +19,27 @@ Commands go to `0x1290` MI_00 and are padded with zeros.
 |---|---|---|---|
 | `40 AA` | battery | `[level]`, 0 to 4 | hsc, observed |
 | `41 AA` | status | `04 02` = headset on; `02` = off | hsc; on observed, off not |
-| `39 AA nn` | sidetone, 0 to 9 | ? | hsc, not tried |
-| `3C AA nn` | switch off after nn × 10 minutes, 0 = never | ? | hsc, not tried |
+| `39 AA nn` | sidetone, 0 to 9 | ? | hsc, observed |
+| `3C AA nn` | switch off after nn × 10 minutes, 0 = never | ? | hsc, observed |
+| `2E AA nn` | equalizer: 0 Balanced, 1 Immersion, 2 Performance, 3 Entertainment, 4 Music, 5 Voice, 6 the user's own | ? | claw (names *unverified*), observed |
+| `3E AA nn` | light of the muted microphone, 0 to 10 | ? | asm, observed |
+| `85 AA nn` | screen brightness, 0 to 10 | ? | asm, observed |
+| `89 AA nn` | idle screen: 0 dim, 1 off, 2 screen saver | ? | asm, observed |
+| `60 AA nn` | idle time, nn × 10 seconds, 3 to 60 in steps of 3 | ? | asm, observed |
+| `12 AA` | how all of this is set | see below | observed |
 | `90 AA` | keep the settings | ? | hsc, not tried |
 
-No command is known that reads the sidetone or the switch-off time back.
+"Observed" for a setting means that the answer to `12 AA` changed with it (2026-12-17),
+not that somebody heard or saw it. Commands need about 35 ms between them.
+
+The answer to `12 AA`, by place: 0 sidetone, 1 always 1 (perhaps the volume limiter),
+2 switch-off time, 3 equalizer, 4 microphone light, 6 screen brightness, 11 idle time,
+12 idle screen, 15 to 19 the five equalizer bands (100, 300, 900, 2500 and 8000 Hz,
+6 = flat), which follow the preset. It comes from the base station, so also while the
+headset is off.
+
+The headset has no microphone volume; on Windows Hidra sets the recording level of its sound
+device (`1038:1294`). Setting single equalizer bands (`83 AA`) is not decoded (cham).
 
 **Answers don't name their question.** SteelSeries GG asks three things every
 5 s, and every program that has the device open gets all answers (observed:
