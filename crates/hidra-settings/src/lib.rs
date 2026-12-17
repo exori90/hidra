@@ -2,6 +2,7 @@
 //! shortly after each change; the tray app applies the file at once.
 
 mod actions;
+mod batteries;
 mod buttons;
 mod dpi;
 mod general;
@@ -11,12 +12,13 @@ mod lighting;
 mod macros;
 pub mod platform;
 mod record;
+mod share;
 pub mod theme;
 mod welcome;
 
 use std::path::PathBuf;
 
-use hidra_config::{crash, mice};
+use hidra_config::{battery, crash, mice};
 use hidra_config::status::{self, Status};
 use hidra_config::devices::{self, DeviceSettings};
 use hidra_config::{Config, ProfileConfig};
@@ -40,11 +42,12 @@ enum Page {
     Dpi,
     Sensor,
     Headset,
+    Battery,
     Hotkeys,
     General,
 }
 
-const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Sensor, "Sensor"), (Page::Headset, "Headset"), (Page::Hotkeys, "Hotkeys"), (Page::General, "General")];
+const PAGES: &[(Page, &str)] = &[(Page::Buttons, "Buttons"), (Page::Macros, "Macros"), (Page::Lighting, "Lighting"), (Page::Dpi, "DPI"), (Page::Sensor, "Sensor"), (Page::Headset, "Headset"), (Page::Battery, "Battery"), (Page::Hotkeys, "Hotkeys"), (Page::General, "General")];
 
 pub struct SettingsApp {
     path: PathBuf,
@@ -67,6 +70,8 @@ pub struct SettingsApp {
     buttons: buttons::State,
     macros: macros::State,
     hotkeys: hotkeys::State,
+    batteries: batteries::State,
+    sharing: Option<share::Sharing>,
     /// `None` when nobody asked the system (tests).
     tray_running: Option<bool>,
     had_focus: bool,
@@ -103,6 +108,8 @@ impl SettingsApp {
             buttons: buttons::State::default(),
             macros: macros::State::default(),
             hotkeys: hotkeys::State::default(),
+            batteries: batteries::State::default(),
+            sharing: None,
             tray_running: None,
             had_focus: false,
             update: general::Update::default(),
@@ -147,6 +154,7 @@ impl SettingsApp {
 
     fn look_for_devices(&mut self) {
         self.devices = devices::load(&devices::path());
+        self.batteries.batteries = battery::load(&battery::path());
         self.set_mice(mice::load(&mice::path()));
         self.status = status::load(&status::path());
     }
@@ -172,6 +180,7 @@ impl SettingsApp {
             Page::Dpi => self.mice.get(self.mouse).is_some_and(|m| m.dpi_range.is_some()),
             Page::Sensor => self.kept_by_mouse().is_some(),
             Page::Headset => self.kept_by_headset().is_some(),
+            Page::Battery => self.batteries.batteries.iter().any(|b| !b.log.is_empty()),
             Page::Hotkeys | Page::General => true,
         }
     }
@@ -186,6 +195,22 @@ impl SettingsApp {
     pub fn with_devices(mut self, devices: Vec<DeviceSettings>) -> Self {
         self.devices = devices;
         self
+    }
+
+    pub fn with_batteries(mut self, batteries: Vec<battery::History>) -> Self {
+        self.batteries.batteries = batteries;
+        self
+    }
+
+    /// Show what a profile in a file does, to add it.
+    pub fn open_profile(&mut self, path: &std::path::Path) {
+        match share::Shared::read(path) {
+            Ok(shared) => {
+                self.save_error = None;
+                self.sharing = Some(share::Sharing::In { shared, programs: false });
+            }
+            Err(e) => self.save_error = Some(e),
+        }
     }
 
     fn kept_by_headset(&self) -> Option<&DeviceSettings> {
@@ -248,7 +273,7 @@ impl SettingsApp {
         }
         self.had_focus = focused;
         let time = ui.input(|i| i.time);
-        let changes = self.welcome || matches!(self.page, Page::Sensor | Page::Headset);
+        let changes = self.welcome || matches!(self.page, Page::Sensor | Page::Headset | Page::Battery);
         if changes && self.tray_running.is_some() && time - self.looked_at > 1.0 {
             self.looked_at = time;
             self.tray_running = Some(platform::tray_running());
@@ -289,10 +314,12 @@ impl SettingsApp {
                         self.headset_page(ui, &d);
                     }
                 }
+                (Page::Battery, _) => batteries::show(self, ui),
                 (Page::Hotkeys, _) => hotkeys::show(self, ui),
                 _ => general::show(self, ui),
             }
         });
+        share::dialog(self, ui);
 
         let now = ui.input(|i| i.time);
         if self.cfg != before {

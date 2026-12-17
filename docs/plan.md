@@ -270,6 +270,9 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Profiles for everything and quick switching (0.13.0):** a program can have its own DPI,
   lighting and equalizer; buttons and hotkeys switch the profile or the equalizer, with a
   popup. Not yet seen on a real device.
-- **Next:** a battery graph, taking settings to another computer.
+- **Battery history and sharing profiles (0.14.0):** a Battery page with a graph and the time
+  left, and profiles as `.hidra` files. The estimate hasn't been compared with a real
+  battery yet.
+- **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.

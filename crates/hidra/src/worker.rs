@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::history::Recorder;
 use hidra_core::binds::{self, Action, DpiAction, KeyboardAction, Profile, Switch};
 use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
 use hidra_core::settings::{Control, Values, EQUALIZER};
@@ -595,6 +596,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
     let mut choice = Choice::default();
     choice.look(&cfg, None);
     let mut passing = AllPassing::new();
+    let mut history = Recorder::load();
 
     'main: loop {
         let busy = held.iter().any(|h| !h.binders.is_empty());
@@ -719,7 +721,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                         None => known.push(s),
                     }
                 }
-                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery, step: d.driver.battery_step() });
+                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery, step: d.driver.battery_step(), left: None });
             }
         }
 
@@ -758,11 +760,13 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
         let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));
         let secs = if low { cfg.poll_seconds_low } else { cfg.poll_seconds };
         next_poll = Instant::now() + Duration::from_secs(secs);
+        history.record(&mut snap, secs);
         if out.send(News::Snapshot(snap)).is_err() {
             break;
         }
         wake();
     }
+    history.save();
     // What was only for a while goes back.
     pass_all(&mut held, &mut known, &Config { profiles: Vec::new(), ..cfg }, &Choice::default(), &mut passing);
     drop(held);

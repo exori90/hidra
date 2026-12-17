@@ -12,6 +12,8 @@ pub struct DeviceState {
     pub battery: Option<Battery>,
     /// Percent between two levels the device can report.
     pub step: u8,
+    /// Seconds of use left, if that is known.
+    pub left: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -66,6 +68,18 @@ impl Snapshot {
         paused.chain(denied).chain(self.devices.iter().map(DeviceState::line)).collect()
     }
 
+    /// The same with how long the batteries will last, for which a tooltip has no room.
+    pub fn menu(&self) -> Vec<String> {
+        let mut lines = self.lines();
+        let first = lines.len().saturating_sub(self.devices.len());
+        for (line, d) in lines[first..].iter_mut().zip(&self.devices) {
+            if let Some(s) = d.left {
+                *line += &format!(", {}", hidra_config::battery::left_text(s));
+            }
+        }
+        lines
+    }
+
     pub fn tooltip(&self) -> String {
         let mut t = self.lines().join("\n");
         // Windows limits tray tooltips to 127 characters.
@@ -115,6 +129,7 @@ mod tests {
                 name: "Mouse".into(),
                 battery: Some(Battery { percent: Some(p), state: s }),
                 step: 1,
+                left: None,
             }],
             ..Snapshot::default()
         }

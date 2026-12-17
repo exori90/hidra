@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use hidra_config::battery::{self, History};
 use hidra_config::devices::DeviceSettings;
 use hidra_config::status::{Paused, Status};
 use hidra_config::{load_from, Effect, Values};
@@ -47,7 +48,28 @@ fn start_with(builder: HarnessBuilder<SettingsApp>, path: &Path, mice: &[&str]) 
         settings: vec![Setting::new("polling_rate", "polling rate", "How often the mouse reports.", 1000, Control::Choice(rates.into()))],
         ..headset.clone()
     };
-    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]))
+    run(builder, SettingsApp::open(path.into()).with_mice(mice).with_devices(vec![mouse, headset]).with_batteries(batteries()))
+}
+
+/// Four days of a mouse that was charged once, and of a headset with four levels.
+fn batteries() -> Vec<History> {
+    let (mut mouse, mut headset) = (History::new("Dark Core RGB Pro", 1), History::new("Arctis Pro Wireless", 25));
+    let now = battery::now();
+    let start = now - 4 * battery::DAY + 11 * 3600;
+    let (mut level, mut charging) = (6400, false);
+    for t in (start..=now).step_by(60) {
+        let hour = (t - start) / 3600 % 24;
+        if hour >= 14 {
+            continue;
+        }
+        charging = if charging { level < 10_000 } else { level < 1500 };
+        level = if charging { level + 60 } else { level - 4 };
+        mouse.add(t, (level / 100) as u8, charging, 150);
+        if hour < 6 {
+            headset.add(t, 100 - 25 * ((t - start) / battery::DAY) as u8, false, 150);
+        }
+    }
+    vec![mouse, headset]
 }
 
 fn run(builder: HarnessBuilder<SettingsApp>, app: SettingsApp) -> Window {
@@ -334,6 +356,49 @@ fn switching_with_a_button_and_a_hotkey() {
 }
 
 #[test]
+fn a_profile_from_a_file() {
+    let path = temp_config("share");
+    std::fs::write(&path, GAME).unwrap();
+    let file = path.with_file_name("Friend.hidra");
+    std::fs::write(&file, "hidra_profile = 1\n[profile]\napps = [\"game.exe\"]\n[profile.binds]\n\"Side 1\" = \"F5\"\n\"Side 2\" = \"launch:C:/a.exe\"\n").unwrap();
+    let mut w = window(&path);
+    w.state_mut().open_profile(&path);
+    w.run_steps(3);
+    w.get_by_label_contains("isn't a profile from Hidra");
+    for add in [false, true] {
+        w.state_mut().open_profile(&file);
+        w.run_steps(3);
+        w.get_by_label("Side 2: Open C:/a.exe");
+        w.get_by_label_contains("You have a profile for game.exe already");
+        click(&mut w, if add { "Add the profile" } else { "Cancel" });
+        assert_eq!(w.state().config().profiles.len(), if add { 3 } else { 2 });
+    }
+    wait(&mut w);
+    let p = &load_from(&path).unwrap().profiles[2];
+    assert_eq!((p.name.as_str(), p.binds.len(), p.apps.len()), ("Friend", 1, 0), "no program opens without being asked for");
+    w.get_by_label("Side 1: F5");
+    click(&mut w, "Share");
+    click(&mut w, "Save this profile as a file");
+    w.get_by_label("Share \"Friend\"");
+    clean(&path);
+}
+
+#[test]
+fn batteries_have_a_page() {
+    let path = temp_config("battery");
+    let mut w = window(&path);
+    click(&mut w, "Battery");
+    w.get_by_label("Battery of Arctis Pro Wireless");
+    for span in ["Day", "Month"] {
+        click(&mut w, span);
+    }
+    w.get_by_label("Battery of Dark Core RGB Pro").hover();
+    w.run_steps(3);
+    assert!(!path.exists());
+    clean(&path);
+}
+
+#[test]
 fn sensor_settings_of_the_shown_mouse() {
     let path = temp_config("sensor");
     let mut w = start_with(Harness::builder(), &path, &["Scimitar RGB Elite (Bragi)"]);
@@ -423,6 +488,13 @@ fn pictures() {
         w.key_press_modifiers(Modifiers { ctrl: true, alt: true, ..Modifiers::NONE }, Key::P);
         w.run_steps(3);
         shot(&mut w, "hotkeys");
+        click(&mut w, "Battery");
+        shot(&mut w, "battery");
+        click(&mut w, "Buttons");
+        click(&mut w, "Share");
+        click(&mut w, "Save this profile as a file");
+        shot(&mut w, "share");
+        click(&mut w, "Cancel");
         click(&mut w, "General");
         shot(&mut w, "general");
         let found = ["Basilisk V3 Pro", "K95 Platinum XT", "Arctis Pro Wireless"].map(String::from).to_vec();

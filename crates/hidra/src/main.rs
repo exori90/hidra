@@ -9,6 +9,7 @@
 
 mod brands;
 mod dpi;
+mod history;
 mod hotkeys;
 mod icon;
 #[cfg_attr(target_os = "linux", path = "input_linux.rs")]
@@ -179,7 +180,7 @@ fn main() {
             };
             view.tooltip = snap.tooltip();
             view.icon = tray::picture(snap.lowest(), cfg.low_battery_percent);
-            view.lines = snap.lines();
+            view.lines = snap.menu();
             for msg in notifier.check(&snap, cfg.low_battery_percent) {
                 tracing::info!("low battery: {msg}");
                 sys::toast("Low battery", &msg);

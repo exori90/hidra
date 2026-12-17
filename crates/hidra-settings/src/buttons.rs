@@ -8,7 +8,7 @@ use hidra_core::ModelInfo;
 use eframe::egui::{self, text::{LayoutJob, TextWrapping}, Align, Color32, FontId, Id, Modal, RichText, TextFormat, TextStyle};
 
 use crate::actions::{self, describe, kind, Kind, KINDS};
-use crate::{bind_key, platform, record, theme, SettingsApp};
+use crate::{bind_key, platform, record, share, theme, SettingsApp};
 
 #[derive(Default)]
 pub struct State {
@@ -26,7 +26,7 @@ pub struct State {
 }
 
 impl State {
-    fn select_profile(&mut self, i: usize) {
+    pub fn select_profile(&mut self, i: usize) {
         self.profile = i;
         self.name = None;
         self.pending = None;
@@ -92,22 +92,23 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui, model: &'static ModelInfo)
 pub fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
     app.buttons.profile = app.buttons.profile.min(app.cfg.profiles.len() - 1);
     let titles: Vec<_> = (0..app.cfg.profiles.len()).map(|i| app.cfg.profile_title(i)).collect();
-    let st = &mut app.buttons;
     ui.horizontal_wrapped(|ui| {
         ui.label(format!("{title} for:"));
         for (i, title) in titles.iter().enumerate() {
-            if ui.add(egui::Button::new(title).selected(st.profile == i)).clicked() {
-                st.select_profile(i);
+            if ui.add(egui::Button::new(title).selected(app.buttons.profile == i)).clicked() {
+                app.buttons.select_profile(i);
             }
         }
         if ui.button("+ Add a program").on_hover_text("Give a game or program its own buttons, lights and more").clicked() {
-            st.adding = Some((None, platform::open_programs()));
+            app.buttons.adding = Some((None, platform::open_programs()));
         }
         if ui.button("+ Add a profile").on_hover_text("One without a program, for when you switch to it yourself").clicked() {
             let i = add_profile(&mut app.cfg.profiles, "Profile 1", Vec::new());
-            st.select_profile(i);
+            app.buttons.select_profile(i);
         }
+        share::button(app, ui);
     });
+    let st = &mut app.buttons;
     let i = st.profile;
     if i == 0 {
         return;
@@ -156,10 +157,15 @@ fn is_taken(profiles: &[ProfileConfig], name: &str, but: Option<usize>) -> bool 
         || profiles.iter().enumerate().any(|(i, p)| Some(i) != but && p.name.trim().eq_ignore_ascii_case(name))
 }
 
+/// This name, or with a number if there is a profile that has it.
+pub fn free_name(profiles: &[ProfileConfig], name: &str) -> String {
+    let base = name.trim_end_matches(" 1");
+    std::iter::once(name.to_string()).chain((2..).map(|n| format!("{base} {n}"))).find(|n| !is_taken(profiles, n, None)).unwrap_or_default()
+}
+
 /// A copy of the buttons for all programs, with a name that is free.
 fn add_profile(profiles: &mut Vec<ProfileConfig>, name: &str, apps: Vec<String>) -> usize {
-    let base = name.trim_end_matches(" 1");
-    let name = std::iter::once(name.to_string()).chain((2..).map(|n| format!("{base} {n}"))).find(|n| !is_taken(profiles, n, None)).unwrap_or_default();
+    let name = free_name(profiles, name);
     let binds = profiles.first().map(|p| p.binds.clone()).unwrap_or_default();
     profiles.push(ProfileConfig { name, apps, binds, ..ProfileConfig::default() });
     profiles.len() - 1
@@ -167,7 +173,7 @@ fn add_profile(profiles: &mut Vec<ProfileConfig>, name: &str, apps: Vec<String>)
 
 /// Change the buttons and hotkeys that switch to the profile `old`: to another name, or
 /// take them away.
-fn rebind(cfg: &mut Config, old: &str, new: Option<&str>) {
+pub fn rebind(cfg: &mut Config, old: &str, new: Option<&str>) {
     let is_old = |a: &str| a.trim().get(..8).is_some_and(|p| p.eq_ignore_ascii_case("profile:")) && a.trim()[8..].trim().eq_ignore_ascii_case(old.trim());
     for binds in cfg.profiles.iter_mut().map(|p| &mut p.binds).chain([&mut cfg.hotkeys]) {
         match new {

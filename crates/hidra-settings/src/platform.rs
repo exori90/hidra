@@ -181,4 +181,13 @@ mod imp {
 /// How people here say "start at login".
 pub const AUTOSTART: &str = if cfg!(windows) { "Start with Windows" } else { "Start at login" };
 
+/// Where to save a profile. Asks before replacing a file.
+pub fn save_profile(name: &str) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_title("Save the profile").set_file_name(name).add_filter("Hidra profiles", &[crate::share::EXTENSION]).save_file()
+}
+
+pub fn pick_profile() -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_title("Choose a profile").add_filter("Hidra profiles", &[crate::share::EXTENSION]).pick_file()
+}
+
 pub use imp::*;

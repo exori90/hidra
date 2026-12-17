@@ -9,6 +9,7 @@ pub mod autostart;
 #[cfg(target_os = "macos")]
 #[path = "macos/autostart.rs"]
 pub mod autostart;
+pub mod battery;
 pub mod crash;
 pub mod devices;
 #[cfg(target_os = "linux")]
@@ -189,7 +190,8 @@ impl ProfileConfig {
         }
     }
 
-    fn lights(&mut self) -> [&mut Option<LightingConfig>; 5] {
+    /// For each kind of device, in the order of [`Config::lights`].
+    pub fn lights(&mut self) -> [&mut Option<LightingConfig>; 5] {
         [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting, &mut self.headset_lighting]
     }
 
@@ -254,7 +256,7 @@ impl Config {
         c
     }
 
-    fn lights(&mut self) -> [&mut LightingConfig; 5] {
+    pub fn lights(&mut self) -> [&mut LightingConfig; 5] {
         [&mut self.lighting, &mut self.keyboard_lighting, &mut self.mousepad_lighting, &mut self.stand_lighting, &mut self.headset_lighting]
     }
 

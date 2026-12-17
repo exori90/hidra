@@ -194,6 +194,14 @@ others.
   changed on the headset meanwhile.
 - **Hotkeys** come from the crate `global-hotkey` (`RegisterHotKey`, X11, Carbon). The worker
   does the switching, since it can change several devices.
+- **Battery history** (`hidra-config/src/battery.rs`): the tray writes each level and how
+  long it lasted to `%LOCALAPPDATA%\Hidra\battery-history.toml`, for 31 days. The time left
+  comes from how long earlier levels lasted, and only counts time the device was on. A
+  headset with four levels needs to go down two of them first.
+- **Shared profiles** (`hidra-settings/src/share.rs`): one profile and its macros as TOML, in
+  a `.hidra` file. The window shows all that a file does before adding it, leaves out what
+  opens programs unless asked, and drops what it doesn't know. `hidra_profile` is the
+  version of the format; a higher one is refused.
 - **Popup** (`popup.rs`): a layered window that takes neither focus nor clicks. Programs in
   exclusive full screen cover it. On Linux and macOS it is a notice of the system.
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to

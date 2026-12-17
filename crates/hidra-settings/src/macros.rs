@@ -67,7 +67,7 @@ fn rebind(cfg: &mut Config, old: &str, new: Option<&str>) {
     }
 }
 
-fn rename(cfg: &mut Config, old: &str, new: &str) {
+pub fn rename(cfg: &mut Config, old: &str, new: &str) {
     if let Some(m) = cfg.macros.remove(old) {
         cfg.macros.insert(new.into(), m);
         rebind(cfg, old, Some(new));
