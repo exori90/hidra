@@ -66,6 +66,19 @@ pub fn never_focus(window: Window) -> Result<()> {
     Ok(())
 }
 
+/// Where the pointer is on the screen, in pixels. `None` without X11.
+pub fn pointer() -> Option<[f32; 2]> {
+    thread_local! {
+        // Asked for again and again while something is dragged.
+        static DESKTOP: Option<Desktop> = Desktop::open().ok();
+    }
+    DESKTOP.with(|d| {
+        let d = d.as_ref()?;
+        let p = d.x.query_pointer(d.root).ok()?.reply().ok()?;
+        Some([p.root_x.into(), p.root_y.into()])
+    })
+}
+
 /// Names of the programs with a window, sorted.
 pub fn open_programs() -> Vec<String> {
     let names = |d: Desktop| Ok(d.numbers(d.root, "_NET_CLIENT_LIST")?.into_iter().filter_map(|w| d.program(w)).collect());

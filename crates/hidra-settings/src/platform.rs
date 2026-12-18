@@ -159,11 +159,15 @@ mod imp {
         true
     }
 
-    /// Only Windows needs these two.
+    /// Where the pointer is, in pixels, if we have to move the widget ourselves.
     pub fn pointer() -> Option<[f32; 2]> {
+        #[cfg(target_os = "linux")]
+        return desktop::pointer();
+        #[cfg(target_os = "macos")]
         None
     }
 
+    /// Only Windows needs this.
     pub fn style_widget() {}
 
     /// Be the only settings window, or bring the one there is to the front.

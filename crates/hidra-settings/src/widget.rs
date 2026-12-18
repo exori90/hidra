@@ -116,8 +116,9 @@ impl Widget {
         self.pressed = None;
         let Some(at) = corner(ctx) else { return };
         self.moved = Some((at, 0));
-        if cfg!(windows) {
-            // Windows would bring it to the front, away from the game.
+        if cfg!(windows) || platform::pointer().is_some() {
+            // Windows would bring it to the front, away from the game, and not every window
+            // manager on Linux moves a window of this kind.
             let ppp = ctx.pixels_per_point();
             let seen = last_pos(ctx).map(|p| [at[0] + p.x * ppp, at[1] + p.y * ppp]);
             // Where the pointer was a moment ago is near enough.

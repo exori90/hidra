@@ -218,8 +218,9 @@ others.
   starts it when the answer turns to yes, and it closes by itself within a second of a no,
   so nothing runs while it doesn't show. Its place is in `widget-place.toml` next to the
   log, as the corner nearest to a corner of the screen, so it grows away from the edge.
-  On Windows it never takes the keyboard (`WS_EX_NOACTIVATE`), and follows the pointer by
-  itself, as Windows moves such a window only once it is let go. On Wayland it runs through
+  It never takes the keyboard (`WS_EX_NOACTIVATE`, and on X11 the window type, user time
+  and input hint), and follows the pointer by itself, as Windows moves such a window only
+  once it is let go and some window managers not at all. On Wayland it runs through
   XWayland, because Wayland lets no window choose its place or stay on top. The panel and
   the widget coming to the front change no profile.
 - **Battery notices** (`state.rs`): a warning at the first level and one at the second,
