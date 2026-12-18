@@ -19,16 +19,51 @@ pub enum Effect {
     /// The rainbow from the first to the last LED, or from left to right over a
     /// keyboard, moving.
     Rainbow,
+    /// The chosen colours, as bright as the sound playing. Over a keyboard, a bar from
+    /// left to right.
+    Music,
+    /// The colours on the screen, from left to right over a keyboard.
+    Screen,
 }
 
 impl Effect {
     pub fn animated(self) -> bool {
-        matches!(self, Self::Breathing | Self::Cycle | Self::Rainbow)
+        matches!(self, Self::Breathing | Self::Cycle | Self::Rainbow | Self::Music | Self::Screen)
     }
 
     /// Whether the chosen colours matter.
     pub fn uses_colors(self) -> bool {
-        matches!(self, Self::Static | Self::Breathing)
+        matches!(self, Self::Static | Self::Breathing | Self::Music)
+    }
+
+    /// Whether it follows what the computer plays or shows, as [`Live`] says.
+    pub fn live(self) -> bool {
+        matches!(self, Self::Music | Self::Screen)
+    }
+}
+
+/// What the music and screen effects follow. The same for every device, so they go
+/// together.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Live {
+    /// How loud it is now, from 0 to 1.
+    pub level: f32,
+    /// The colours of the screen in columns, from left to right.
+    pub screen: Vec<[u8; 3]>,
+}
+
+impl Live {
+    /// The screen at `along` from the left (0 to 1), or all of it with `None`.
+    fn screen_at(&self, along: Option<f32>) -> [u8; 3] {
+        let n = self.screen.len();
+        match along {
+            _ if n == 0 => [0; 3],
+            Some(a) => self.screen[((a * n as f32) as usize).min(n - 1)],
+            None => {
+                let sum = self.screen.iter().fold([0u32; 3], |s, c| [0, 1, 2].map(|i| s[i] + u32::from(c[i])));
+                sum.map(|v| (v / n as u32) as u8)
+            }
+        }
     }
 }
 
@@ -40,6 +75,11 @@ const CYCLE_SECONDS: f32 = 10.0;
 /// `positions` says for each LED how far along the rainbow it is, 0 to 255;
 /// empty if they are evenly spread.
 pub fn frame(effect: Effect, colors: &[[u8; 3]], positions: &[u8], brightness: u8, t: f32) -> Option<Vec<[u8; 3]>> {
+    frame_live(effect, colors, positions, brightness, t, &Live::default())
+}
+
+/// The same, for the effects that follow the music or the screen.
+pub fn frame_live(effect: Effect, colors: &[[u8; 3]], positions: &[u8], brightness: u8, t: f32, live: &Live) -> Option<Vec<[u8; 3]>> {
     let level = f32::from(brightness.min(100)) / 100.0;
     let scale = |c: [u8; 3], k: f32| c.map(|v| (f32::from(v) * k).round() as u8);
     let n = colors.len().max(1) as f32;
@@ -55,6 +95,16 @@ pub fn frame(effect: Effect, colors: &[[u8; 3]], positions: &[u8], brightness: u
             let along = positions.get(i).map_or(i as f32 / n, |&p| f32::from(p) / 256.0);
             scale(hue(t / CYCLE_SECONDS + along), level)
         }
+        // A keyboard is a bar that fills from the left; other devices glow.
+        Effect::Music => match positions.get(i) {
+            Some(&p) => {
+                let lit = f32::from(p) / 256.0 < live.level;
+                scale(c, level * if lit { 1.0 } else { 0.08 })
+            }
+            None => scale(c, level * (0.08 + 0.92 * live.level.clamp(0.0, 1.0))),
+        },
+        // A mouse has no left and right that match the screen's, so it takes all of it.
+        Effect::Screen => scale(live.screen_at(positions.get(i).map(|&p| f32::from(p) / 256.0)), level),
     };
     (effect != Effect::Own).then(|| colors.iter().enumerate().map(led).collect())
 }
@@ -87,6 +137,23 @@ pub fn color_text([r, g, b]: [u8; 3]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_and_screen() {
+        let red = [[200, 0, 0]; 3];
+        let quiet = Live::default();
+        let loud = Live { level: 1.0, ..Live::default() };
+        assert_eq!(frame_live(Effect::Music, &red, &[], 100, 0.0, &loud).unwrap(), vec![[200, 0, 0]; 3]);
+        assert_eq!(frame_live(Effect::Music, &red, &[], 100, 0.0, &quiet).unwrap()[0], [16, 0, 0]);
+        // Half as loud: a bar over the left half of a keyboard.
+        let half = Live { level: 0.5, ..Live::default() };
+        assert_eq!(frame_live(Effect::Music, &red, &[0, 100, 200], 100, 0.0, &half).unwrap(), vec![[200, 0, 0], [200, 0, 0], [16, 0, 0]]);
+        let screen = Live { screen: vec![[100, 0, 0], [0, 0, 200]], ..Live::default() };
+        assert_eq!(frame_live(Effect::Screen, &red[..2], &[0, 200], 100, 0.0, &screen).unwrap(), vec![[100, 0, 0], [0, 0, 200]]);
+        assert_eq!(frame_live(Effect::Screen, &red[..1], &[], 50, 0.0, &screen).unwrap(), vec![[25, 0, 50]]);
+        assert_eq!(frame_live(Effect::Screen, &red[..1], &[], 100, 0.0, &quiet).unwrap(), vec![[0, 0, 0]]);
+        assert!(Effect::Music.live() && Effect::Screen.animated() && !Effect::Screen.uses_colors());
+    }
 
     #[test]
     fn frames() {

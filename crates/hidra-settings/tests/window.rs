@@ -9,7 +9,7 @@ use hidra_config::{load_from, Effect, Values};
 use hidra_core::settings::{self, Control, Owner, Setting};
 use hidra_settings::panel::Panel;
 use hidra_settings::{theme, SettingsApp};
-use eframe::egui::{Key, Modifiers, Theme};
+use eframe::egui::{Event, Key, Modifiers, PointerButton, Theme};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
 
@@ -102,6 +102,14 @@ fn window(path: &Path) -> Window {
 fn click<S>(w: &mut Harness<'static, S>, label: &str) {
     w.get_by_label(label).click();
     w.run_steps(3);
+}
+
+/// Scrolled into view first, as a person would, for a page longer than the window.
+fn click_seen(w: &mut Window, label: &str) {
+    w.get_by_label(label).scroll_to_me();
+    // It scrolls smoothly.
+    w.run_steps(30);
+    click(w, label);
 }
 
 fn click_containing(w: &mut Window, label: &str) {
@@ -206,11 +214,16 @@ fn make_a_macro_and_rename_it() {
     click_containing(&mut w, "Side 1: ");
     click(&mut w, "Macro");
     click(&mut w, "Make a macro");
-    click(&mut w, "Record keys");
+    click(&mut w, "Record keys and clicks");
     w.key_press_modifiers(Modifiers::CTRL, Key::A);
     w.run_steps(1);
     w.key_press(Key::Space); // recorded, not a click on the button
     wait(&mut w);
+    let pad = w.get_by_label("Place for clicks").rect().center();
+    for (button, pressed) in [(PointerButton::Secondary, true), (PointerButton::Secondary, false)] {
+        w.event(Event::PointerButton { pos: pad, button, pressed, modifiers: Modifiers::NONE });
+        w.run_steps(1);
+    }
     click(&mut w, "Stop recording");
     click(&mut w, "+ Text");
     w.get_by_label("Type").focus();
@@ -233,6 +246,9 @@ fn make_a_macro_and_rename_it() {
     let m = &c.macros["Macro 12"];
     assert_eq!((m.steps[0].as_str(), m.steps.last().unwrap().as_str()), ("ctrl+a", "text:Hi there "));
     assert!(m.steps.contains(&"space".to_string()), "{:?}", m.steps);
+    let n = m.steps.len();
+    assert_eq!(m.steps[n - 2], "mouse:right", "a click after a pause, {:?}", m.steps);
+    assert!(m.steps[n - 3].starts_with("wait "), "{:?}", m.steps);
     assert!(m.resolve("x").is_some());
 
     click(&mut w, "Delete");
@@ -252,12 +268,12 @@ fn a_keyboard_has_its_own_lighting_and_keys() {
     click(&mut w, "Mute");
     click(&mut w, "Lighting");
     click(&mut w, "Steady colour");
-    click(&mut w, "All keys: Green");
-    click(&mut w, "Single keys: Blue");
-    click(&mut w, "W key");
-    click(&mut w, "Esc key");
-    click(&mut w, "Single keys: Green");
-    click(&mut w, "Esc key");
+    click_seen(&mut w, "All keys: Green");
+    click_seen(&mut w, "Single keys: Blue");
+    click_seen(&mut w, "W key");
+    click_seen(&mut w, "Esc key");
+    click_seen(&mut w, "Single keys: Green");
+    click_seen(&mut w, "Esc key");
     wait(&mut w);
     let c = load_from(&path).unwrap();
     assert_eq!(c.profiles[0].binds["G1"], "media:mute");

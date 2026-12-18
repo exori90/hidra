@@ -2,7 +2,7 @@
 //! dots show the same colours in the window.
 
 use hidra_config::{color_text, parse_color, Effect, LightingConfig};
-use hidra_core::lighting::frame;
+use hidra_core::lighting::{frame_live, Live};
 use hidra_core::model::{Kind, KeyboardInfo, KEY_PLACES};
 use hidra_core::ModelInfo;
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, Vec2};
@@ -15,8 +15,19 @@ const EFFECTS: &[(&str, Effect)] = &[
     ("Steady colour", Effect::Static),
     ("Breathing", Effect::Breathing),
     ("Off", Effect::Off),
+    #[cfg(windows)]
+    ("Music", Effect::Music),
+    #[cfg(windows)]
+    ("Screen colours", Effect::Screen),
     ("", Effect::Own),
 ];
+
+/// What the window shows for the music and screen effects: a beat, and a sunset.
+fn pretend(t: f32) -> Live {
+    let beat = (t * 2.5).fract();
+    let screen = (0..16).map(|i| [255, 60 + i * 8, 40 + i * 4]).chain((0..16).map(|i| [40, 80 + i * 6, 200])).map(|c| c.map(|v: u16| v.min(255) as u8)).collect();
+    Live { level: 0.25 + 0.75 * (1.0 - beat) * (1.0 - beat), screen }
+}
 
 const SWATCHES: &[(&str, [u8; 3])] = &[
     ("White", [255, 255, 255]),
@@ -47,8 +58,14 @@ pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
             }
         }
     });
-    if light.effect == Effect::Own {
-        ui.label(RichText::new("The app leaves the lights alone. They may stay dark.").weak());
+    let help = match light.effect {
+        Effect::Own => Some("The app leaves the lights alone. They may stay dark."),
+        Effect::Music => Some("As bright as the sound your computer plays. A keyboard shows it as a bar. Below is an example."),
+        Effect::Screen => Some("The colours on your main screen, from left to right over a keyboard. Below is an example."),
+        _ => None,
+    };
+    if let Some(help) = help {
+        ui.label(RichText::new(help).weak());
     }
     if matches!(light.effect, Effect::Own | Effect::Off) {
         return;
@@ -98,7 +115,7 @@ fn key_colors(light: &mut LightingConfig, ui: &mut egui::Ui, brush: &mut [u8; 3]
 fn keyboard(light: &mut LightingConfig, ui: &mut egui::Ui, k: &KeyboardInfo, brush: [u8; 3]) {
     let t = ui.input(|i| i.time) as f32;
     let colors = light.colors(k.light_names);
-    let Some(now) = frame(light.effect, &colors, k.positions, light.brightness, t) else { return };
+    let Some(now) = frame_live(light.effect, &colors, k.positions, light.brightness, t, &pretend(t)) else { return };
     // Left edge, row and width, in quarters of a key.
     let zones = k.light_names.first().is_some_and(|n| n.starts_with("Zone "));
     let mut keys: Vec<(&str, [u8; 3], [f32; 3])> = Vec::new();
@@ -218,7 +235,7 @@ fn color_row(ui: &mut egui::Ui, what: &str, c: &mut [u8; 3]) -> bool {
 fn preview(light: &LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     let t = ui.input(|i| i.time) as f32;
     let colors = light.colors(model.leds);
-    let Some(now) = frame(light.effect, &colors, &[], light.brightness, t) else { return };
+    let Some(now) = frame_live(light.effect, &colors, &[], light.brightness, t, &pretend(t)) else { return };
     ui.horizontal_wrapped(|ui| {
         for (led, c) in model.leds.iter().zip(now) {
             ui.allocate_ui(Vec2::new(92.0, 62.0), |ui| {

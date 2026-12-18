@@ -81,13 +81,48 @@ pub fn record_keys(app: &mut SettingsApp, ui: &egui::Ui) {
     let (Some(last), Some(m)) = (&mut st.recording, st.selected.as_ref().and_then(|n| app.cfg.macros.get_mut(n))) else { return };
     let now = ui.input(|i| i.time);
     for key in record::take(ui) {
-        let pause = last.map_or(0.0, |t| now - t - KEY_TIME);
-        let ms = ((pause * 100.0).round() as u32).saturating_mul(10).min(MAX_WAIT);
-        if ms > 0 && !st.skip_pauses {
-            m.steps.push(format!("wait {ms}"));
-        }
-        m.steps.push(key);
-        *last = Some(now);
+        recorded(last, !st.skip_pauses, &mut m.steps, now, key);
+    }
+}
+
+/// A key or click, after the pause since the one before.
+fn recorded(last: &mut Option<f64>, pauses: bool, steps: &mut Vec<String>, now: f64, step: String) {
+    let pause = last.map_or(0.0, |t| now - t - KEY_TIME);
+    let ms = ((pause * 100.0).round() as u32).saturating_mul(10).min(MAX_WAIT);
+    if ms > 0 && pauses {
+        steps.push(format!("wait {ms}"));
+    }
+    steps.push(step);
+    *last = Some(now);
+}
+
+/// While recording: a place to click with any mouse button, which goes into the macro.
+fn click_pad(ui: &mut egui::Ui, last: &mut Option<f64>, pauses: bool, steps: &mut Vec<String>) {
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 64.0), egui::Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Place for clicks"));
+    let v = ui.visuals();
+    let stroke = egui::Stroke::new(1.0, if r.hovered() { theme::ACCENT } else { v.widgets.inactive.bg_stroke.color });
+    ui.painter().rect(rect, 8.0, v.extreme_bg_color, stroke, egui::StrokeKind::Inside);
+    let text = "Click here with the mouse buttons for the macro: left, right, middle, back or forward";
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), v.weak_text_color());
+    let clicks: Vec<(egui::PointerButton, f64)> = ui.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::PointerButton { pos, button, pressed: true, .. } if rect.contains(*pos) => Some((*button, i.time)),
+                _ => None,
+            })
+            .collect()
+    });
+    for (button, now) in clicks {
+        let step = match button {
+            egui::PointerButton::Primary => "mouse:left",
+            egui::PointerButton::Secondary => "mouse:right",
+            egui::PointerButton::Middle => "mouse:middle",
+            egui::PointerButton::Extra1 => "mouse:back",
+            egui::PointerButton::Extra2 => "mouse:forward",
+        };
+        recorded(last, pauses, steps, now, step.into());
     }
 }
 
@@ -163,7 +198,7 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui) {
 
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        let text = if st.recording.is_some() { "Stop recording" } else { "Record keys" };
+        let text = if st.recording.is_some() { "Stop recording" } else { "Record keys and clicks" };
         if ui.add(egui::Button::new(text).selected(st.recording.is_some())).clicked() {
             st.recording = if st.recording.is_some() { None } else { Some(None) };
         }
@@ -194,13 +229,16 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui) {
         }
     });
     let mut pauses = !st.skip_pauses;
-    ui.checkbox(&mut pauses, "Record the pauses between keys too");
+    ui.checkbox(&mut pauses, "Record the pauses between them too");
     st.skip_pauses = !pauses;
+    if let Some(last) = &mut st.recording {
+        click_pad(ui, last, pauses, &mut m.steps);
+    }
 
     ui.add_space(8.0);
     ui.label(RichText::new("Steps").family(theme::bold()));
     if m.steps.is_empty() {
-        let text = if st.recording.is_some() { "Press the keys now, one after the other." } else { "Nothing yet. Record keys, or add a step above." };
+        let text = if st.recording.is_some() { "Press the keys now, or click in the place above." } else { "Nothing yet. Record keys and clicks, or add a step above." };
         ui.label(RichText::new(text).weak());
     }
     egui::ScrollArea::vertical().auto_shrink(false).stick_to_bottom(st.recording.is_some()).show(ui, |ui| steps(ui, &mut m.steps));

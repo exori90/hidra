@@ -248,6 +248,8 @@ impl Lights {
             // Twenty messages a second would empty a battery.
             Effect::Rainbow if wireless || self.len() < 2 => CYCLE,
             Effect::Rainbow => return Ok(false),
+            // Only the app knows the sound and the screen.
+            Effect::Music | Effect::Screen => return Ok(false),
         };
         if self.zones.is_empty() || !self.zones.iter().all(|z| z.effects.contains(&wanted)) {
             return Ok(false);

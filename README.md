@@ -9,7 +9,8 @@ to any of the brands. **It is a beta:** see [what works](#what-works).
 
 - **Home:** a card for each device, with its battery, lights, DPI and equalizer.
 - **Buttons:** keys, shortcuts, media, clicks, texts, programs and macros.
-- **Lighting:** effects, or a colour for each light or key.
+- **Lighting:** effects, a colour for each light or key, or on Windows lights that follow
+  your music or the colours on your screen, on all devices together.
 - **DPI:** your own steps, and a sniper button.
 - **Profiles:** a game or program can have its own buttons, lights, DPI and equalizer. Switch
   yourself with a button or a hotkey, and see for a moment what changed.

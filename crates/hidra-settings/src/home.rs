@@ -47,6 +47,8 @@ pub fn effect_name(e: Effect) -> &'static str {
         Effect::Breathing => "Breathing",
         Effect::Cycle => "Colour cycle",
         Effect::Rainbow => "Rainbow",
+        Effect::Music => "Music",
+        Effect::Screen => "Screen colours",
     }
 }
 
@@ -83,7 +85,8 @@ fn model_lines(cfg: &Config, profile: usize, m: &ModelInfo) -> Vec<Line> {
         let colours = match l.effect {
             Effect::Static | Effect::Breathing => l.colors(m.leds).into_iter().map(|[r, g, b]| Color32::from_rgb(r, g, b)).collect(),
             Effect::Rainbow | Effect::Cycle => [[255, 0, 0], [255, 208, 0], [0, 255, 0], [0, 128, 255], [144, 0, 255]].map(|[r, g, b]| Color32::from_rgb(r, g, b)).to_vec(),
-            Effect::Own | Effect::Off => Vec::new(),
+            Effect::Music => l.colors(m.leds).into_iter().map(|[r, g, b]| Color32::from_rgb(r, g, b)).collect(),
+            Effect::Own | Effect::Off | Effect::Screen => Vec::new(),
         };
         let mut colours: Vec<Color32> = colours;
         colours.dedup();

@@ -214,6 +214,13 @@ others.
 - **Battery notices** (`state.rs`): a warning at the first level and one at the second,
   each once per discharge, and "full" once per charge. A device with coarse levels gets
   the second warning only if it can tell the two levels apart.
+- **Music and screen lighting** (`ambient.rs`): while a device shows one of these effects,
+  a thread listens to what Windows plays (WASAPI loopback through `cpal`) or shrinks the
+  main screen to 32 by 8 pixels ten times a second (GDI). Every lighting thread reads the
+  same values, so the devices go together. Loudness is measured against the loudest of
+  the last seconds, so quiet music lights up too. Not on Linux and macOS yet.
+- **Macro recorder** (`macros.rs`): keys, and clicks in a place on the page, with the
+  pauses between them.
 - **Popup** (`popup.rs`): a layered window that takes neither focus nor clicks. Programs in
   exclusive full screen cover it. On Linux and macOS it is a notice of the system.
 - Config: TOML in `%APPDATA%\<app>\config.toml`; logs with `tracing` to

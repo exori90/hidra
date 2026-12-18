@@ -281,11 +281,14 @@ impl Binder {
         let (mouse, stop, name) = (Arc::clone(&self.mouse), Arc::clone(&self.light_stop), self.name.clone());
         let keys = Arc::clone(&self.keys);
         self.light_thread = Some(std::thread::spawn(move || {
+            // Kept while the effect plays.
+            let _following = crate::ambient::want(effect);
             let start = Instant::now();
             let mut last = None;
             let mut sent = Instant::now();
             while !stop.load(Ordering::SeqCst) {
-                let mut frame = lighting::frame(effect, &colors, positions, level, start.elapsed().as_secs_f32());
+                let live = if effect.live() { crate::ambient::now() } else { lighting::Live::default() };
+                let mut frame = lighting::frame_live(effect, &colors, positions, level, start.elapsed().as_secs_f32(), &live);
                 if let Some((k, f)) = keyboard.zip(frame.as_deref_mut()) {
                     keys.show(f, k.lock_light);
                 }
