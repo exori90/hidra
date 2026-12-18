@@ -323,7 +323,7 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
                 None => "No estimate yet".into(),
             };
             let time = cfg.estimate.then_some(time);
-            said.push(format!("{name} {}%{}", b.percent, time.as_ref().map(|t| format!(", {t}")).unwrap_or_default()));
+            said.push(format!("{name} {}{}", b.text(), time.as_ref().map(|t| format!(", {t}")).unwrap_or_default()));
             let called = cfg.names(b, s).then(|| name.to_string());
             let unknown = time.is_some() && b.left.is_none() && !b.charging;
             let (main, below) = if time.is_some() { (time, called) } else { (called, None) };
@@ -337,7 +337,7 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
                 icon: normal(b.kind.map_or(icon::BATTERY_HIGH, home::kind_icon), 19.0),
                 main: main.map(|t| cut(t, 14.0)),
                 unknown,
-                percent: layout(&if b.charging { format!("{} {}%", icon::LIGHTNING, b.percent) } else { format!("{}%", b.percent) }, 14.0, theme::bold()),
+                percent: layout(&if b.charging { format!("{} {}", icon::LIGHTNING, b.text()) } else { b.text() }, 14.0, theme::bold()),
                 below: below.map(|t| cut(t, 11.5)),
             }
         })
@@ -395,8 +395,8 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
     let (left, right) = (rect.left() + pad.x, rect.right() - pad.x);
     let mut y = rect.top() + pad.y;
     for r in &rows {
-        let low = r.battery.percent <= home::LOW && !r.battery.charging;
-        let colour = home::battery_colour(ui, r.battery.percent);
+        let low = r.battery.level() <= home::LOW && !r.battery.charging;
+        let colour = home::battery_colour(ui, r.battery.level());
         let x = left + indent;
         let first = r.main.as_ref().map_or(r.percent.size().y, |m| m.size().y + 4.0 * k + bar);
         ink.draw(p, pos2(left, y + (first - r.icon.size().y) / 2.0), &r.icon, ink.icon);
@@ -413,7 +413,7 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
         };
         p.rect_filled(track, bar / 2.0, ink.track);
         // Never less than a dot.
-        let full = (track.width() * f32::from(r.battery.percent.min(100)) / 100.0).max(bar);
+        let full = (track.width() * f32::from(r.battery.level().min(100)) / 100.0).max(bar);
         p.rect_filled(Rect::from_min_size(track.min, vec2(full, bar)), bar / 2.0, if r.battery.charging { theme::GOOD } else { colour });
         y += first;
         if let Some(b) = &r.below {

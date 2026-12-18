@@ -101,7 +101,7 @@ impl WidgetConfig {
         self.on
             && (self.always
                 || s.placing(now)
-                || self.batteries(s).any(|b| (self.below > 0 && b.percent <= self.below.max(b.step)) || (self.charging && b.charging))
+                || self.batteries(s).any(|b| (self.below > 0 && b.level() <= if b.estimate.is_some() { self.below } else { self.below.max(b.step) }) || (self.charging && b.charging))
                 || s.profile.as_ref().is_some_and(|p| self.profiles.contains(p))
                 || (self.switched && lately(s.switched))
                 || (self.devices && lately(s.devices_changed)))
@@ -198,6 +198,8 @@ mod tests {
         let mut coarse = mouse(25);
         coarse.batteries[0].step = 25;
         assert!(c.shows(&coarse, NOW));
+        // Where we know better.
+        assert_eq!([21, 20].map(|e| { coarse.batteries[0].estimate = Some(e); c.shows(&coarse, NOW) }), [false, true]);
         assert!(!when().shows(&mouse(0), NOW));
     }
 

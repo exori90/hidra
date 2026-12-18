@@ -10,6 +10,10 @@ pub const DAY: u64 = 24 * 3600;
 const KEEP: u64 = 31 * DAY;
 /// A device that can't make up its mind would fill the disk otherwise.
 const MOST: usize = 5000;
+/// Percent between two levels from which on we estimate what is in between.
+const COARSE: u8 = 10;
+/// A battery that rested may show the level above for this many seconds.
+const REBOUND: u64 = 600;
 
 /// A time the device was on, with one level throughout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,15 +99,53 @@ impl History {
         true
     }
 
+    /// The log without the moments in which a coarse level went up after a rest and came
+    /// straight back. Nobody charged it, so the level goes on.
+    fn settled(&self) -> Vec<Stretch> {
+        let mut log = self.log.clone();
+        if self.step >= COARSE {
+            for i in 1..log.len().saturating_sub(1) {
+                let (a, b, c) = (log[i - 1], log[i], log[i + 1]);
+                let moment = b.to - b.from < REBOUND && !a.charging && !b.charging && !c.charging;
+                if moment && a.percent == c.percent && b.percent == a.percent.saturating_add(self.step) {
+                    log[i].percent = a.percent;
+                }
+            }
+        }
+        log
+    }
+
     /// Seconds of use left, going by how fast it went down before. `None` while it charges,
     /// or if too little is known. Only time the device was on counts.
     pub fn left(&self) -> Option<u64> {
-        let last = self.log.last().filter(|s| !s.charging)?;
+        self.forecast().map(|(left, _)| left)
+    }
+
+    /// Where a device that only knows big steps is between two of them. Never outside the
+    /// step it says.
+    pub fn estimate(&self) -> Option<u8> {
+        let level = self.log.last()?.percent;
+        if self.step < COARSE || level == 0 {
+            return None;
+        }
+        let (_, percent) = self.forecast()?;
+        Some(percent.clamp(level.saturating_sub(self.step) + 1, level))
+    }
+
+    /// As people see it.
+    pub fn text(&self, percent: u8) -> String {
+        level_text(percent, self.estimate())
+    }
+
+    /// Seconds and percent left.
+    fn forecast(&self) -> Option<(u64, u8)> {
+        let log = self.settled();
+        let last = log.last().filter(|s| !s.charging)?;
         // Some go up by a percent or two at times without being charged.
         let wobble = if self.step > 1 { 0 } else { 3 };
         let (mut drop, mut time) = (0u64, 0u64);
         // The newest time without charging first, then older ones if that isn't enough.
-        let runs = self.log.chunk_by(|a, b| !a.charging && !b.charging && b.percent <= a.percent.saturating_add(wobble));
+        let runs = log.chunk_by(|a, b| !a.charging && !b.charging && b.percent <= a.percent.saturating_add(wobble));
         for run in runs.rev().filter(|r| !r[0].charging) {
             // When the first level and the last began isn't known or not over yet.
             let end = run[run.len() - 1].percent;
@@ -118,10 +160,16 @@ impl History {
         if drop < u64::from(self.step.max(5)) || time < 600 {
             return None;
         }
-        let spent: u64 = self.log.iter().rev().take_while(|s| !s.charging && s.percent == last.percent).map(|s| s.to - s.from).sum();
+        let spent: u64 = log.iter().rev().take_while(|s| !s.charging && s.percent == last.percent).map(|s| s.to - s.from).sum();
         let lasts = |percent: u8| u64::from(percent) * time / drop;
-        Some(lasts(last.percent).saturating_sub(spent).max(lasts(last.percent.saturating_sub(self.step))))
+        let left = lasts(last.percent).saturating_sub(spent).max(lasts(last.percent.saturating_sub(self.step)));
+        Some((left, (left * drop).div_ceil(time).min(100) as u8))
     }
+}
+
+/// "62%", or "~16%" for an estimate.
+pub fn level_text(percent: u8, estimate: Option<u8>) -> String {
+    estimate.map_or(format!("{percent}%"), |e| format!("~{e}%"))
 }
 
 /// "about 14 hours left"
@@ -197,6 +245,51 @@ mod tests {
         assert_eq!(h.left().unwrap() / MIN, 600 - 30);
         on(&mut h, &mut at, 600, false, |_| 50);
         assert_eq!(h.left().unwrap() / MIN, 300, "at least what the next level has");
+    }
+
+    #[test]
+    fn between_two_levels() {
+        // 25 % in 300 minutes.
+        let (mut h, mut at) = (History::new("Headset", 25), 100_000);
+        on(&mut h, &mut at, 100, false, |_| 75);
+        on(&mut h, &mut at, 30, false, |_| 50);
+        assert_eq!(h.estimate(), None, "nothing to go by yet");
+        assert_eq!(h.text(50), "50%");
+        on(&mut h, &mut at, 270, false, |_| 50);
+        on(&mut h, &mut at, 1, false, |_| 25);
+        assert_eq!(h.estimate(), Some(25));
+        on(&mut h, &mut at, 120, false, |_| 25);
+        assert_eq!((h.estimate(), h.text(25).as_str()), (Some(15), "~15%"));
+        // Longer than we thought: it stays in its step.
+        on(&mut h, &mut at, 900, false, |_| 25);
+        assert_eq!(h.estimate(), Some(1));
+        on(&mut h, &mut at, 1, false, |_| 0);
+        assert_eq!(h.estimate(), None, "it says itself that it is empty");
+        // Another battery.
+        on(&mut h, &mut at, 1, false, |_| 100);
+        assert_eq!(h.estimate(), Some(100));
+        on(&mut h, &mut at, 2000, false, |_| 100);
+        assert_eq!(h.estimate(), Some(76));
+        on(&mut h, &mut at, 5, true, |_| 75);
+        assert_eq!(h.estimate(), None, "charging");
+        // One that counts in percent has no need for it.
+        let mut h = History::new("Mouse", 1);
+        on(&mut h, &mut at, 300, false, |m| 90 - (m / 10) as u8);
+        assert!(h.left().is_some() && h.estimate().is_none());
+    }
+
+    #[test]
+    fn a_battery_that_rested_goes_on_where_it_was() {
+        let (mut h, mut at) = (History::new("Headset", 25), 100_000);
+        on(&mut h, &mut at, 20, false, |_| 75);
+        on(&mut h, &mut at, 100, false, |_| 50);
+        at += 12 * 3600;
+        on(&mut h, &mut at, 2, false, |_| 75);
+        on(&mut h, &mut at, 98, false, |_| 50);
+        on(&mut h, &mut at, 101, false, |_| 25);
+        // 200 minutes for the step, of which 100 are gone.
+        let e = h.estimate().unwrap();
+        assert!((12..=13).contains(&e), "{e}");
     }
 
     #[test]

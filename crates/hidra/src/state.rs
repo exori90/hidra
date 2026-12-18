@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use hidra_config::battery::{left_text, level_text};
 use hidra_config::status::{self, Paused};
 use hidra_core::model::Kind;
 use hidra_core::{Battery, ChargeState};
@@ -16,6 +17,8 @@ pub struct DeviceState {
     pub step: u8,
     /// Seconds of use left, if that is known.
     pub left: Option<u64>,
+    /// Percent by our reckoning, if the device only knows big steps.
+    pub estimate: Option<u8>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -34,8 +37,29 @@ impl DeviceState {
         if threshold == 0 { 0 } else { threshold.max(self.step) }
     }
 
+    /// The levels to tell someone at.
+    fn warnings(&self, a: Alerts) -> Vec<u8> {
+        let mut at = vec![self.warn_at(a.low)];
+        if self.estimate.is_some() {
+            // An estimate may be too high, so the step of the device itself stays.
+            at.extend([a.low, a.very_low]);
+        } else {
+            // Coarse levels can't tell the two apart.
+            at.push(self.warn_at(a.very_low));
+        }
+        at.retain(|l| *l > 0);
+        at.sort_unstable();
+        at.dedup();
+        at
+    }
+
     pub fn is_low(&self, threshold: u8) -> bool {
         self.battery.and_then(|b| b.percent).is_some_and(|p| p <= self.warn_at(threshold))
+    }
+
+    /// The best we know.
+    fn level(&self) -> Option<u8> {
+        self.estimate.or(self.battery?.percent)
     }
 
     /// Not switched off or out of reach, as far as we know.
@@ -46,11 +70,11 @@ impl DeviceState {
     pub fn line(&self) -> String {
         match &self.battery {
             None => format!("{}: connected", self.name),
-            Some(b) => match (b.percent, b.state) {
+            Some(b) => match (b.percent.map(|p| level_text(p, self.estimate)), b.state) {
                 (_, ChargeState::Disconnected) => format!("{}: disconnected", self.name),
-                (Some(p), ChargeState::Charging) => format!("{}: {p}% charging", self.name),
-                (Some(p), ChargeState::Full) => format!("{}: {p}% full", self.name),
-                (Some(p), _) => format!("{}: {p}%", self.name),
+                (Some(p), ChargeState::Charging) => format!("{}: {p} charging", self.name),
+                (Some(p), ChargeState::Full) => format!("{}: {p} full", self.name),
+                (Some(p), _) => format!("{}: {p}", self.name),
                 (None, s) => format!("{}: {s}", self.name),
             },
         }
@@ -62,7 +86,7 @@ impl Snapshot {
     pub fn lowest(&self) -> Option<(u8, ChargeState)> {
         self.devices
             .iter()
-            .filter_map(|d| d.battery.and_then(|b| b.percent.map(|p| (p, b.state))))
+            .filter_map(|d| Some((d.level()?, d.battery?.state)))
             .min_by_key(|(p, _)| *p)
     }
 
@@ -70,7 +94,7 @@ impl Snapshot {
     pub fn batteries(&self) -> Vec<status::Battery> {
         let level = |d: &DeviceState| {
             let b = d.battery.filter(|_| d.is_on())?;
-            Some(status::Battery { name: d.name.clone(), kind: d.kind, percent: b.percent?, step: d.step, charging: b.state == ChargeState::Charging, left: d.left })
+            Some(status::Battery { name: d.name.clone(), kind: d.kind, percent: b.percent?, step: d.step, charging: b.state == ChargeState::Charging, left: d.left, estimate: d.estimate })
         };
         self.devices.iter().filter_map(level).collect()
     }
@@ -90,7 +114,7 @@ impl Snapshot {
         let first = lines.len().saturating_sub(self.devices.len());
         for (line, d) in lines[first..].iter_mut().zip(&self.devices) {
             if let Some(s) = d.left {
-                *line += &format!(", {}", hidra_config::battery::left_text(s));
+                *line += &format!(", {}", left_text(s));
             }
         }
         lines
@@ -124,8 +148,8 @@ impl Alerts {
 /// What was told about one device.
 #[derive(Default, Clone, Copy)]
 struct Told {
-    /// 0, or 1 and 2 for the two warnings.
-    warned: u8,
+    /// The level of the last warning.
+    warned: Option<u8>,
     full: bool,
 }
 
@@ -142,23 +166,26 @@ impl BatteryNotifier {
         let mut out = Vec::new();
         for d in &snap.devices {
             let Some(b) = d.battery else { continue };
-            let low = d.warn_at(a.low);
-            // A device with coarse levels can't tell the two apart.
-            let very_low = if a.very_low == 0 || a.very_low >= a.low || d.warn_at(a.very_low) >= low { 0 } else { d.warn_at(a.very_low) };
             let told = self.told.entry(d.key.clone()).or_default();
-            match (b.percent, b.state) {
-                (_, ChargeState::Charging | ChargeState::Full) => told.warned = 0,
-                (Some(p), _) if p > low.saturating_add(5) => told.warned = 0,
-                (Some(p), _) if very_low > 0 && p > very_low.saturating_add(5) => told.warned = told.warned.min(1),
-                _ => {}
+            if matches!(b.state, ChargeState::Charging | ChargeState::Full) {
+                told.warned = None;
             }
-            if let (Some(p), ChargeState::Discharging) = (b.percent, b.state) {
-                if very_low > 0 && p <= very_low && told.warned < 2 {
-                    told.warned = 2;
-                    out.push(("Battery almost empty", format!("{} battery is at {p}%. Charge it soon.", d.name)));
-                } else if p <= low && told.warned < 1 {
-                    told.warned = 1;
-                    out.push(("Low battery", format!("{} battery is at {p}%", d.name)));
+            if let Some(p) = d.level() {
+                let at = d.warnings(a);
+                // Back above the one it was told about: that one counts again.
+                while let Some(w) = told.warned.filter(|w| p > w.saturating_add(5)) {
+                    told.warned = at.iter().copied().filter(|l| *l > w).min();
+                }
+                let due = at.iter().copied().filter(|l| p <= *l).min();
+                if let (Some(due), ChargeState::Discharging) = (due.filter(|l| told.warned.is_none_or(|w| *l < w)), b.state) {
+                    told.warned = Some(due);
+                    let now = if d.estimate.is_some() { format!("about {p}%") } else { format!("{p}%") };
+                    let second = if d.estimate.is_some() { due == a.very_low && due < a.low } else { due < d.warn_at(a.low) };
+                    out.push(if second {
+                        ("Battery almost empty", format!("{} battery is at {now}. Charge it soon.", d.name))
+                    } else {
+                        ("Low battery", format!("{} battery is at {now}", d.name))
+                    });
                 }
             }
             let full = b.state == ChargeState::Full || (b.state == ChargeState::Charging && b.percent == Some(100));
@@ -188,6 +215,7 @@ mod tests {
                 battery: Some(Battery { percent: Some(p), state: s }),
                 step: 1,
                 left: None,
+                estimate: None,
             }],
             ..Snapshot::default()
         }
@@ -251,6 +279,32 @@ mod tests {
         assert_eq!(titles(&mut n, &s, ALL), ["Low battery"]);
         s.devices[0].battery = snap(0, ChargeState::Discharging).devices[0].battery;
         assert!(n.check(&s, ALL).is_empty());
+    }
+
+    #[test]
+    fn an_estimate_warns_at_the_chosen_levels_too() {
+        let mut n = BatteryNotifier::default();
+        let mut s = snap(50, ChargeState::Discharging);
+        s.devices[0].step = 25;
+        let mut at = |percent, estimate| {
+            s.devices[0].battery = snap(percent, ChargeState::Discharging).devices[0].battery;
+            s.devices[0].estimate = Some(estimate);
+            n.check(&s, ALL)
+        };
+        assert!(at(50, 26).is_empty());
+        assert_eq!(at(25, 25), [("Low battery", "Mouse battery is at about 25%".into())]);
+        assert!(at(25, 16).is_empty());
+        assert_eq!(at(25, 15), [("Low battery", "Mouse battery is at about 15%".into())]);
+        assert!(at(25, 14).is_empty() && at(25, 6).is_empty());
+        assert_eq!(at(25, 5), [("Battery almost empty", "Mouse battery is at about 5%. Charge it soon.".into())]);
+        assert!(at(25, 1).is_empty());
+        // Another battery, and all over again.
+        assert!(at(100, 100).is_empty());
+        assert_eq!(at(25, 4), [("Battery almost empty", "Mouse battery is at about 4%. Charge it soon.".into())]);
+        // Nobody wants any.
+        assert!(BatteryNotifier::default().check(&s, Alerts { low: 0, very_low: 0, full: false }).is_empty());
+        assert_eq!(s.tooltip(), "Mouse: ~4%");
+        assert_eq!(s.lowest(), Some((4, ChargeState::Discharging)));
     }
 
     #[test]

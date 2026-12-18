@@ -49,6 +49,19 @@ pub struct Battery {
     pub charging: bool,
     /// Seconds of use left, if that is known.
     pub left: Option<u64>,
+    /// Percent it is at by our reckoning, if the device only knows big steps.
+    pub estimate: Option<u8>,
+}
+
+impl Battery {
+    /// The best we know.
+    pub fn level(&self) -> u8 {
+        self.estimate.unwrap_or(self.percent)
+    }
+
+    pub fn text(&self) -> String {
+        crate::battery::level_text(self.percent, self.estimate)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

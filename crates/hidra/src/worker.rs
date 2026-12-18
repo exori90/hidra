@@ -771,7 +771,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                     hidra_config::Owner::Mouse => Kind::Mouse,
                 });
                 let kind = d.mouse.as_deref().map(|m| m.model().kind).or(owner);
-                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), kind, battery, step: d.driver.battery_step(), left: None });
+                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), kind, battery, step: d.driver.battery_step(), left: None, estimate: None });
             }
         }
 

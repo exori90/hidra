@@ -36,6 +36,9 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
             let icon = if last.charging { egui_phosphor::regular::BATTERY_CHARGING } else { egui_phosphor::regular::BATTERY_HIGH };
             theme::section(ui, icon, &h.name, "", |ui| {
                 ui.label(RichText::new(summary(h, last, now)).weak());
+                if h.estimate().is_some() {
+                    ui.label(RichText::new(format!("~ is an estimate. It only tells its level in steps of {}%, so Hidra goes by how long earlier steps lasted.", h.step)).small().weak());
+                }
                 graph(ui, h, now, SPANS[chosen]);
             });
         }
@@ -43,25 +46,25 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
 }
 
 pub fn summary(h: &History, last: &Stretch, now: u64) -> String {
-    let p = last.percent;
+    let p = h.text(last.percent);
     let left = h.left().map(battery::left_text);
     match (now.saturating_sub(last.to), last.charging) {
-        (0..=FRESH, true) => format!("{p}%, charging"),
+        (0..=FRESH, true) => format!("{p}, charging"),
         (0..=FRESH, false) => match left {
-            Some(l) => format!("{p}%, {l}"),
-            None => format!("{p}%. How long it lasts shows here after some more use."),
+            Some(l) => format!("{p}, {l}"),
+            None => format!("{p}. How long it lasts shows here after some more use."),
         },
-        (s, _) => format!("{p}% when it was last on, {}{}", ago(s), left.map(|l| format!(", {l}")).unwrap_or_default()),
+        (s, _) => format!("{p} when it was last on, {}{}", ago(s), left.map(|l| format!(", {l}")).unwrap_or_default()),
     }
 }
 
 /// The same in a few words.
 pub fn brief(h: &History, last: &Stretch, now: u64) -> String {
-    let p = last.percent;
+    let p = h.text(last.percent);
     match (now.saturating_sub(last.to), last.charging) {
-        (0..=FRESH, true) => format!("{p}%, charging"),
-        (0..=FRESH, false) => h.left().map_or(format!("{p}%"), |l| format!("{p}%, {}", battery::left_text(l))),
-        (s, _) => format!("{p}%, last on {}", ago(s)),
+        (0..=FRESH, true) => format!("{p}, charging"),
+        (0..=FRESH, false) => h.left().map_or(p.clone(), |l| format!("{p}, {}", battery::left_text(l))),
+        (s, _) => format!("{p}, last on {}", ago(s)),
     }
 }
 

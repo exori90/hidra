@@ -36,7 +36,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
             look_for_updates(app, ui);
             update(app, ui, real);
         });
-        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices. 0% is never.", |ui| {
+        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices. 0% is never. One that only knows big steps, such as 25%, also warns at its last step.", |ui| {
             let cfg = &mut app.cfg;
             egui::Grid::new("alerts").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
                 let l = ui.label("Warn me at");

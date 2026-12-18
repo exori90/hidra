@@ -197,7 +197,10 @@ others.
 - **Battery history** (`hidra-config/src/battery.rs`): the tray writes each level and how
   long it lasted to `%LOCALAPPDATA%\Hidra\battery-history.toml`, for 31 days. The time left
   comes from how long earlier levels lasted, and only counts time the device was on. A
-  headset with four levels needs to go down two of them first.
+  headset with four levels needs to go down two of them first. From then on
+  `History::estimate` also says where it is between two of them, which shows with a `~`.
+  It stays within the step the device reports. A level that goes up for a few minutes after
+  a rest and comes back is the same battery. Only for steps of 10 % or more.
 - **Shared profiles** (`hidra-settings/src/share.rs`): one profile and its macros as TOML, in
   a `.hidra` file. The window shows all that a file does before adding it, leaves out what
   opens programs unless asked, and drops what it doesn't know. `hidra_profile` is the
@@ -227,7 +230,8 @@ others.
   the background fades.
 - **Battery notices** (`state.rs`): a warning at the first level and one at the second,
   each once per discharge, and "full" once per charge. A device with coarse levels gets
-  the second warning only if it can tell the two levels apart.
+  the second warning only if it can tell the two levels apart. With an estimate it warns at
+  its own last step and at both chosen levels, since the estimate may be too high.
 - **Music and screen lighting** (`ambient.rs`): while a device shows one of these effects,
   a thread listens to what Windows plays (WASAPI loopback through `cpal`) or shrinks the
   main screen to 32 by 8 pixels ten times a second (GDI). Every lighting thread reads the

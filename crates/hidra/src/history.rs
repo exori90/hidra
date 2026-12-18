@@ -47,8 +47,12 @@ impl Recorder {
             });
             let h = &mut self.batteries[i];
             h.step = d.step;
+            let before = h.estimate();
             changed |= h.add(now, percent, matches!(state, ChargeState::Charging | ChargeState::Full), every * 2 + 30);
             d.left = h.left();
+            d.estimate = h.estimate();
+            // The window works it out from the file.
+            changed |= d.estimate != before;
         }
         changed
     }
@@ -72,7 +76,7 @@ mod tests {
 
     #[test]
     fn devices_that_are_on_are_written_down() {
-        let device = |percent, state| DeviceState { key: "k".into(), name: "Mouse".into(), kind: None, battery: Some(Battery { percent, state }), step: 1, left: None };
+        let device = |percent, state| DeviceState { key: "k".into(), name: "Mouse".into(), kind: None, battery: Some(Battery { percent, state }), step: 1, left: None, estimate: None };
         let mut snap = Snapshot { devices: vec![device(Some(80), ChargeState::Discharging), device(Some(30), ChargeState::Full), device(None, ChargeState::Disconnected)], ..Snapshot::default() };
         let mut r = Recorder { batteries: Vec::new(), saved: Instant::now() };
         assert!(r.add(&mut snap, 1000, 60));

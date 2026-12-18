@@ -164,7 +164,7 @@ pub(crate) fn devices(app: &SettingsApp) -> Vec<Device> {
         if d.page == Page::General {
             d.page = Page::Battery;
         }
-        d.lines.insert(0, Line::Battery(last.percent, batteries::brief(h, last, now)));
+        d.lines.insert(0, Line::Battery(h.estimate().unwrap_or(last.percent), batteries::brief(h, last, now)));
     }
     // What the tray app doesn't see now, if it says what it sees.
     if !app.status.devices.is_empty() {

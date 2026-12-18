@@ -73,7 +73,7 @@ fn batteries() -> Vec<History> {
         charging = if charging { level < 10_000 } else { level < 1500 };
         level = if charging { level + 60 } else { level - 4 };
         mouse.add(t, (level / 100) as u8, charging, 150);
-        if hour < 6 {
+        if hour < 6 && t < start + 3 * battery::DAY + 2 * 3600 {
             headset.add(t, 100 - 25 * ((t - start) / battery::DAY) as u8, false, 150);
         }
     }
@@ -459,7 +459,7 @@ fn the_panel_asks_the_tray_app() {
 
 /// What the tray app would say for the fixture.
 fn seen() -> Status {
-    let battery = |kind, name: &str, percent, step, charging| status::Battery { name: name.into(), kind: Some(kind), percent, step, charging, left: Some(30 * 3600) };
+    let battery = |kind, name: &str, percent, step, charging| status::Battery { name: name.into(), kind: Some(kind), percent, step, charging, left: Some(30 * 3600), estimate: (step > 1).then_some(percent - 9) };
     Status {
         batteries: vec![battery(Kind::Mouse, "Dark Core RGB Pro", 62, 1, true), battery(Kind::Headset, "Arctis Pro Wireless", 25, 25, false)],
         profile: Some("Game".into()),
@@ -487,7 +487,7 @@ fn the_widget_has_a_page() {
     click(&mut w, "Show the widget");
     w.get_by_label_contains("Dark Core RGB Pro 62%, Charging");
     tick(&mut w, "Arctis Pro Wireless");
-    assert!(w.query_by_label_contains("25%").is_none(), "it is gone from the example");
+    assert!(w.query_by_label_contains("~16%").is_none(), "it is gone from the example");
     click_seen(&mut w, "The DPI of the mouse");
     click_seen(&mut w, "Only while one of these is true");
     tick(&mut w, "Game");
