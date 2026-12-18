@@ -288,6 +288,7 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Clearer settings and widget (0.19.0):** the widget drawn anew with device icons and text
   that can be read over anything, a menu in groups, larger tick boxes, cards that fit.
 - **Time left in the widget (0.20.0):** icons and the estimated time in place of the names.
+- **Estimated level (0.21.0):** for devices that only know big steps, from the battery history.
 - **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.
