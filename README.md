@@ -17,6 +17,9 @@ to any of the brands. **It is a beta:** see [what works](#what-works).
 - **Share profiles** as files, or take them to another computer.
 - **Quick panel:** click the icon next to the clock for the batteries, and to switch the
   profile, equalizer or DPI step.
+- **Widget:** a small window that stays on top, where you want it, with batteries, the profile,
+  equalizer and DPI. Always, or only when a battery is low, in some profiles, or for a moment
+  after a change.
 - **Batteries** next to the clock, with two warnings when one runs low, a notice when it
   is full, a graph of the last weeks and how long they will last. Sidetone,
   equalizer presets and more for headsets, polling rate for mice, if the device has them.
@@ -27,6 +30,8 @@ and stands, and the HyperX Pulsefire Dart can't do that; unplug those to undo wh
 Some Razer lights go back to the standard colour cycle instead.
 
 ![The buttons of a mouse, with their own actions in one game](docs/images/buttons.png)
+
+![The Widget page: what the small window shows and when](docs/images/widget.png)
 
 ![A colour for each key of a keyboard](docs/images/keyboard.png)
 
@@ -84,6 +89,11 @@ headset = { equalizer = 1 }
 [hotkeys]
 "ctrl+alt+p" = "profile:next"
 "ctrl+alt+e" = "equalizer:next"
+
+[widget]
+on = true
+always = false
+below = 20
 ```
 
 A profile uses what is set for all programs unless it has its own. Its buttons are all its own.

@@ -3,11 +3,17 @@
 //! mice never report their buttons; those get all steps.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, OnceLock};
 
 use hidra_config::DpiConfig;
 use hidra_core::binds::DpiAction;
 use hidra_core::{MouseControl, TransportError};
+
+/// Hears [`Cmd::Looked`] when a button changes the step.
+///
+/// [`Cmd::Looked`]: crate::worker::Cmd::Looked
+pub static LISTENER: OnceLock<Sender<crate::worker::Cmd>> = OnceLock::new();
 
 pub struct DpiControl {
     mouse: Arc<dyn MouseControl>,
@@ -17,11 +23,13 @@ pub struct DpiControl {
     range: (u16, u16),
     /// The step that was in use with other steps, for when a game ends.
     before: BTreeMap<Vec<u16>, usize>,
+    /// The DPI we set. `None` if we didn't, or if the mouse goes through the steps itself.
+    now: Option<u16>,
 }
 
 impl DpiControl {
     pub fn new(mouse: Arc<dyn MouseControl>, cfg: &DpiConfig, range: (u16, u16)) -> Self {
-        let mut d = Self { mouse, stages: Vec::new(), sniper: 0, stage: 0, range, before: BTreeMap::new() };
+        let mut d = Self { mouse, stages: Vec::new(), sniper: 0, stage: 0, range, before: BTreeMap::new(), now: None };
         d.set(cfg);
         d
     }
@@ -43,7 +51,15 @@ impl DpiControl {
         self.before.insert(before, self.stage);
         self.stage = self.before.get(&self.stages).copied().unwrap_or(self.stage).min(self.stages.len() - 1);
         let same = self.stages.get(self.stage).copied() == old;
-        if self.mouse.set_dpi_steps(&self.stages, self.stage)? || same { Ok(()) } else { self.apply() }
+        if self.mouse.set_dpi_steps(&self.stages, self.stage)? {
+            self.now = None;
+            return Ok(());
+        }
+        if same { Ok(()) } else { self.apply() }
+    }
+
+    pub fn now(&self) -> Option<u16> {
+        self.now
     }
 
     /// Set the step used last time, or on a first run the one nearest to the
@@ -56,11 +72,13 @@ impl DpiControl {
         self.apply()
     }
 
-    fn apply(&self) -> Result<(), TransportError> {
+    fn apply(&mut self) -> Result<(), TransportError> {
         let dpi = self.stages[self.stage];
-        if !self.mouse.set_dpi_steps(&self.stages, self.stage)? {
+        let by_itself = self.mouse.set_dpi_steps(&self.stages, self.stage)?;
+        if !by_itself {
             self.mouse.set_dpi(dpi)?;
         }
+        self.now = (!by_itself).then_some(dpi);
         tracing::info!("DPI step {}: {dpi}", self.stage + 1);
         Ok(())
     }
@@ -85,7 +103,11 @@ impl DpiControl {
             (DpiAction::Prev, true) => self.stage = (self.stage + n - 1) % n,
         }
         hidra_config::save_dpi_stage(self.stage);
-        self.apply()
+        self.apply()?;
+        if let Some(l) = LISTENER.get() {
+            let _ = l.send(crate::worker::Cmd::Looked);
+        }
+        Ok(())
     }
 }
 
@@ -159,6 +181,13 @@ mod tests {
         d.reconfigure(&config(&[400])).unwrap();
         d.reconfigure(&config(&[800, 1600, 3200])).unwrap();
         assert_eq!(*mouse.1.lock().unwrap(), [(vec![400], 0), (vec![3200], 0)]);
+        assert_eq!(d.now(), Some(3200));
+        d.perform(DpiAction::Sniper, true).unwrap();
+        assert_eq!(d.now(), Some(3200), "only for a moment");
+        // One that goes through its steps itself doesn't say where it is.
+        let mut d = DpiControl::new(Arc::new(Fake(true, Mutex::default())), &config(&[800, 1600]), (100, 5000));
+        d.apply().unwrap();
+        assert_eq!(d.now(), None);
     }
 
     #[test]

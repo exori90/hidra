@@ -134,6 +134,24 @@ def keys(fd, count):
     return out
 
 
+def widget(env):
+    """The window of the widget: its id and where it is, if it shows."""
+    found = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Hidra widget$"], env=env, capture_output=True, text=True, timeout=20).stdout.split()
+    if not found:
+        return None
+    out = subprocess.run(["xdotool", "getwindowgeometry", "--shell", found[0]], env=env, capture_output=True, text=True, timeout=20).stdout
+    at = dict(line.split("=") for line in out.split() if "=" in line)
+    return tuple(int(at[k]) for k in ("X", "Y", "WIDTH", "HEIGHT")) if "HEIGHT" in at else None
+
+
+def drag(env, start, by):
+    """Move the mouse with its button held, as a person would."""
+    steps = [["mousemove", *start], ["mousedown", 1]] + [["mousemove_relative", "--", *by]] * 5 + [["mouseup", 1]]
+    for step in steps:
+        subprocess.run(["xdotool", *map(str, step)], env=env, check=True, timeout=20)
+        time.sleep(0.2)
+
+
 def main():
     program = Path(sys.argv[1]).resolve() / "hidra"
     home = tempfile.mkdtemp()
@@ -141,7 +159,7 @@ def main():
     Path(f"{home}/.config/hidra/config.toml").write_text(
         'welcomed = true\ncheck_updates = false\n[lighting]\neffect = "static"\ncolor = "#0000ff"\n[[profiles]]\nname = "Default"\n[profiles.binds]\n"Side 1" = "ctrl+z"\n'
         '[[profiles]]\nname = "Terminal"\napps = ["xterm"]\n[profiles.lighting]\neffect = "static"\ncolor = "#ff0000"\n[profiles.binds]\n"Side 1" = "text:aB"\n"Side 2" = "profile:Music"\n'
-        '[[profiles]]\nname = "Music"\n[profiles.lighting]\neffect = "static"\ncolor = "#00ff00"\n[hotkeys]\n"ctrl+alt+p" = "profile:next"\n'
+        '[[profiles]]\nname = "Music"\n[profiles.lighting]\neffect = "static"\ncolor = "#00ff00"\n[hotkeys]\n"ctrl+alt+p" = "profile:next"\n[widget]\non = true\nalways = false\nbelow = 0\nswitched = true\nseconds = 8\n'
     )
     run = f"{home}/run"
     os.mkdir(run, 0o700)
@@ -175,6 +193,16 @@ def main():
         mouse.press(1 << SIDE_2)
         until("a button switches to a profile with green lights", lambda: mouse.colours == bytes(5) + b"\xFF" * 5 + bytes(5))
         mouse.press(0)
+        x, y, w, h = until("the widget shows the switch", lambda: widget(env))
+        if len(sys.argv) > 2:
+            time.sleep(1)
+            subprocess.run(["import", "-window", "root", sys.argv[2]], env=env, timeout=20)
+        drag(env, (x + w // 2, y + h // 2), (-40, -30))
+        moved = until(f"it can be dragged from {x}, {y}", lambda: (now := widget(env)) and now[0] < x - 100 and now[1] < y - 80 and now, 5)
+        kept = until("its place is kept", lambda: "".join(Path(f).read_text() for f in glob.glob(f"{home}/.local/state/hidra/widget-place.toml")), 5)
+        print(f"dragged to {moved}: {kept.split()}", flush=True)
+        until("a click on it changes no profile", lambda: mouse.colours == bytes(5) + b"\xFF" * 5 + bytes(5), 0.1)
+        until("it goes by itself", lambda: not widget(env), 15)
         subprocess.run(["xdotool", "key", "ctrl+alt+p"], env=env, check=True, timeout=20)
         until("a hotkey goes on to the first profile", lambda: mouse.colours == bytes(10) + b"\xFF" * 5)
         subprocess.run([program, "--quit"], env=env, check=True, timeout=20)

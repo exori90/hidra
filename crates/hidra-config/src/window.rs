@@ -10,9 +10,11 @@ use windows_sys::Win32::System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZ
 use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
 pub const TITLE: &str = "Hidra settings";
+pub const WIDGET_TITLE: &str = "Hidra widget";
 /// What winit calls its windows. Keeps a folder window of the same name out.
 const CLASS: &str = "Window Class";
 const MUTEX: &str = "Local\\hidra-settings-single-instance";
+const WIDGET_MUTEX: &str = "Local\\hidra-widget-single-instance";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -21,6 +23,11 @@ fn wide(s: &str) -> Vec<u16> {
 /// Become the one settings program. False if there is one already.
 pub fn claim() -> bool {
     claim_name(MUTEX)
+}
+
+/// Become the one widget. False if there is one already.
+pub fn claim_widget() -> bool {
+    claim_name(WIDGET_MUTEX)
 }
 
 /// Be the only process with this mutex. The handle is leaked on purpose, so the
@@ -52,8 +59,17 @@ pub fn open(what: &str, args: &str) -> Result<(), String> {
     if r > 32 { Ok(()) } else { Err(format!("cannot open {what} ({r})")) }
 }
 
-fn running() -> bool {
-    let name = wide(MUTEX);
+/// Whether the settings window is open, or about to be.
+pub fn settings_running() -> bool {
+    running(MUTEX)
+}
+
+pub fn widget_running() -> bool {
+    running(WIDGET_MUTEX)
+}
+
+fn running(mutex: &str) -> bool {
+    let name = wide(mutex);
     // SAFETY: valid NUL-terminated name; the handle is closed again.
     unsafe {
         let h = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
@@ -62,7 +78,11 @@ fn running() -> bool {
 }
 
 pub fn find() -> Option<HWND> {
-    let (class, title) = (wide(CLASS), wide(TITLE));
+    find_title(TITLE)
+}
+
+pub fn find_title(title: &str) -> Option<HWND> {
+    let (class, title) = (wide(CLASS), wide(title));
     // SAFETY: valid NUL-terminated strings.
     let h = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
     (!h.is_null()).then_some(h)
@@ -72,11 +92,19 @@ pub fn find() -> Option<HWND> {
 /// one that is still starting. False if it is still there after a while, for
 /// example with a file dialog open.
 pub fn close() -> bool {
+    close_title(MUTEX, TITLE)
+}
+
+pub fn close_widget() -> bool {
+    close_title(WIDGET_MUTEX, WIDGET_TITLE)
+}
+
+fn close_title(mutex: &str, title: &str) -> bool {
     for _ in 0..100 {
-        if !running() {
+        if !running(mutex) {
             return true;
         }
-        if let Some(h) = find() {
+        if let Some(h) = find_title(title) {
             // SAFETY: plain message to a window handle; a stale one is refused.
             unsafe { PostMessageW(h, WM_CLOSE, 0, 0) };
         }

@@ -21,11 +21,14 @@ rfd = { version = "0.18", default-features = false, features = ["wayland", "xdg-
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rfd = { version = "0.18", default-features = false }
+# The version that eframe uses.
+winit = { version = "0.30", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18", default-features = false }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

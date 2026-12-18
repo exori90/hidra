@@ -257,7 +257,7 @@ fn press(key: u16) {
 pub fn perform(action: &Action, down: bool) {
     match action {
         Action::Launch(path) if down => {
-            if let Err(e) = crate::sys::start_program(path.as_ref(), None) {
+            if let Err(e) = crate::sys::start_program(path.as_ref(), &[]) {
                 tracing::warn!("launch {path}: {e}");
             }
         }

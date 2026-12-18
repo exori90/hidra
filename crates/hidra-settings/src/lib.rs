@@ -17,6 +17,8 @@ mod record;
 mod share;
 pub mod theme;
 mod welcome;
+pub mod widget;
+mod widget_page;
 
 use std::path::PathBuf;
 
@@ -47,6 +49,7 @@ enum Page {
     Headset,
     Battery,
     Hotkeys,
+    Widget,
     General,
 }
 
@@ -63,6 +66,7 @@ const PAGES: &[(Page, &str, &str)] = &[
     (Page::Headset, "Headset", icon::HEADSET),
     (Page::Battery, "Battery", icon::BATTERY_HIGH),
     (Page::Hotkeys, "Hotkeys", icon::COMMAND),
+    (Page::Widget, "Widget", icon::PICTURE_IN_PICTURE),
     (Page::General, "General", icon::GEAR_SIX),
 ];
 
@@ -204,7 +208,7 @@ impl SettingsApp {
             Page::Sensor => self.kept_by_mouse().is_some(),
             Page::Headset => self.kept_by_headset().is_some(),
             Page::Battery => self.batteries.batteries.iter().any(|b| !b.log.is_empty()),
-            Page::Home | Page::Hotkeys | Page::General => true,
+            Page::Home | Page::Hotkeys | Page::Widget | Page::General => true,
         }
     }
 
@@ -296,7 +300,7 @@ impl SettingsApp {
         }
         self.had_focus = focused;
         let time = ui.input(|i| i.time);
-        let changes = self.welcome || matches!(self.page, Page::Home | Page::Sensor | Page::Headset | Page::Battery);
+        let changes = self.welcome || matches!(self.page, Page::Home | Page::Sensor | Page::Headset | Page::Battery | Page::Widget);
         if changes && self.tray_running.is_some() && time - self.looked_at > 1.0 {
             self.looked_at = time;
             self.tray_running = Some(platform::tray_running());
@@ -340,6 +344,7 @@ impl SettingsApp {
                 }
                 (Page::Battery, _) => batteries::show(self, ui),
                 (Page::Hotkeys, _) => hotkeys::show(self, ui),
+                (Page::Widget, _) => widget_page::show(self, ui),
                 _ => general::show(self, ui),
             }
         });
@@ -626,6 +631,16 @@ impl eframe::App for panel::Panel {
 
     fn clear_color(&self, v: &egui::Visuals) -> [f32; 4] {
         v.panel_fill.to_normalized_gamma_f32()
+    }
+}
+
+impl eframe::App for widget::Widget {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.show(ui);
+    }
+
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
     }
 }
 

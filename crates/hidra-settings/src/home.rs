@@ -31,7 +31,7 @@ pub(crate) enum Line {
 }
 
 /// The protocol in brackets only matters to developers.
-fn short(name: &str) -> &str {
+pub(crate) fn short(name: &str) -> &str {
     name.split(" (").next().unwrap_or(name)
 }
 
@@ -62,7 +62,6 @@ fn kind_icon(k: Kind) -> &'static str {
     }
 }
 
-/// The profile the tray app uses, by its place.
 /// Red when nearly empty, yellow when low.
 pub(crate) fn battery_colour(ui: &egui::Ui, percent: u8) -> Color32 {
     match percent {
@@ -72,6 +71,7 @@ pub(crate) fn battery_colour(ui: &egui::Ui, percent: u8) -> Color32 {
     }
 }
 
+/// The profile the tray app uses, by its place.
 pub(crate) fn in_use(app: &SettingsApp) -> usize {
     let cfg = &app.cfg;
     let title = app.status.profile.as_deref().unwrap_or_default();

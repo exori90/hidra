@@ -145,7 +145,7 @@ pub fn perform(action: &Action, down: bool) {
             send(&[mouse(if down { d } else { u }, data)]);
         }
         Action::Launch(path) if down => {
-            if let Err(e) = crate::win::start_program(path.as_ref(), None) {
+            if let Err(e) = crate::win::start_program(path.as_ref(), &[]) {
                 tracing::warn!("launch {path}: {e}");
             }
         }

@@ -9,8 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub const TITLE: &str = "Hidra settings";
+pub const WIDGET_TITLE: &str = "Hidra widget";
 pub const APP: &str = "hidra";
 pub const SETTINGS: &str = "hidra-settings";
+const WIDGET: &str = "hidra-widget";
 
 /// Opens files and web pages in the program for them.
 const OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
@@ -34,6 +36,24 @@ fn whole_file() -> libc::flock {
 /// Become the one settings program. False if there is one already.
 pub fn claim() -> bool {
     claim_name(SETTINGS)
+}
+
+/// Become the one widget. False if there is one already.
+pub fn claim_widget() -> bool {
+    claim_name(WIDGET)
+}
+
+/// Whether the settings window is open, or about to be.
+pub fn settings_running() -> bool {
+    holder(SETTINGS).is_some()
+}
+
+pub fn widget_running() -> bool {
+    holder(WIDGET).is_some()
+}
+
+pub fn close_widget() -> bool {
+    end(WIDGET)
 }
 
 /// Be the only process with this name. The file stays open on purpose, so the

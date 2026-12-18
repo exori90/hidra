@@ -30,6 +30,9 @@ fn main() -> eframe::Result {
         let at = args.get(i + 1..i + 3).and_then(|xy| Some([xy[0].parse().ok()?, xy[1].parse().ok()?]));
         return panel(at);
     }
+    if args.iter().any(|a| a == "--widget") {
+        return if hidra_config::window::claim_widget() { widget() } else { Ok(()) };
+    }
     if !platform::only_window() {
         return Ok(());
     }
@@ -75,6 +78,48 @@ fn panel(at: Option<[f32; 2]>) -> eframe::Result {
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
             Ok(Box::new(hidra_settings::panel::Panel::new(SettingsApp::open(hidra_config::config_path()), at)))
+        }),
+    )
+}
+
+fn widget() -> eframe::Result {
+    // Wayland lets no window choose its place or stay on top. X11 does, and desktops with
+    // Wayland have it too.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
+        std::env::remove_var("WAYLAND_DISPLAY");
+        std::env::remove_var("WAYLAND_SOCKET");
+    }
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(hidra_config::window::WIDGET_TITLE)
+            .with_app_id("hidra-widget")
+            .with_inner_size([200.0, 60.0])
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_transparent(true)
+            .with_has_shadow(false)
+            .with_always_on_top()
+            .with_taskbar(false)
+            // A game keeps the keyboard.
+            .with_window_type(egui::X11WindowType::Notification)
+            .with_active(false)
+            // Shown once it is in its place.
+            .with_visible(false),
+        #[cfg(target_os = "macos")]
+        event_loop_builder: Some(Box::new(|b| {
+            winit::platform::macos::EventLoopBuilderExtMacOS::with_activate_ignoring_other_apps(b, false);
+        })),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "hidra-widget",
+        options,
+        Box::new(|cc| {
+            theme::apply(&cc.egui_ctx);
+            #[cfg(unix)]
+            let _ = WINDOW.set(cc.egui_ctx.clone());
+            Ok(Box::new(hidra_settings::widget::Widget::new(hidra_config::config_path())))
         }),
     )
 }

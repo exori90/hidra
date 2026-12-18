@@ -44,18 +44,21 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq "linux-modules-extra-$(uname -r)" dbus-daemon || true
-          sudo apt-get install -yq xvfb xauth openbox xterm xdotool
+          sudo apt-get install -yq xvfb xauth openbox xterm xdotool imagemagick
           sudo modprobe -a uhid uinput evdev
           sudo apt-get install -yq ./dist/hidra_*.deb
           udevadm info /dev/uinput
           udevadm info /dev/uinput | grep -q uaccess
       - name: A simulated mouse
-        run: sudo dbus-run-session -- xvfb-run -a python3 -I tools/simulate_mouse.py /usr/bin
+        run: mkdir -p pictures && sudo dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 -I tools/simulate_mouse.py /usr/bin pictures/widget.png
       - name: Remove
         run: |
           sudo apt-get remove -yq hidra
           test ! -e /usr/bin/hidra
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: linux
-          path: dist/*
+          path: |
+            dist/*
+            pictures/*

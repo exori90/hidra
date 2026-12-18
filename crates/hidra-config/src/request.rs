@@ -14,6 +14,8 @@ pub enum Request {
     Equalizer { name: String },
     /// A DPI step, counted from 0.
     Dpi { step: usize },
+    /// Show the widget for a while, so that it can be moved.
+    Place,
 }
 
 pub fn path() -> PathBuf {
@@ -52,7 +54,7 @@ mod tests {
     fn sent_and_taken_once() {
         let dir = std::env::temp_dir().join(format!("hidra-request-{}", std::process::id()));
         let path = dir.join("request.toml");
-        for r in [Request::Profile { index: 2 }, Request::Equalizer { name: "Music".into() }, Request::Dpi { step: 1 }] {
+        for r in [Request::Profile { index: 2 }, Request::Equalizer { name: "Music".into() }, Request::Dpi { step: 1 }, Request::Place] {
             send(&path, &r).unwrap();
             assert_eq!(take(&path), Some(r));
             assert_eq!(take(&path), None);

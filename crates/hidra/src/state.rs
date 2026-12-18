@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use hidra_config::status::Paused;
+use hidra_config::status::{self, Paused};
 use hidra_core::{Battery, ChargeState};
 
 #[derive(Debug, Clone)]
@@ -36,6 +36,11 @@ impl DeviceState {
         self.battery.and_then(|b| b.percent).is_some_and(|p| p <= self.warn_at(threshold))
     }
 
+    /// Not switched off or out of reach, as far as we know.
+    pub fn is_on(&self) -> bool {
+        self.battery.is_none_or(|b| b.state != ChargeState::Disconnected)
+    }
+
     pub fn line(&self) -> String {
         match &self.battery {
             None => format!("{}: connected", self.name),
@@ -57,6 +62,15 @@ impl Snapshot {
             .iter()
             .filter_map(|d| d.battery.and_then(|b| b.percent.map(|p| (p, b.state))))
             .min_by_key(|(p, _)| *p)
+    }
+
+    /// For the widget.
+    pub fn batteries(&self) -> Vec<status::Battery> {
+        let level = |d: &DeviceState| {
+            let b = d.battery.filter(|_| d.is_on())?;
+            Some(status::Battery { name: d.name.clone(), percent: b.percent?, step: d.step, charging: b.state == ChargeState::Charging, left: d.left })
+        };
+        self.devices.iter().filter_map(level).collect()
     }
 
     pub fn lines(&self) -> Vec<String> {
@@ -234,6 +248,13 @@ mod tests {
         assert_eq!(titles(&mut n, &s, ALL), ["Low battery"]);
         s.devices[0].battery = snap(0, ChargeState::Discharging).devices[0].battery;
         assert!(n.check(&s, ALL).is_empty());
+    }
+
+    #[test]
+    fn the_widget_gets_levels_of_devices_that_are_on() {
+        let b = snap(40, ChargeState::Charging).batteries();
+        assert_eq!((b[0].name.as_str(), b[0].percent, b[0].charging), ("Mouse", 40, true));
+        assert!(snap(40, ChargeState::Disconnected).batteries().is_empty());
     }
 
     #[test]

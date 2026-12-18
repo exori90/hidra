@@ -185,8 +185,11 @@ pub fn rebind(cfg: &mut Config, old: &str, new: Option<&str>) {
 
 fn rename(cfg: &mut Config, i: usize, new: &str) {
     if !new.is_empty() && !is_taken(&cfg.profiles, new, Some(i)) {
+        let title = cfg.profile_title(i);
         let old = std::mem::replace(&mut cfg.profiles[i].name, new.into());
         rebind(cfg, &old, Some(new));
+        let now = cfg.profile_title(i);
+        cfg.widget.profiles.iter_mut().filter(|p| **p == title).for_each(|p| *p = now.clone());
     }
 }
 

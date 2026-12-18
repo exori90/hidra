@@ -120,18 +120,17 @@ pub fn about() -> String {
 
 /// Show the settings file in an editor that everyone has.
 pub fn open_config(file: &Path) -> std::io::Result<()> {
-    start_program(&windows_dir().join("System32\\notepad.exe"), Some(&file.to_string_lossy()))
+    start_program(&windows_dir().join("System32\\notepad.exe"), &[&file.to_string_lossy()])
 }
 
 pub fn open_folder(folder: &Path) -> std::io::Result<()> {
-    start_program(&windows_dir().join("explorer.exe"), Some(&folder.to_string_lossy()))
+    start_program(&windows_dir().join("explorer.exe"), &[&folder.to_string_lossy()])
 }
 
 fn windows_dir() -> PathBuf {
     std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()).into()
 }
 
-/// Start a program with the user's normal rights, whatever this app has.
 /// Let the next window, the quick panel, come to the front. The click on the icon gave us
 /// that right; Windows only passes it on when asked.
 pub fn pass_the_front() {
@@ -139,32 +138,34 @@ pub fn pass_the_front() {
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY) };
 }
 
-pub fn start_program(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
+/// Start a program with the user's normal rights, whatever this app has.
+pub fn start_program(program: &Path, args: &[&str]) -> std::io::Result<()> {
     const ERROR_ELEVATION_REQUIRED: i32 = 740;
-    match start_under_explorer(program, arg) {
+    match start_under_explorer(program, args) {
         // The program itself asks for administrator rights. Explorer shows
         // Windows' usual question for it.
-        Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) && arg.is_none() => {
-            start_under_explorer(&windows_dir().join("explorer.exe"), Some(&program.to_string_lossy()))
+        Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) && args.is_empty() => {
+            start_under_explorer(&windows_dir().join("explorer.exe"), &[&program.to_string_lossy()])
         }
         r => r,
     }
 }
 
+/// Each argument in its own quotes, or the program would take them for one.
+fn command_line(program: &Path, args: &[&str]) -> String {
+    args.iter().fold(format!("\"{}\"", program.display()), |line, a| format!("{line} \"{a}\""))
+}
+
 /// Start a program as a child of the desktop (Explorer). It gets Explorer's
 /// rights, which are the user's normal ones, instead of ours.
-fn start_under_explorer(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
+fn start_under_explorer(program: &Path, args: &[&str]) -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{
         CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList, OpenProcess, UpdateProcThreadAttribute,
         EXTENDED_STARTUPINFO_PRESENT, PROCESS_CREATE_PROCESS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, STARTUPINFOEXW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
 
-    let mut line = format!("\"{}\"", program.display());
-    if let Some(a) = arg {
-        line += &format!(" \"{a}\"");
-    }
-    let mut line = wide(&line);
+    let mut line = wide(&command_line(program, args));
     let dir = program.parent().filter(|d| d.is_dir()).map(|d| wide(&d.to_string_lossy()));
 
     // SAFETY: every pointer is to a live local; the attribute list lives in
@@ -456,6 +457,12 @@ pub fn watch_session_end() {
 mod tests {
     use super::*;
     use hidra_core::binds::select_profile;
+
+    #[test]
+    fn arguments_stay_apart() {
+        let line = command_line(Path::new(r"C:\Program Files\Hidra\a.exe"), &["--panel", "10", "20"]);
+        assert_eq!(line, r#""C:\Program Files\Hidra\a.exe" "--panel" "10" "20""#);
+    }
 
     /// Runs the real foreground hook next to a normally used desktop, opens
     /// nothing, and prints the profile each program would get:

@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use hidra_config::battery::{self, History};
 use hidra_config::devices::DeviceSettings;
-use hidra_config::status::{Paused, Status};
+use hidra_config::status::{self, Paused, Status};
 use hidra_config::{load_from, Effect, Values};
 use hidra_core::settings::{self, Control, Owner, Setting};
 use hidra_settings::panel::Panel;
 use hidra_settings::{theme, SettingsApp};
+use eframe::egui::accesskit::Role;
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Theme};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
@@ -155,7 +156,7 @@ fn new_user(builder: HarnessBuilder<SettingsApp>, path: &Path, status: Status) -
 #[test]
 fn the_welcome_page_is_shown_once() {
     let path = temp_config("welcome");
-    let status = Status { profile: None, devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }], denied: vec!["G502".into()] };
+    let status = Status { devices: vec!["Basilisk V3 Pro".into()], paused: vec![Paused { brand: "Corsair".into(), program: "its.exe".into() }], denied: vec!["G502".into()], ..Status::default() };
     let mut w = new_user(Harness::builder(), &path, status);
     w.get_by_label_contains("Basilisk V3 Pro");
     w.get_by_label_contains("Corsair devices are left alone while its.exe is running");
@@ -455,6 +456,50 @@ fn the_panel_asks_the_tray_app() {
     clean(&path);
 }
 
+/// What the tray app would say for the fixture.
+fn seen() -> Status {
+    let battery = |name: &str, percent, step, charging| status::Battery { name: name.into(), percent, step, charging, left: Some(30 * 3600) };
+    Status {
+        batteries: vec![battery("Dark Core RGB Pro", 62, 1, true), battery("Arctis Pro Wireless", 25, 25, false)],
+        profile: Some("Game".into()),
+        equalizer: Some("Music".into()),
+        dpi: Some(1500),
+        ..Status::default()
+    }
+}
+
+/// The example on the page has the same words.
+fn tick(w: &mut Window, label: &str) {
+    w.get_by_role_and_label(Role::CheckBox, label).scroll_to_me();
+    w.run_steps(30);
+    w.get_by_role_and_label(Role::CheckBox, label).click();
+    w.run_steps(3);
+}
+
+#[test]
+fn the_widget_has_a_page() {
+    let path = temp_config("widget");
+    std::fs::write(&path, GAME).unwrap();
+    let mut w = run(Harness::builder(), fixture(&path, &["Scimitar RGB Elite (Bragi)"]).with_status(seen()));
+    click(&mut w, "Widget");
+    assert!(w.query_by_label("Always").is_none());
+    click(&mut w, "Show the widget");
+    w.get_by_label("62 %");
+    tick(&mut w, "Arctis Pro Wireless");
+    assert!(w.query_by_label("25 %").is_none(), "it is gone from the example");
+    click_seen(&mut w, "The DPI of the mouse");
+    click_seen(&mut w, "Only while one of these is true");
+    tick(&mut w, "Game");
+    wait(&mut w);
+    let c = load_from(&path).unwrap().widget;
+    assert!(c.on && c.dpi && !c.always && c.below == 20);
+    assert_eq!((c.hidden, c.profiles), (vec!["Arctis Pro Wireless".to_string()], vec!["Game".to_string()]));
+    tick(&mut w, "Game");
+    tick(&mut w, "A battery is at or below");
+    w.get_by_label("Choose at least one, or it never shows.");
+    clean(&path);
+}
+
 #[test]
 fn home_has_a_card_for_each_device() {
     let path = temp_config("home");
@@ -525,7 +570,7 @@ fn pictures() {
             let picture = w.render().unwrap();
             picture.save(format!("{root}/target/ui-{name}{suffix}.png")).unwrap();
             // The ones in the README.
-            let file = [("home", "home"), ("profile", "buttons"), ("key-colours", "keyboard")].iter().find(|(n, _)| *n == name && suffix.is_empty());
+            let file = [("home", "home"), ("profile", "buttons"), ("key-colours", "keyboard"), ("widget", "widget")].iter().find(|(n, _)| *n == name && suffix.is_empty());
             if let Some((_, file)) = file {
                 picture.save(format!("{root}/docs/images/{file}.png")).unwrap();
             }
@@ -535,6 +580,20 @@ fn pictures() {
         p.run_steps(3);
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         p.render().unwrap().save(format!("{root}/target/ui-panel{suffix}.png")).unwrap();
+        let mut g = run(Harness::builder().with_theme(theme).wgpu(), fixture(&path, &["Scimitar RGB Elite (Bragi)"]).with_status(seen()));
+        click(&mut g, "Widget");
+        click(&mut g, "Show the widget");
+        for tick in ["How long they will last", "The equalizer of the headset", "The DPI of the mouse"] {
+            click(&mut g, tick);
+        }
+        shot(&mut g, "widget");
+        click_seen(&mut g, "Only while one of these is true");
+        click_seen(&mut g, "A device has just come or gone");
+        g.get_by_label("Back to the corner").scroll_to_me();
+        g.run_steps(30);
+        shot(&mut g, "widget-rules");
+        click_seen(&mut g, "Show the widget");
+        wait(&mut g);
         click_containing(&mut w, "Home");
         w.get_by_label("Your devices");
         shot(&mut w, "home");

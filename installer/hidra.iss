@@ -82,7 +82,7 @@ FinishedLabelNoIcons=[name] is running: look for the blue mouse next to the cloc
 [Code]
 const
   WM_CLOSE = $0010;
-  Mutexes = 'Local\hidra-single-instance,Local\hidra-settings-single-instance,Local\corsair-tray-single-instance';
+  Mutexes = 'Local\hidra-single-instance,Local\hidra-settings-single-instance,Local\hidra-widget-single-instance,Local\corsair-tray-single-instance';
 
 var
   Installed, OldStarts: Boolean;
@@ -117,15 +117,16 @@ var
   Windows: array of HWND;
   Found: Boolean;
 begin
-  SetArrayLength(Windows, 4);
+  SetArrayLength(Windows, 5);
   for I := 1 to 100 do
   begin
     Windows[0] := FindWindowByWindowName('Hidra settings');
     Windows[1] := FindWindowByClassName('hidra-session');
     Windows[2] := FindWindowByWindowName('Corsair mouse settings');
     Windows[3] := FindWindowByClassName('corsair-tray-session');
+    Windows[4] := FindWindowByWindowName('Hidra widget');
     Found := CheckForMutexes(Mutexes);
-    for J := 0 to 3 do
+    for J := 0 to 4 do
       if Windows[J] <> 0 then
       begin
         Found := True;

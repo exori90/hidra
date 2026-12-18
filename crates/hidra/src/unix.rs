@@ -23,14 +23,14 @@ pub fn quit_running_instance() -> bool {
 /// The quick panel comes to the front by itself here.
 pub fn pass_the_front() {}
 
-pub fn start_program(program: &Path, arg: Option<&str>) -> std::io::Result<()> {
-    window::open(&program.to_string_lossy(), arg.unwrap_or_default()).map_err(std::io::Error::other)
+pub fn start_program(program: &Path, args: &[&str]) -> std::io::Result<()> {
+    window::open(&program.to_string_lossy(), &args.join(" ")).map_err(std::io::Error::other)
 }
 
 pub fn open_config(file: &Path) -> std::io::Result<()> {
-    start_program(file, None)
+    start_program(file, &[])
 }
 
 pub fn open_folder(folder: &Path) -> std::io::Result<()> {
-    start_program(folder, None)
+    start_program(folder, &[])
 }

@@ -211,6 +211,17 @@ others.
   icon that closes when it loses focus. It reads the same files as the window, and asks
   the tray app to switch by writing `request.toml` next to the settings, which the tray
   app watches already, reads and removes.
+- **Widget** (`hidra-config/src/widget.rs`, `hidra-settings/src/widget.rs`): a window on top
+  of the others, of the settings program started with `--widget`. The worker writes the
+  batteries, profile, equalizer, DPI and the times of the last changes to the status file.
+  The tray app and the widget both ask `WidgetConfig::shows` with that file: the tray app
+  starts it when the answer turns to yes, and it closes by itself within a second of a no,
+  so nothing runs while it doesn't show. Its place is in `widget-place.toml` next to the
+  log, as the corner nearest to a corner of the screen, so it grows away from the edge.
+  On Windows it never takes the keyboard (`WS_EX_NOACTIVATE`), and follows the pointer by
+  itself, as Windows moves such a window only once it is let go. On Wayland it runs through
+  XWayland, because Wayland lets no window choose its place or stay on top. The panel and
+  the widget coming to the front change no profile.
 - **Battery notices** (`state.rs`): a warning at the first level and one at the second,
   each once per discharge, and "full" once per charge. A device with coarse levels gets
   the second warning only if it can tell the two levels apart.

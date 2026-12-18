@@ -7,9 +7,11 @@ mod imp {
     use hidra_config::window;
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONULL};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-        SetForegroundWindow, ShowWindow, SW_RESTORE,
+        EnumWindows, FindWindowW, GetCursorPos, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_RESTORE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
 
     /// Parts of Windows that always have a window, and ourselves.
@@ -24,6 +26,34 @@ mod imp {
         let class = wide("hidra-session");
         // SAFETY: valid NUL-terminated class name.
         unsafe { !FindWindowW(class.as_ptr(), std::ptr::null()).is_null() }
+    }
+
+    /// Whether there is a screen here, in pixels. One may have been unplugged.
+    pub fn on_a_screen([x, y]: [f32; 2]) -> bool {
+        // SAFETY: no pointers.
+        unsafe { !MonitorFromPoint(POINT { x: x as i32, y: y as i32 }, MONITOR_DEFAULTTONULL).is_null() }
+    }
+
+    /// Where the pointer is, in pixels.
+    pub fn pointer() -> Option<[f32; 2]> {
+        let mut p = POINT { x: 0, y: 0 };
+        // SAFETY: a local that outlives the call.
+        (unsafe { GetCursorPos(&mut p) } != 0).then_some([p.x as f32, p.y as f32])
+    }
+
+    /// Keep the widget out of Alt+Tab, and the keyboard with the program in front when
+    /// someone clicks on it. The window library forgets this when it changes something
+    /// else, so it is asked for again and again.
+    pub fn style_widget() {
+        let Some(h) = window::find_title(window::WIDGET_TITLE) else { return };
+        // SAFETY: our own window; only the style bits change.
+        unsafe {
+            let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let want = (style | (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) as isize) & !(WS_EX_APPWINDOW as isize);
+            if style != want {
+                SetWindowLongPtrW(h, GWL_EXSTYLE, want);
+            }
+        }
     }
 
     /// Be the only settings window. If there is one already, also one that is
@@ -123,6 +153,18 @@ mod imp {
     pub fn tray_running() -> bool {
         window::holder(window::APP).is_some()
     }
+
+    /// The system keeps windows on a screen by itself.
+    pub fn on_a_screen(_: [f32; 2]) -> bool {
+        true
+    }
+
+    /// Only Windows needs these two.
+    pub fn pointer() -> Option<[f32; 2]> {
+        None
+    }
+
+    pub fn style_widget() {}
 
     /// Be the only settings window, or bring the one there is to the front.
     pub fn only_window() -> bool {

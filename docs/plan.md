@@ -281,6 +281,10 @@ as before, so its installer updates version 0.2 and takes over the settings.
 - **Music and screen lighting, macro clicks (0.17.0):** two lighting effects that follow
   the sound and the screen, on Windows, and clicks in recorded macros. The music effect
   hasn't been heard with real music yet.
+- **Widget (0.18.0):** a small window on top of the others with batteries, profile, equalizer
+  and DPI, always or by rules. Tried on an invisible Windows desktop and on a Linux one
+  without a screen, not over a real game yet. The quick panel never opened on Windows before
+  this, because its arguments arrived as one.
 - **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.

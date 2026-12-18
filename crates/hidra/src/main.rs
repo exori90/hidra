@@ -29,6 +29,7 @@ mod state;
 mod tray;
 #[cfg(unix)]
 mod unix;
+mod widget;
 #[cfg(windows)]
 mod win;
 mod worker;
@@ -94,6 +95,7 @@ fn main() {
 
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (snap_tx, snap_rx) = mpsc::channel();
+    let _ = dpi::LISTENER.set(cmd_tx.clone());
     let worker_cfg = cfg.clone();
     let switches = Mutex::new(cmd_tx.clone());
     let inject: worker::Injector = Arc::new(move |action, down| match action {
@@ -131,7 +133,7 @@ fn main() {
         std::thread::sleep(Duration::from_secs(120));
         loop {
             if UPDATES_WANTED.load(Ordering::SeqCst) {
-                run_settings(Some("--check-update"));
+                run_settings(&["--check-update"]);
             }
             std::thread::sleep(Duration::from_secs(6 * 3600));
         }
@@ -167,14 +169,21 @@ fn main() {
     }
 
     let mut ready = None;
+    let mut widget = widget::Widget::default();
+    // The status file is from the last time until the first news.
+    let mut heard = false;
     let mut notifier = state::BatteryNotifier::default();
     // For what came in before the loop starts.
     waker.wake();
 
     main_loop.run(|| {
+        let mut look_again = false;
         while let Ok(news) = snap_rx.try_recv() {
+            heard = true;
+            look_again |= matches!(news, worker::News::Status);
             let snap = match news {
                 worker::News::Snapshot(s) => s,
+                worker::News::Status => continue,
                 worker::News::Changed(what, to) => {
                     sys::popup(what, &to);
                     continue;
@@ -198,12 +207,14 @@ fn main() {
                     Request::Profile { index } => worker::Cmd::Switch(Switch::Profile(Pick::At(index))),
                     Request::Equalizer { name } => worker::Cmd::Switch(Switch::Equalizer(Pick::Name(name))),
                     Request::Dpi { step } => worker::Cmd::Dpi(step),
+                    Request::Place => worker::Cmd::Place,
                 });
             }
             match config::load_from(&config::config_path()) {
                 Ok(new) if new != cfg => {
                     tracing::info!("settings changed");
                     cfg = new;
+                    look_again = true;
                     UPDATES_WANTED.store(cfg.check_updates, Ordering::SeqCst);
                     set_hotkeys(&mut hotkeys, &cfg);
                     let _ = cmd_tx.send(worker::Cmd::Config(Box::new(cfg.clone())));
@@ -211,6 +222,17 @@ fn main() {
                 Ok(_) => {}
                 Err(e) => tracing::warn!("settings file not applied: {e}"),
             }
+        }
+        if heard && widget.wanted(&cfg.widget) {
+            run_settings(&["--widget"]);
+        }
+        if look_again && cfg.widget.on {
+            // The last one may have been about to close just now.
+            let w = waker.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(2));
+                w.wake();
+            });
         }
         // A download came in, or was there already when we started.
         if UPDATE_LOOK.swap(false, Ordering::SeqCst) {
@@ -246,11 +268,11 @@ fn main() {
                         tracing::warn!("autostart: {err}");
                     }
                 }
-                Click::Update => run_settings(Some("--install-update")),
+                Click::Update => run_settings(&["--install-update"]),
                 Click::Settings => open_settings(),
                 Click::Panel(x, y) => {
                     sys::pass_the_front();
-                    run_settings(Some(&format!("--panel {x} {y}")));
+                    run_settings(&["--panel", &x.to_string(), &y.to_string()]);
                 }
                 Click::OpenConfig => log_failure("the settings file", sys::open_config(&config::config_path())),
                 Click::OpenLog => log_failure("the log folder", sys::open_folder(&config::log_dir())),
@@ -265,6 +287,9 @@ fn main() {
     drop(icon);
     let _ = cmd_tx.send(worker::Cmd::Quit);
     let _ = worker.join();
+    if !config::window::close_widget() {
+        tracing::warn!("the widget did not close");
+    }
     if !config::window::close() {
         tracing::warn!("the settings window did not close");
     }
@@ -305,13 +330,13 @@ fn recover(after_crash: bool) -> impl Fn() + Send + Sync {
 /// The settings window is its own program next to this one; if it is already
 /// open it comes to the front.
 fn open_settings() {
-    run_settings(None);
+    run_settings(&[]);
 }
 
 /// The settings program also does the jobs that don't need our rights.
-fn run_settings(arg: Option<&str>) {
+fn run_settings(args: &[&str]) {
     let exe = config::own_exe().map(|p| p.with_file_name(SETTINGS));
-    log_failure("the settings program", exe.and_then(|p: std::path::PathBuf| sys::start_program(Path::new(&p), arg)));
+    log_failure("the settings program", exe.and_then(|p: std::path::PathBuf| sys::start_program(Path::new(&p), args)));
 }
 
 fn log_failure(what: &str, done: std::io::Result<()>) {

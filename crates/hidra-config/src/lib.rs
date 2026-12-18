@@ -22,6 +22,7 @@ pub mod status;
 #[cfg(unix)]
 pub mod unix;
 pub mod updates;
+pub mod widget;
 #[cfg(windows)]
 pub mod window;
 #[cfg(unix)]
@@ -75,6 +76,7 @@ pub struct Config {
     /// Settings the device keeps; a missing one is left as it is.
     pub headset: Values,
     pub mouse: Values,
+    pub widget: widget::WidgetConfig,
 }
 
 fn yes() -> bool {
@@ -228,7 +230,7 @@ impl ProfileConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { welcomed: false, low_battery_percent: 15, very_low_battery_percent: 5, full_battery_notice: true, check_updates: true, show_changes: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), hotkeys: BTreeMap::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new() }
+        Self { welcomed: false, low_battery_percent: 15, very_low_battery_percent: 5, full_battery_notice: true, check_updates: true, show_changes: true, poll_seconds: 60, poll_seconds_low: 30, profiles: Vec::new(), hotkeys: BTreeMap::new(), macros: BTreeMap::new(), dpi: DpiConfig::default(), lighting: LightingConfig::default(), keyboard_lighting: LightingConfig::default(), mousepad_lighting: LightingConfig::default(), stand_lighting: LightingConfig::default(), headset_lighting: LightingConfig::default(), headset: Values::new(), mouse: Values::new(), widget: widget::WidgetConfig::default() }
     }
 }
 
@@ -299,6 +301,7 @@ impl Config {
         self.poll_seconds_low = self.poll_seconds_low.clamp(30, 3600);
         self.low_battery_percent = self.low_battery_percent.min(100);
         self.very_low_battery_percent = self.very_low_battery_percent.min(self.low_battery_percent);
+        self.widget.sanitize();
         for l in self.lights() {
             l.brightness = l.brightness.min(100);
         }
@@ -494,6 +497,12 @@ const EXAMPLE: &str = r#"# Button binds (buttons and keys are named in data/mode
 #
 # [hotkeys]
 # "ctrl+alt+p" = "profile:next"
+#
+# [widget]             # a small window that stays on top
+# on = true
+# always = false       # only while one of these is true:
+# below = 20           # a battery is at this level or below
+# profiles = ["Game"]  # or one of these is in use
 #
 # [macros."Copy all"]
 # repeat = "once"     # or "held" or "toggle"

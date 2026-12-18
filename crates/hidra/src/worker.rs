@@ -18,6 +18,7 @@ use hidra_hid::{Brand, Found, HidApi, Notify};
 
 use hidra_config::devices::{self, DeviceSettings};
 use hidra_config::status::{self, Paused, Status};
+use hidra_config::battery;
 use hidra_config::{Config, DpiConfig, Effect, LightingConfig};
 
 use crate::brands;
@@ -38,12 +39,18 @@ pub enum Cmd {
     Switch(Switch),
     /// Go to this DPI step, counted from 0.
     Dpi(usize),
+    /// A button has changed the DPI: write down what there is now.
+    Looked,
+    /// Show the widget for a while, so that it can be moved.
+    Place,
     Quit,
 }
 
 /// What the UI thread hears from us.
 pub enum News {
     Snapshot(Snapshot),
+    /// The status file says something else now.
+    Status,
     /// Something to show for a moment: what changed, and to what.
     Changed(&'static str, String),
 }
@@ -51,6 +58,8 @@ pub enum News {
 /// Performs an action half: (action, pressed).
 pub type Injector = Arc<dyn Fn(&Action, bool) + Send + Sync>;
 
+/// Seconds the widget shows for someone who wants to move it.
+const PLACING: u64 = 60;
 const HEARTBEAT: Duration = Duration::from_secs(10);
 /// Time between frames of an animated lighting effect.
 const FRAME: Duration = Duration::from_millis(50);
@@ -603,11 +612,20 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
     let mut passing = AllPassing::new();
     let mut history = Recorder::load();
     let mut status = Status::default();
+    // The names of the devices that are switched on, once we have looked.
+    let mut on: Option<Vec<String>> = None;
+    // Write down what is in use now, and say so if it is something else than before.
+    let tell = |status: &mut Status, cfg: &Config, choice: &Choice, held: &[Held], known: &[DeviceSettings]| {
+        if save_status(status, cfg, choice, held, known) && out.send(News::Status).is_ok() {
+            wake();
+        }
+    };
 
     'main: loop {
         let busy = held.iter().any(|h| !h.binders.is_empty());
         let due = if busy { next_poll.min(next_heartbeat) } else { next_poll };
         match cmds.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            Ok(Cmd::Foreground(f)) if is_our_panel(&f) => continue,
             Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(Cmd::Rediscover) => {
                 // Debounce bursts of hot-plug events (one per collection).
@@ -618,11 +636,13 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                             choice.reload(&cfg, &c, foreground.as_deref());
                             cfg = *c;
                         }
+                        Cmd::Foreground(f) if is_our_panel(&f) => {}
                         Cmd::Foreground(f) => {
                             foreground = Some(f);
                             choice.look(&cfg, foreground.as_deref());
                         }
-                        Cmd::Rediscover | Cmd::Check | Cmd::Switch(_) | Cmd::Dpi(_) => {}
+                        Cmd::Place => status.placing_until = battery::now() + PLACING,
+                        Cmd::Rediscover | Cmd::Check | Cmd::Switch(_) | Cmd::Dpi(_) | Cmd::Looked => {}
                     }
                 }
                 held.iter_mut().for_each(|h| h.need_discover = true);
@@ -635,6 +655,14 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                         tracing::warn!("DPI: {e}");
                     }
                 }
+                tell(&mut status, &cfg, &choice, &held, &known);
+                continue;
+            }
+            Ok(c @ (Cmd::Looked | Cmd::Place)) => {
+                if let Cmd::Place = c {
+                    status.placing_until = battery::now() + PLACING;
+                }
+                tell(&mut status, &cfg, &choice, &held, &known);
                 continue;
             }
             Ok(Cmd::Config(c)) => {
@@ -643,6 +671,7 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                 cfg = *c;
                 use_profile(&mut held, &cfg, &choice);
                 pass_all(&mut held, &mut known, &cfg, &choice, &mut passing);
+                tell(&mut status, &cfg, &choice, &held, &known);
                 if !settings_changed && !held.iter().any(|h| h.need_discover) {
                     continue;
                 }
@@ -663,11 +692,9 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                 if before.0 != choice.profile() {
                     again = use_profile(&mut held, &cfg, &choice);
                 }
-                if before.0 != choice.profile() {
-                    save_status(&mut status, &cfg, &choice);
-                }
                 if before != (choice.profile(), choice.equalizer) {
                     pass_all(&mut held, &mut known, &cfg, &choice, &mut passing);
+                    tell(&mut status, &cfg, &choice, &held, &known);
                 }
                 if let Some((what, name)) = changed {
                     let name = name.unwrap_or_else(str::to_string);
@@ -769,13 +796,21 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
             }
         }
 
-        status = Status { devices: snap.devices.iter().map(|d| d.name.clone()).collect(), paused: snap.paused.clone(), denied: snap.denied.clone(), profile: None };
-        save_status(&mut status, &cfg, &choice);
-
         let low = snap.devices.iter().any(|d| d.is_low(cfg.low_battery_percent));
         let secs = if low { cfg.poll_seconds_low } else { cfg.poll_seconds };
         next_poll = Instant::now() + Duration::from_secs(secs);
         history.record(&mut snap, secs);
+
+        let there: Vec<String> = snap.devices.iter().filter(|d| d.is_on()).map(|d| d.name.clone()).collect();
+        if on.as_ref().is_some_and(|o| *o != there) {
+            status.devices_changed = battery::now();
+        }
+        on = Some(there);
+        status.devices = snap.devices.iter().map(|d| d.name.clone()).collect();
+        status.paused = snap.paused.clone();
+        status.denied = snap.denied.clone();
+        status.batteries = snap.batteries();
+        tell(&mut status, &cfg, &choice, &held, &known);
         if out.send(News::Snapshot(snap)).is_err() {
             break;
         }
@@ -788,12 +823,46 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
     brands::restore_all();
 }
 
-/// For the settings window, with the profile in use.
-fn save_status(status: &mut Status, cfg: &Config, choice: &Choice) {
-    status.profile = choice.profile().filter(|i| *i < cfg.profiles.len()).map(|i| cfg.profile_title(i));
-    if let Err(e) = status::save(&status::path(), status) {
+/// The quick panel and the widget belong to whatever program is behind them, so a click on
+/// them changes no profile. They are the same program as the settings window.
+fn is_our_panel(program: &str) -> bool {
+    ["hidra-settings.exe", "hidra-settings", "Hidra.app"].iter().any(|p| p.eq_ignore_ascii_case(program)) && !hidra_config::window::settings_running()
+}
+
+/// For the settings window and the widget, with the profile, equalizer and DPI in use. True
+/// if it says something new.
+fn save_status(status: &mut Status, cfg: &Config, choice: &Choice, held: &[Held], known: &[DeviceSettings]) -> bool {
+    let devices: Vec<&str> = held.iter().flat_map(|h| &h.devices).map(shown_name).collect();
+    let profile = choice.profile().filter(|i| *i < cfg.profiles.len()).map(|i| cfg.profile_title(i));
+    let equalizer = known.iter().filter(|k| devices.contains(&k.name.as_str())).find_map(equalizer_name);
+    let dpi = held.iter().flat_map(|h| &h.binders).find_map(|b| b.dpi.as_ref()?.lock().unwrap().now());
+    if note(status, profile, equalizer, dpi) {
+        status.switched = battery::now();
+    }
+    let path = status::path();
+    let new = status::load(&path) != *status;
+    if let Err(e) = status::save(&path, status) {
         tracing::warn!("{e}");
     }
+    new
+}
+
+/// Write down what is in use. True if someone switched: not when something is only known
+/// now, or not any more, as when a device comes or goes.
+fn note(status: &mut Status, profile: Option<String>, equalizer: Option<String>, dpi: Option<u16>) -> bool {
+    fn differ<T: PartialEq>(a: &Option<T>, b: &Option<T>) -> bool {
+        a.is_some() && b.is_some() && a != b
+    }
+    let switched = differ(&status.profile, &profile) || differ(&status.equalizer, &equalizer) || differ(&status.dpi, &dpi);
+    (status.profile, status.equalizer, status.dpi) = (profile, equalizer, dpi);
+    switched
+}
+
+/// The preset a headset has now.
+fn equalizer_name(k: &DeviceSettings) -> Option<String> {
+    let Control::Choice(presets) = &k.settings.iter().find(|s| s.id == EQUALIZER)?.control else { return None };
+    let now = k.now.get(EQUALIZER)?;
+    presets.iter().find(|p| p.0 == *now).map(|p| p.1.clone())
 }
 
 /// Apply the settings with the profile in use. True if a device has to be taken over or
@@ -891,6 +960,19 @@ mod tests {
 
     fn model(name: &str) -> &'static ModelInfo {
         corsair_devices::MODELS.iter().find(|m| m.name == name).unwrap()
+    }
+
+    #[test]
+    fn only_a_switch_counts_as_one() {
+        let mut s = Status::default();
+        let some = |t: &str| Some(t.to_string());
+        assert!(!note(&mut s, some("Game"), None, None), "the start");
+        assert!(!note(&mut s, some("Game"), some("Music"), Some(800)), "a device came");
+        assert!(note(&mut s, some("Game"), some("Music"), Some(1600)));
+        assert!(note(&mut s, some("Game"), some("Voice"), Some(1600)));
+        assert!(!note(&mut s, some("Game"), None, None), "it went");
+        assert!(note(&mut s, some("Other"), None, None));
+        assert_eq!(s.profile, some("Other"));
     }
 
     #[test]
