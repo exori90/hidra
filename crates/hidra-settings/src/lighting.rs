@@ -49,12 +49,18 @@ pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
         Kind::Stand => "Stand's own",
         Kind::Headset => "Headset's own",
     };
-    ui.horizontal_wrapped(|ui| {
-        for (text, effect) in EFFECTS {
+    // Four next to each other, all of the same width.
+    let gap = ui.spacing().item_spacing.x;
+    let width = ((ui.available_width() - 3.0 * gap) / 4.0).floor().clamp(96.0, 180.0);
+    egui::Grid::new("effects").spacing([gap, gap]).show(ui, |ui| {
+        for (i, (text, effect)) in EFFECTS.iter().enumerate() {
             let text = if *effect == Effect::Own { own } else { *text };
-            let b = egui::Button::new(text).selected(light.effect == *effect).min_size([96.0, 40.0].into());
+            let b = egui::Button::new(text).selected(light.effect == *effect).min_size([width, 40.0].into());
             if ui.add(b).clicked() {
                 light.effect = *effect;
+            }
+            if i % 4 == 3 {
+                ui.end_row();
             }
         }
     });
@@ -80,7 +86,7 @@ pub fn show(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let l = ui.label("Brightness");
-        ui.add(egui::Slider::new(&mut light.brightness, 5..=100).suffix(" %")).labelled_by(l.id);
+        ui.add(egui::Slider::new(&mut light.brightness, 5..=100).suffix("%")).labelled_by(l.id);
     });
     if light.effect.uses_colors() {
         if model.keyboard.is_some() {
@@ -180,24 +186,22 @@ fn colors(light: &mut LightingConfig, ui: &mut egui::Ui, model: &ModelInfo) {
     if !each && color_row(ui, "All lights", &mut main) {
         light.color = color_text(main);
     }
-    if ui.checkbox(&mut each, "Use a different colour for each light").changed() {
+    if theme::check(ui, &mut each, "Use a different colour for each light").changed() {
         light.zones = if each { model.leds.iter().map(|l| (l.to_string(), light.color.clone())).collect() } else { Default::default() };
     }
     if !each {
         return;
     }
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        egui::Grid::new("zones").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-            for &led in model.leds {
-                let key = light.zones.keys().find(|k| k.trim().eq_ignore_ascii_case(led)).cloned().unwrap_or_else(|| led.into());
-                let mut c = light.zones.get(&key).and_then(|c| parse_color(c)).unwrap_or(main);
-                ui.label(led);
-                if color_row(ui, led, &mut c) {
-                    light.zones.insert(key, color_text(c));
-                }
-                ui.end_row();
+    egui::Grid::new("zones").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+        for &led in model.leds {
+            let key = light.zones.keys().find(|k| k.trim().eq_ignore_ascii_case(led)).cloned().unwrap_or_else(|| led.into());
+            let mut c = light.zones.get(&key).and_then(|c| parse_color(c)).unwrap_or(main);
+            ui.label(led);
+            if color_row(ui, led, &mut c) {
+                light.zones.insert(key, color_text(c));
             }
-        });
+            ui.end_row();
+        }
     });
 }
 

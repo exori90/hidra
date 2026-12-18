@@ -3,12 +3,14 @@
 use std::collections::HashMap;
 
 use hidra_config::status::{self, Paused};
+use hidra_core::model::Kind;
 use hidra_core::{Battery, ChargeState};
 
 #[derive(Debug, Clone)]
 pub struct DeviceState {
     pub key: String,
     pub name: String,
+    pub kind: Option<Kind>,
     pub battery: Option<Battery>,
     /// Percent between two levels the device can report.
     pub step: u8,
@@ -68,7 +70,7 @@ impl Snapshot {
     pub fn batteries(&self) -> Vec<status::Battery> {
         let level = |d: &DeviceState| {
             let b = d.battery.filter(|_| d.is_on())?;
-            Some(status::Battery { name: d.name.clone(), percent: b.percent?, step: d.step, charging: b.state == ChargeState::Charging, left: d.left })
+            Some(status::Battery { name: d.name.clone(), kind: d.kind, percent: b.percent?, step: d.step, charging: b.state == ChargeState::Charging, left: d.left })
         };
         self.devices.iter().filter_map(level).collect()
     }
@@ -182,6 +184,7 @@ mod tests {
             devices: vec![DeviceState {
                 key: "k".into(),
                 name: "Mouse".into(),
+                kind: None,
                 battery: Some(Battery { percent: Some(p), state: s }),
                 step: 1,
                 left: None,

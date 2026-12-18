@@ -53,7 +53,7 @@ fn icon(id: &str) -> &'static str {
 
 fn body(cfg: &mut Values, ui: &mut egui::Ui, s: &Setting, first: u16, now: Option<u16>) {
     let mut on = cfg.contains_key(&s.id);
-    if ui.checkbox(&mut on, format!("Set the {}", s.name)).changed() {
+    if theme::check(ui, &mut on, format!("Set the {}", s.name)).changed() {
         if on {
             cfg.insert(s.id.clone(), first);
         } else {

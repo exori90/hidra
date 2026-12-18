@@ -43,7 +43,7 @@ fn steps(dpi: &mut DpiConfig, ui: &mut egui::Ui, min: u16, max: u16) {
         for (i, v) in dpi.stages.iter_mut().enumerate() {
             let l = ui.label(format!("Step {}", i + 1));
             slider(ui, v, l.id);
-            if ui.add_enabled(!only, egui::Button::new("Remove")).clicked() {
+            if theme::icon_button(ui, icon::TRASH, "Remove", !only).clicked() {
                 remove = Some(i);
             }
             ui.end_row();

@@ -55,6 +55,16 @@ pub fn summary(h: &History, last: &Stretch, now: u64) -> String {
     }
 }
 
+/// The same in a few words.
+pub fn brief(h: &History, last: &Stretch, now: u64) -> String {
+    let p = last.percent;
+    match (now.saturating_sub(last.to), last.charging) {
+        (0..=FRESH, true) => format!("{p}%, charging"),
+        (0..=FRESH, false) => h.left().map_or(format!("{p}%"), |l| format!("{p}%, {}", battery::left_text(l))),
+        (s, _) => format!("{p}%, last on {}", ago(s)),
+    }
+}
+
 fn ago(seconds: u64) -> String {
     let (n, unit) = match seconds {
         0..120 => return "just now".into(),
@@ -149,6 +159,7 @@ mod tests {
         assert_eq!(summary(&h, &h.log[0], 1100), "40%. How long it lasts shows here after some more use.");
         assert_eq!(summary(&h, &s(1000, 60, true), 1100), "60%, charging");
         assert_eq!(summary(&h, &h.log[0], 1000 + 3 * DAY), "40% when it was last on, 3 days ago");
+        assert_eq!([1100, 1000 + 3 * DAY].map(|t| brief(&h, &h.log[0], t)), ["40%", "40%, last on 3 days ago"]);
         assert_eq!([60, 600, 7200, 2 * DAY].map(ago), ["just now", "10 minutes ago", "2 hours ago", "2 days ago"]);
     }
 }

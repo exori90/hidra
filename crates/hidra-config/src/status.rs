@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use hidra_core::model::Kind;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +41,8 @@ impl Status {
 #[serde(default)]
 pub struct Battery {
     pub name: String,
+    /// What it is, if we know.
+    pub kind: Option<Kind>,
     pub percent: u8,
     /// Percent between two levels the device can report.
     pub step: u8,
@@ -82,7 +85,7 @@ mod tests {
     fn survives_the_file() {
         let path = std::env::temp_dir().join(format!("hidra-status-test-{}.toml", std::process::id()));
         assert_eq!(load(&path), Status::default());
-        let s = Status { devices: vec!["Mouse".into()], paused: vec![Paused { brand: "Brand".into(), program: "its.exe".into() }], denied: vec!["Keyboard".into()], profile: Some("Game".into()), switched: 5, batteries: vec![Battery { name: "Mouse".into(), percent: 40, ..Battery::default() }], ..Status::default() };
+        let s = Status { devices: vec!["Mouse".into()], paused: vec![Paused { brand: "Brand".into(), program: "its.exe".into() }], denied: vec!["Keyboard".into()], profile: Some("Game".into()), switched: 5, batteries: vec![Battery { name: "Mouse".into(), kind: Some(Kind::Mouse), percent: 40, ..Battery::default() }], ..Status::default() };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         std::fs::remove_file(&path).unwrap();

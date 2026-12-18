@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use crate::history::Recorder;
 use hidra_core::binds::{self, Action, DpiAction, KeyboardAction, Profile, Switch};
 use hidra_core::{lighting, ButtonSource, Device, Driver, ModelInfo, Mouse, MouseControl, TransportError};
+use hidra_core::model::Kind;
 use hidra_core::settings::{Control, Values, EQUALIZER};
 use hidra_hid::{Brand, Found, HidApi, Notify};
 
@@ -765,7 +766,12 @@ pub fn run(cmds: Receiver<Cmd>, out: Sender<News>, wake: impl Fn(), mut cfg: Con
                         None => known.push(s),
                     }
                 }
-                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), battery, step: d.driver.battery_step(), left: None });
+                let owner = known.iter().find(|k| k.name == shown_name(d)).map(|k| match k.owner {
+                    hidra_config::Owner::Headset => Kind::Headset,
+                    hidra_config::Owner::Mouse => Kind::Mouse,
+                });
+                let kind = d.mouse.as_deref().map(|m| m.model().kind).or(owner);
+                snap.devices.push(DeviceState { key: d.key.clone(), name: d.name.clone(), kind, battery, step: d.driver.battery_step(), left: None });
             }
         }
 

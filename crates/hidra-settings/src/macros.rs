@@ -3,6 +3,7 @@
 use hidra_config::{Config, MacroConfig, Repeat};
 use hidra_core::binds::MAX_WAIT;
 use eframe::egui::{self, Align, Layout, RichText};
+use egui_phosphor::regular as icon;
 
 use crate::actions::{self, describe, kind, Kind};
 use crate::{platform, record, theme, Page, SettingsApp};
@@ -229,7 +230,7 @@ fn editor(app: &mut SettingsApp, ui: &mut egui::Ui) {
         }
     });
     let mut pauses = !st.skip_pauses;
-    ui.checkbox(&mut pauses, "Record the pauses between them too");
+    theme::check(ui, &mut pauses, "Record the pauses between them too");
     st.skip_pauses = !pauses;
     if let Some(last) = &mut st.recording {
         click_pad(ui, last, pauses, &mut m.steps);
@@ -255,13 +256,13 @@ fn steps(ui: &mut egui::Ui, steps: &mut Vec<String>) {
         ui.push_id(i, |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button("Remove").clicked() {
+                    if theme::icon_button(ui, icon::TRASH, "Remove", true).clicked() {
                         remove = Some(i);
                     }
-                    if ui.add_enabled(i < last, egui::Button::new("Down").small()).clicked() {
+                    if theme::icon_button(ui, icon::ARROW_DOWN, "Down", i < last).clicked() {
                         swap = Some(i);
                     }
-                    if ui.add_enabled(i > 0, egui::Button::new("Up").small()).clicked() {
+                    if theme::icon_button(ui, icon::ARROW_UP, "Up", i > 0).clicked() {
                         swap = Some(i - 1);
                     }
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

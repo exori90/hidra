@@ -10,7 +10,7 @@ use hidra_core::ModelInfo;
 use crate::{actions, batteries, theme, Page, SettingsApp};
 
 const MIN_WIDTH: f32 = 280.0;
-const HEIGHT: f32 = 150.0;
+const MARGIN: f32 = 16.0;
 
 /// One card.
 pub(crate) struct Device {
@@ -52,7 +52,7 @@ pub fn effect_name(e: Effect) -> &'static str {
     }
 }
 
-fn kind_icon(k: Kind) -> &'static str {
+pub(crate) fn kind_icon(k: Kind) -> &'static str {
     match k {
         Kind::Mouse => icon::MOUSE,
         Kind::Keyboard => icon::KEYBOARD,
@@ -62,11 +62,14 @@ fn kind_icon(k: Kind) -> &'static str {
     }
 }
 
+/// From here on a battery is low, in percent.
+pub(crate) const LOW: u8 = 35;
+
 /// Red when nearly empty, yellow when low.
 pub(crate) fn battery_colour(ui: &egui::Ui, percent: u8) -> Color32 {
     match percent {
         0..=15 => ui.visuals().error_fg_color,
-        16..=35 => ui.visuals().warn_fg_color,
+        16..=LOW => ui.visuals().warn_fg_color,
         _ => theme::GOOD,
     }
 }
@@ -91,7 +94,7 @@ fn model_lines(cfg: &Config, profile: usize, m: &ModelInfo) -> Vec<Line> {
         let mut colours: Vec<Color32> = colours;
         colours.dedup();
         colours.truncate(8);
-        lines.push(Line::Colours(format!("{}, {} %", effect_name(l.effect), l.brightness), colours));
+        lines.push(Line::Colours(format!("{}, {}%", effect_name(l.effect), l.brightness), colours));
     }
     if m.dpi_range.is_some() {
         let steps: Vec<_> = cfg.dpi.stages.iter().map(u16::to_string).collect();
@@ -155,10 +158,13 @@ pub(crate) fn devices(app: &SettingsApp) -> Vec<Device> {
         let Some(last) = h.log.last() else { continue };
         let i = find(&h.name, &mut out);
         let d = &mut out[i];
+        if let Some(k) = app.status.batteries.iter().find(|b| same(&b.name, &d.name)).and_then(|b| b.kind) {
+            d.icon = kind_icon(k);
+        }
         if d.page == Page::General {
             d.page = Page::Battery;
         }
-        d.lines.insert(0, Line::Battery(last.percent, batteries::summary(h, last, now)));
+        d.lines.insert(0, Line::Battery(last.percent, batteries::brief(h, last, now)));
     }
     // What the tray app doesn't see now, if it says what it sees.
     if !app.status.devices.is_empty() {
@@ -172,7 +178,7 @@ pub(crate) fn devices(app: &SettingsApp) -> Vec<Device> {
 
 pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     let profile = in_use(app);
-    ui.heading("Your devices");
+    crate::title(ui, icon::HOUSE_SIMPLE, "Your devices");
     ui.horizontal(|ui| {
         ui.label(RichText::new("Profile in use:").weak());
         ui.label(RichText::new(app.cfg.profile_title(profile)).color(theme::ACCENT).family(theme::bold()));
@@ -189,29 +195,40 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new("Plug in a mouse, keyboard or headset. It shows here once Hidra finds it.").weak());
             });
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = [12.0, 12.0].into();
-            for d in &list {
-                if card(ui, d, width).clicked() {
-                    app.page = d.page;
-                    if let Some(m) = d.mouse {
-                        app.mouse = m;
+        let spacing = std::mem::replace(&mut ui.spacing_mut().item_spacing, [12.0, 12.0].into());
+        for row in list.chunks(columns as usize) {
+            // As high as the fullest one next to it needs.
+            let height = row.iter().map(height).fold(0.0, f32::max);
+            ui.horizontal(|ui| {
+                for d in row {
+                    if card(ui, d, [width, height]).clicked() {
+                        app.page = d.page;
+                        if let Some(m) = d.mouse {
+                            app.mouse = m;
+                        }
                     }
                 }
-            }
-        });
-        ui.add_space(16.0);
+            });
+        }
+        ui.spacing_mut().item_spacing = spacing;
+        ui.add_space(4.0);
         switching(app, ui);
     });
 }
 
-fn card(ui: &mut egui::Ui, d: &Device, width: f32) -> egui::Response {
-    let (rect, r) = ui.allocate_exact_size([width, HEIGHT].into(), Sense::click());
+fn height(d: &Device) -> f32 {
+    let line = |l: &Line| if matches!(l, Line::Battery(..)) { 34.0 } else { 24.0 };
+    let off = if d.connected { 0.0 } else { 22.0 };
+    2.0 * MARGIN + 34.0 + off + d.lines.iter().map(line).sum::<f32>().max(24.0)
+}
+
+fn card(ui: &mut egui::Ui, d: &Device, size: [f32; 2]) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(size.into(), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Settings of {}", d.name)));
     let v = ui.visuals();
     let stroke = if r.hovered() { Stroke::new(1.0, theme::ACCENT) } else { Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color) };
     ui.painter().rect(rect, CornerRadius::same(10), theme::card_fill(v.dark_mode), stroke, egui::StrokeKind::Inside);
-    let inner = rect.shrink(14.0);
+    let inner = rect.shrink(MARGIN);
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
     let ui = &mut ui;
     if !d.connected {
@@ -219,7 +236,8 @@ fn card(ui: &mut egui::Ui, d: &Device, width: f32) -> egui::Response {
     }
     // The card takes the click, not the text on it.
     ui.style_mut().interaction.selectable_labels = false;
-    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.spacing_mut().item_spacing = [8.0, 4.0].into();
+    ui.spacing_mut().interact_size.y = 20.0;
     ui.horizontal(|ui| {
         ui.label(RichText::new(d.icon).size(22.0).color(theme::ACCENT));
         ui.add(egui::Label::new(RichText::new(&d.name).family(theme::bold())).truncate());
@@ -255,11 +273,11 @@ fn card(ui: &mut egui::Ui, d: &Device, width: f32) -> egui::Response {
 /// How to switch, so that people find it.
 fn switching(app: &mut SettingsApp, ui: &mut egui::Ui) {
     let cfg = &app.cfg;
-    let mut ways: Vec<String> = cfg.hotkeys.iter().map(|(k, a)| format!("{} — {}", actions::describe(k), actions::describe(a).to_lowercase())).collect();
+    let mut ways: Vec<(String, String)> = cfg.hotkeys.iter().map(|(k, a)| (actions::describe(k), actions::describe(a))).collect();
     for p in &cfg.profiles {
         for (b, a) in &p.binds {
             if a.trim().get(..8).is_some_and(|s| s.eq_ignore_ascii_case("profile:")) || a.trim().get(..10).is_some_and(|s| s.eq_ignore_ascii_case("equalizer:")) {
-                ways.push(format!("{b} — {}", actions::describe(a).to_lowercase()));
+                ways.push((b.clone(), actions::describe(a)));
             }
         }
     }
@@ -273,9 +291,14 @@ fn switching(app: &mut SettingsApp, ui: &mut egui::Ui) {
         });
         if ways.is_empty() {
             ui.label(RichText::new("Give a button or a hotkey the job of switching the profile or the equalizer, and it shows here.").weak());
-        }
-        for w in ways.iter().take(6) {
-            ui.label(RichText::new(w).weak());
+        } else {
+            egui::Grid::new("ways").num_columns(2).spacing([20.0, 4.0]).show(ui, |ui| {
+                for (how, what) in ways.iter().take(6) {
+                    ui.label(how);
+                    ui.label(RichText::new(what).weak());
+                    ui.end_row();
+                }
+            });
         }
         go = ui.link("Set up hotkeys").clicked();
     });

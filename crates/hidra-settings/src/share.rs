@@ -8,11 +8,11 @@ use std::path::Path;
 use hidra_config::{Config, MacroConfig, ProfileConfig};
 use hidra_core::binds::{parse_action, parse_step, Action, Pick, Switch};
 use hidra_core::settings::EQUALIZER;
-use eframe::egui::{self, Id, Modal, RichText};
+use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{describe, kind, Kind};
-use crate::{buttons, macros, platform, SettingsApp};
+use crate::{buttons, macros, platform, theme, SettingsApp};
 
 pub const EXTENSION: &str = "hidra";
 const VERSION: u32 = 1;
@@ -132,7 +132,9 @@ impl Shared {
         if !p.headset.is_empty() {
             out.push("Equalizer preset".into());
         }
-        out.extend(p.binds.iter().map(|(b, a)| format!("{}: {}", plain(b), in_full(a))));
+        let mut binds: Vec<_> = p.binds.iter().collect();
+        binds.sort_by_key(|(b, _)| by_number(b));
+        out.extend(binds.into_iter().map(|(b, a)| format!("{}: {}", plain(b), in_full(a))));
         for (n, m) in &self.macros {
             let steps: Vec<_> = m.steps.iter().map(|s| in_full(s)).collect();
             out.push(format!("Macro {n}: {}", steps.join(", ")));
@@ -186,6 +188,12 @@ impl Shared {
     }
 }
 
+/// "Side 2" comes before "Side 10".
+fn by_number(name: &str) -> (&str, u32) {
+    let text = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    (text, name[text.len()..].parse().unwrap_or(0))
+}
+
 /// A name without anything that could make it look like something else.
 fn plain(name: impl AsRef<str>) -> String {
     // What can't be seen is escaped as "\u{...}".
@@ -203,7 +211,8 @@ fn in_full(action: &str) -> String {
 
 /// The button next to the profiles.
 pub fn button(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    ui.menu_button("Share", |ui| {
+    let b = theme::quiet(ui, "Share");
+    egui::containers::menu::MenuButton::from_button(b).ui(ui, |ui| {
         if ui.button("Save this profile as a file").clicked() {
             let i = app.buttons.profile;
             app.sharing = Some(Sharing::Out { title: app.cfg.profile_title(i), shared: Shared::of(&app.cfg, i) });
@@ -219,7 +228,7 @@ pub fn button(app: &mut SettingsApp, ui: &mut egui::Ui) {
 pub fn dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
     let Some(mut sharing) = app.sharing.take() else { return };
     let (mut done, mut cancel) = (false, false);
-    let modal = Modal::new(Id::unique("share")).show(ui.ctx(), |ui| {
+    let modal = theme::dialog(ui, "share", |ui| {
         ui.set_width(460.0);
         let (title, help, shared, button) = match &sharing {
             Sharing::Out { title, shared } => (format!("Share \"{title}\""), "This goes into the file. Look through it before you give it to anyone, above all texts and the places of programs.", shared, "Save the file..."),
@@ -240,7 +249,7 @@ pub fn dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
         ui.separator();
         if let Sharing::In { shared, programs } = &mut sharing {
             if shared.opens_programs() {
-                ui.checkbox(programs, "Let its buttons open programs").on_hover_text("They are left out otherwise. The programs may be in another place on this computer.");
+                theme::check(ui, programs, "Let its buttons open programs").on_hover_text("They are left out otherwise. The programs may be in another place on this computer.");
             }
             let taken = shared.taken(&app.cfg);
             if !taken.is_empty() {
@@ -251,7 +260,7 @@ pub fn dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
             }
         }
         ui.horizontal(|ui| {
-            done = ui.button(button).clicked();
+            done = ui.add(theme::primary(button)).clicked();
             cancel = ui.button("Cancel").clicked();
         });
     });
@@ -381,6 +390,12 @@ mod tests {
         assert!(s.macros.is_empty() && s.profile.headset.is_empty());
         assert_eq!(s.contents(), ["Used for a.exe", r#"B: Type "hi\nrm -rf""#], "nothing is hidden");
         assert_eq!(in_full("launch:C:\\a\u{202E}b.exe"), "Open C:\\a\\u{202e}b.exe");
+    }
+
+    #[test]
+    fn buttons_in_order() {
+        let s = Shared::parse("hidra_profile = 1\n[profile.binds]\n\"Side 10\" = \"F1\"\n\"Side 2\" = \"F2\"\nMiddle = \"F3\"\n", "x").unwrap();
+        assert_eq!(s.contents(), ["Middle: F3", "Side 2: F2", "Side 10: F1"]);
     }
 
     #[test]

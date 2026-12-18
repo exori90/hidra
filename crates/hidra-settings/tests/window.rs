@@ -6,6 +6,7 @@ use hidra_config::battery::{self, History};
 use hidra_config::devices::DeviceSettings;
 use hidra_config::status::{self, Paused, Status};
 use hidra_config::{load_from, Effect, Values};
+use hidra_core::model::Kind;
 use hidra_core::settings::{self, Control, Owner, Setting};
 use hidra_settings::panel::Panel;
 use hidra_settings::{theme, SettingsApp};
@@ -458,9 +459,9 @@ fn the_panel_asks_the_tray_app() {
 
 /// What the tray app would say for the fixture.
 fn seen() -> Status {
-    let battery = |name: &str, percent, step, charging| status::Battery { name: name.into(), percent, step, charging, left: Some(30 * 3600) };
+    let battery = |kind, name: &str, percent, step, charging| status::Battery { name: name.into(), kind: Some(kind), percent, step, charging, left: Some(30 * 3600) };
     Status {
-        batteries: vec![battery("Dark Core RGB Pro", 62, 1, true), battery("Arctis Pro Wireless", 25, 25, false)],
+        batteries: vec![battery(Kind::Mouse, "Dark Core RGB Pro", 62, 1, true), battery(Kind::Headset, "Arctis Pro Wireless", 25, 25, false)],
         profile: Some("Game".into()),
         equalizer: Some("Music".into()),
         dpi: Some(1500),
@@ -484,9 +485,9 @@ fn the_widget_has_a_page() {
     click(&mut w, "Widget");
     assert!(w.query_by_label("Always").is_none());
     click(&mut w, "Show the widget");
-    w.get_by_label("62 %");
+    w.get_by_label_contains("Dark Core RGB Pro 62%, charging");
     tick(&mut w, "Arctis Pro Wireless");
-    assert!(w.query_by_label("25 %").is_none(), "it is gone from the example");
+    assert!(w.query_by_label_contains("25%").is_none(), "it is gone from the example");
     click_seen(&mut w, "The DPI of the mouse");
     click_seen(&mut w, "Only while one of these is true");
     tick(&mut w, "Game");
@@ -592,7 +593,23 @@ fn pictures() {
         g.get_by_label("Back to the corner").scroll_to_me();
         g.run_steps(30);
         shot(&mut g, "widget-rules");
-        click_seen(&mut g, "Show the widget");
+        for (size, percent) in [("Small", 20), ("Large", 60)] {
+            click_seen(&mut g, size);
+            g.get_by_role_and_label(Role::SpinButton, "Background").scroll_to_me();
+            g.run_steps(30);
+            let slider = g.get_by_role_and_label(Role::SpinButton, "Background");
+            slider.click();
+            g.run_steps(3);
+            g.key_press_modifiers(Modifiers::CTRL, Key::A);
+            g.event(Event::Text(percent.to_string()));
+            g.key_press(Key::Enter);
+            g.run_steps(3);
+            shot(&mut g, &format!("widget-{}", size.to_lowercase()));
+        }
+        // The smallest the window can be.
+        g.set_size([900.0, 560.0].into());
+        shot(&mut g, "widget-narrow");
+        click(&mut g, "Show the widget");
         wait(&mut g);
         click_containing(&mut w, "Home");
         w.get_by_label("Your devices");
@@ -647,6 +664,9 @@ fn pictures() {
         let mut k = start_with(Harness::builder().with_theme(theme).wgpu(), &path, &["K95 Platinum XT", "Scimitar RGB Elite (Bragi)"]);
         click_containing(&mut k, "G1: ");
         shot(&mut k, "keys");
+        k.set_size([900.0, 560.0].into());
+        shot(&mut k, "keys-narrow");
+        k.set_size([980.0, 720.0].into());
         click(&mut k, "Lighting");
         click(&mut k, "Rainbow");
         shot(&mut k, "keyboard-lighting");

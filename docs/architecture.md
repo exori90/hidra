@@ -222,7 +222,9 @@ others.
   and input hint), and follows the pointer by itself, as Windows moves such a window only
   once it is let go and some window managers not at all. On Wayland it runs through
   XWayland, because Wayland lets no window choose its place or stay on top. The panel and
-  the widget coming to the front change no profile.
+  the widget coming to the front change no profile. `widget::contents` draws it, for the
+  window and for the example on the Widget page, with a halo around the text that grows as
+  the background fades.
 - **Battery notices** (`state.rs`): a warning at the first level and one at the second,
   each once per discharge, and "full" once per charge. A device with coarse levels gets
   the second warning only if it can tell the two levels apart.

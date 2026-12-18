@@ -70,6 +70,15 @@ const PAGES: &[(Page, &str, &str)] = &[
     (Page::General, "General", icon::GEAR_SIX),
 ];
 
+/// The pages in the menu: Home, those of the chosen mouse or keyboard, those of other
+/// devices, and the app.
+const GROUPS: &[&[Page]] = &[
+    &[Page::Home],
+    &[Page::Buttons, Page::Macros, Page::Lighting, Page::Dpi, Page::Sensor],
+    &[Page::Headset, Page::Battery],
+    &[Page::Hotkeys, Page::Widget, Page::General],
+];
+
 pub struct SettingsApp {
     pub(crate) path: PathBuf,
     cfg: Config,
@@ -333,7 +342,7 @@ impl SettingsApp {
                 (Page::Dpi, Some(model)) => self.dpi_page(ui, model),
                 (Page::Sensor, _) => {
                     if let Some(d) = self.kept_by_mouse().cloned() {
-                        heading(ui, "Sensor", &d.name);
+                        heading(ui, "Sensor", home::short(&d.name));
                         kept::show(&mut self.cfg.mouse, ui, &d);
                     }
                 }
@@ -406,7 +415,7 @@ impl SettingsApp {
     }
 
     fn headset_page(&mut self, ui: &mut egui::Ui, device: &DeviceSettings) {
-        heading(ui, "Headset", &device.name);
+        heading(ui, "Headset", home::short(&device.name));
         let quick = device.settings.iter().any(|s| s.quick);
         match quick.then(|| self.choose_profile(ui, "Headset")).flatten() {
             None => kept::show(&mut self.cfg.headset, ui, device),
@@ -427,59 +436,82 @@ impl SettingsApp {
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("nav-end").frame(egui::Frame::NONE).show_separator_line(false).resizable(false).show(ui, |ui| self.nav_end(ui));
         ui.add_space(14.0);
         ui.label(RichText::new("Hidra").size(20.0).family(theme::bold()));
-        ui.add_space(6.0);
-        if self.mice.len() > 1 {
-            let before = self.mouse;
-            let l = ui.label(RichText::new("Device").small().weak());
-            let combo = egui::ComboBox::from_id_salt("mouse").width(ui.available_width()).selected_text(self.mice[self.mouse].name).show_ui(ui, |ui| {
-                for (i, m) in self.mice.iter().enumerate() {
-                    ui.selectable_value(&mut self.mouse, i, m.name);
+        ui.add_space(4.0);
+        // Everything fits in the smallest window too.
+        let (row, gap) = if ui.available_height() < 480.0 { (27.0, 6.0) } else { (34.0, 14.0) };
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (n, pages) in GROUPS.iter().enumerate() {
+                let pages: Vec<_> = PAGES.iter().filter(|p| pages.contains(&p.0) && self.shown(p.0)).collect();
+                if n == 1 {
+                    self.choose_device(ui, gap);
+                } else if n > 1 && !pages.is_empty() {
+                    ui.add_space(gap);
                 }
-            });
-            combo.response.labelled_by(l.id);
-            if self.mouse != before {
-                self.buttons = buttons::State::default();
-            }
-        } else if let Some(m) = self.mice.first() {
-            // The protocol in brackets only matters to developers.
-            ui.label(RichText::new(m.name.split(" (").next().unwrap_or(m.name)).family(theme::bold()));
-        }
-        ui.add_space(8.0);
-        for (page, text, icon) in PAGES {
-            if !self.shown(*page) {
-                continue;
-            }
-            let keys = *page == Page::Buttons && self.mice.get(self.mouse).is_some_and(|m| m.keyboard.is_some());
-            let name = if keys { "Keys" } else { text };
-            let shown = format!("{}   {name}", if keys { icon::KEYBOARD } else { icon });
-            let selected = self.page == *page;
-            let r = ui.add(row_button(ui, selected, &shown, 38.0));
-            // Screen readers say the name without the icon.
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
-            if r.clicked() {
-                self.page = *page;
-                self.buttons.recording = false;
-                self.macros.recording = None;
-                self.hotkeys.recording = None;
-            }
-        }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.add_space(12.0);
-            if let Some(e) = &self.save_error {
-                ui.colored_label(ui.visuals().error_fg_color, format!("Something went wrong: {e}"));
-            } else if self.load_error.is_none() {
-                let text = if self.cfg == self.saved { "Changes save by themselves" } else { "Saving..." };
-                ui.label(RichText::new(text).small().weak());
-            }
-            let undo = ui.add_enabled(self.cfg != self.opened, egui::Button::new("Undo changes"));
-            if undo.on_hover_text("Go back to how it was when you opened this window").clicked() {
-                self.cfg = self.opened.clone();
-                self.buttons = buttons::State::default();
-                self.macros = macros::State::default();
+                for (page, text, icon) in pages {
+                    self.nav_row(ui, *page, text, icon, row);
+                }
             }
         });
+    }
+
+    /// The name of the mouse or keyboard, above the pages that are about it.
+    fn choose_device(&mut self, ui: &mut egui::Ui, gap: f32) {
+        let Some(m) = self.mice.get(self.mouse) else { return };
+        ui.add_space(gap);
+        if self.mice.len() == 1 {
+            ui.add(egui::Label::new(RichText::new(home::short(m.name)).small().weak()).truncate());
+            ui.add_space(4.0);
+            return;
+        }
+        let before = self.mouse;
+        let combo = egui::ComboBox::from_id_salt("mouse").width(ui.available_width()).truncate().selected_text(home::short(m.name)).show_ui(ui, |ui| {
+            for (i, m) in self.mice.iter().enumerate() {
+                ui.selectable_value(&mut self.mouse, i, home::short(m.name));
+            }
+        });
+        combo.response.on_hover_text("The mouse or keyboard these pages are about");
+        ui.add_space(4.0);
+        if self.mouse != before {
+            self.buttons = buttons::State::default();
+        }
+    }
+
+    fn nav_row(&mut self, ui: &mut egui::Ui, page: Page, text: &str, icon: &str, height: f32) {
+        let keys = page == Page::Buttons && self.mice.get(self.mouse).is_some_and(|m| m.keyboard.is_some());
+        let name = if keys { "Keys" } else { text };
+        let shown = format!("{}   {name}", if keys { icon::KEYBOARD } else { icon });
+        let selected = self.page == page;
+        let r = ui.add(row_button(ui, selected, &shown, height));
+        // Screen readers say the name without the icon.
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
+        if r.clicked() {
+            self.page = page;
+            self.buttons.recording = false;
+            self.macros.recording = None;
+            self.hotkeys.recording = None;
+        }
+    }
+
+    fn nav_end(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        let undo = ui.add_enabled(self.cfg != self.opened, egui::Button::new(format!("{}  Undo changes", icon::ARROW_COUNTER_CLOCKWISE)));
+        undo.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, self.cfg != self.opened, "Undo changes"));
+        if undo.on_hover_text("Go back to how it was when you opened this window").clicked() {
+            self.cfg = self.opened.clone();
+            self.buttons = buttons::State::default();
+            self.macros = macros::State::default();
+        }
+        if let Some(e) = &self.save_error {
+            ui.colored_label(ui.visuals().error_fg_color, format!("Something went wrong: {e}"));
+        } else if self.load_error.is_none() {
+            let text = if self.cfg == self.saved { "Changes save by themselves" } else { "Saving..." };
+            ui.label(RichText::new(text).small().weak());
+        }
+        ui.add_space(10.0);
     }
 
     fn banners(&mut self, ui: &mut egui::Ui) {
@@ -572,15 +604,19 @@ fn row_button<'a>(ui: &egui::Ui, selected: bool, text: &'a str, height: f32) -> 
     egui::Button::selectable(selected, (text, egui::Atom::grow())).min_size([ui.available_width(), height].into())
 }
 
-/// Page title with one line of help.
-fn heading(ui: &mut egui::Ui, title: &str, help: &str) {
-    let icon = PAGES.iter().find(|p| p.1 == title).map(|p| p.2);
+fn title(ui: &mut egui::Ui, icon: &str, title: &str) {
     ui.horizontal(|ui| {
-        if let Some(icon) = icon {
-            ui.label(RichText::new(icon).size(22.0).color(theme::ACCENT));
-        }
+        ui.label(RichText::new(icon).size(22.0).color(theme::ACCENT));
         ui.heading(title);
     });
+}
+
+/// Page title with one line of help.
+fn heading(ui: &mut egui::Ui, title: &str, help: &str) {
+    match PAGES.iter().find(|p| p.1 == title).map(|p| p.2).or((title == "Keys").then_some(icon::KEYBOARD)) {
+        Some(icon) => self::title(ui, icon, title),
+        None => drop(ui.heading(title)),
+    }
     ui.label(RichText::new(help).weak());
     ui.add_space(10.0);
 }
@@ -588,7 +624,7 @@ fn heading(ui: &mut egui::Ui, title: &str, help: &str) {
 /// Whether a profile has something of its own. `None` if it has what all programs have.
 fn of_its_own<'a, T: Clone>(ui: &mut egui::Ui, what: &str, own: &'a mut Option<T>, all: &T) -> Option<&'a mut T> {
     let mut on = own.is_some();
-    if ui.checkbox(&mut on, format!("Its own {what}")).changed() {
+    if theme::check(ui, &mut on, format!("Its own {what}")).changed() {
         *own = on.then(|| all.clone());
     }
     if own.is_none() {

@@ -28,7 +28,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         theme::section(ui, icon::POWER, "Start", "Your buttons, lights and DPI steps work while the app is running.", |ui| {
             let mut on = real && platform::autostart();
-            if ui.checkbox(&mut on, platform::AUTOSTART).changed() {
+            if theme::check(ui, &mut on, platform::AUTOSTART).changed() {
                 app.save_error = platform::set_autostart(on).err();
             }
         });
@@ -36,17 +36,18 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
             look_for_updates(app, ui);
             update(app, ui, real);
         });
-        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices. 0 % is never.", |ui| {
+        theme::section(ui, icon::BATTERY_WARNING, "Battery", "Only for wireless devices. 0% is never.", |ui| {
             let cfg = &mut app.cfg;
             egui::Grid::new("alerts").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
                 let l = ui.label("Warn me at");
-                ui.add(egui::Slider::new(&mut cfg.low_battery_percent, 0..=50).suffix(" %")).labelled_by(l.id);
+                ui.add(egui::Slider::new(&mut cfg.low_battery_percent, 0..=50).suffix("%")).labelled_by(l.id);
                 ui.end_row();
                 let l = ui.label("And again at");
-                ui.add(egui::Slider::new(&mut cfg.very_low_battery_percent, 0..=cfg.low_battery_percent).suffix(" %")).labelled_by(l.id);
+                ui.add(egui::Slider::new(&mut cfg.very_low_battery_percent, 0..=50).suffix("%")).labelled_by(l.id);
                 ui.end_row();
+                cfg.very_low_battery_percent = cfg.very_low_battery_percent.min(cfg.low_battery_percent);
             });
-            ui.checkbox(&mut cfg.full_battery_notice, "Tell me when a device is fully charged");
+            theme::check(ui, &mut cfg.full_battery_notice, "Tell me when a device is fully charged");
         });
         theme::section(ui, icon::CHAT_CIRCLE_TEXT, "Your devices", "Most devices have never been tried with Hidra. It helps to know that yours works, too.", |ui| {
             if ui.link("Tell us how Hidra does with your device").on_hover_text("Opens a form on GitHub").clicked() && real {
@@ -62,7 +63,7 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
 }
 
 pub fn look_for_updates(app: &mut SettingsApp, ui: &mut egui::Ui) {
-    ui.checkbox(&mut app.cfg.check_updates, "Look for new versions by itself").on_hover_text("Asks GitHub a few times a day. Nothing is installed until you say so.");
+    theme::check(ui, &mut app.cfg.check_updates, "Look for new versions by itself").on_hover_text("Asks GitHub a few times a day. Nothing is installed until you say so.");
 }
 
 fn update(app: &mut SettingsApp, ui: &mut egui::Ui, real: bool) {

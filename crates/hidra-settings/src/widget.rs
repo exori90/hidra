@@ -2,10 +2,11 @@
 //! The tray app starts it when the rules say so; it closes by itself when they don't.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use eframe::egui::{self, pos2, vec2, Color32, Rect, RichText, Sense, Stroke, Vec2, ViewportCommand};
+use eframe::egui::{self, pos2, vec2, Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, Vec2, ViewportCommand};
 use egui_phosphor::regular as icon;
-use hidra_config::status::{self, Status};
+use hidra_config::status::{self, Battery, Status};
 use hidra_config::widget::{self, Place, Size, WidgetConfig};
 use hidra_config::{battery, window};
 
@@ -74,15 +75,17 @@ impl Widget {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
                 return;
             }
-            ctx.set_zoom_factor(zoom(self.cfg.size));
             if self.shown {
                 platform::style_widget();
             }
             self.keep_place(&ctx);
         }
 
-        let used = ui.scope(|ui| contents(ui, &self.cfg, &self.status)).response.rect;
-        let locked = self.cfg.locked && !self.status.placing(battery::now());
+        let placing = self.status.placing(battery::now());
+        let locked = self.cfg.locked && !placing;
+        // It shows that it can be taken.
+        let lit = placing || (!locked && (self.moved.is_some() || ctx.input(|i| i.pointer.has_pointer())));
+        let used = contents(ui, &self.cfg, &self.status, lit).rect;
         if locked != self.locked {
             self.locked = locked;
             ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(locked));
@@ -233,7 +236,7 @@ fn open_settings() {
     }
 }
 
-fn zoom(size: Size) -> f32 {
+fn scale(size: Size) -> f32 {
     match size {
         Size::Small => 0.85,
         Size::Normal => 1.0,
@@ -241,60 +244,170 @@ fn zoom(size: Size) -> f32 {
     }
 }
 
-/// What the widget looks like. The settings show it too, to see what one gets.
-pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status) {
-    let fill = ui.visuals().panel_fill.to_opaque();
-    let alpha = (u16::from(cfg.opacity) * 255 / 100) as u8;
-    let fill = Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), alpha);
-    let line = Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(f32::from(alpha) / 255.0));
-    egui::Frame::new().fill(fill).stroke(line).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-        ui.style_mut().interaction.selectable_labels = false;
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-        ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
-        ui.spacing_mut().interact_size.y = 18.0;
-        let mut empty = true;
-        ui.vertical(|ui| {
-            let batteries: Vec<_> = cfg.batteries(s).filter(|_| cfg.batteries).collect();
-            if !batteries.is_empty() {
-                empty = false;
-                egui::Grid::new("widget-batteries").num_columns(3).spacing([10.0, 4.0]).show(ui, |ui| {
-                    for b in batteries {
-                        ui.label(home::short(&b.name));
-                        ui.horizontal(|ui| {
-                            level(ui, b.percent);
-                            ui.label(RichText::new(format!("{} %", b.percent)).family(theme::bold()));
-                            if b.charging {
-                                ui.label(RichText::new(icon::LIGHTNING).color(theme::GOOD));
-                            }
-                        });
-                        if let Some(left) = b.left.filter(|_| cfg.time_left) {
-                            ui.label(RichText::new(battery::left_text(left)).small().weak());
-                        }
-                        ui.end_row();
-                    }
-                });
-            }
-            let dpi = s.dpi.map(|d| format!("{d} DPI"));
-            let rows = [(cfg.profile, icon::CARDS, &s.profile), (cfg.equalizer, icon::EQUALIZER, &s.equalizer), (cfg.dpi, icon::GAUGE, &dpi)];
-            for (_, icon, text) in rows.into_iter().filter(|r| r.0) {
-                let Some(text) = text else { continue };
-                empty = false;
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(icon).color(theme::ACCENT));
-                    ui.label(text);
-                });
-            }
-            if empty {
-                ui.label(RichText::new("Nothing to show right now").weak());
-            }
-        });
-    });
+/// With batteries it is at least this wide, so that the bars say something.
+const WIDTH: f32 = 196.0;
+/// Where longer names are cut off, and the profile and so on get a second line.
+const MAX_WIDTH: f32 = 300.0;
+const PAD: Vec2 = vec2(14.0, 12.0);
+/// From the left edge of the icons to the names.
+const INDENT: f32 = 28.0;
+const BAR: f32 = 4.0;
+
+/// The colours of the widget, and how to draw text that can be read over anything.
+struct Ink {
+    text: Color32,
+    weak: Color32,
+    icon: Color32,
+    track: Color32,
+    halo: Color32,
 }
 
-/// A small bar that is as full as the battery.
-fn level(ui: &mut egui::Ui, percent: u8) {
-    let (bar, _) = ui.allocate_exact_size(vec2(48.0, 6.0), Sense::hover());
-    ui.painter().rect_filled(bar, 3.0, ui.visuals().widgets.inactive.bg_fill);
-    let fill = Rect::from_min_size(bar.min, vec2(bar.width() * f32::from(percent.min(100)) / 100.0, bar.height()));
-    ui.painter().rect_filled(fill, 3.0, home::battery_colour(ui, percent));
+impl Ink {
+    fn new(v: &egui::Visuals, opacity: u8) -> Self {
+        let back = v.panel_fill;
+        // The less background there is, the more each letter needs one of its own.
+        let bare = (f32::from(100 - opacity.min(100)) / 60.0).min(1.0);
+        let (text, part) = (v.text_color(), |alpha| v.text_color().gamma_multiply(alpha));
+        Self { text, weak: v.weak_text_color().lerp_to_gamma(text, bare), icon: text.lerp_to_gamma(v.weak_text_color(), 0.3 * (1.0 - bare)), track: part(0.2), halo: back.gamma_multiply(0.7 * bare) }
+    }
+
+    fn draw(&self, p: &egui::Painter, at: Pos2, text: &Arc<Galley>, colour: Color32) {
+        if self.halo.a() > 0 {
+            for i in 0..16 {
+                // Eight directions, close by and a little further.
+                let by = Vec2::angled(std::f32::consts::FRAC_PI_4 * i as f32) * if i < 8 { 0.8 } else { 1.6 };
+                p.galley_with_override_text_color(at + by, text.clone(), self.halo);
+            }
+        }
+        p.galley_with_override_text_color(at, text.clone(), colour);
+    }
+}
+
+/// A battery, laid out: its name, what is on the right, and the line below the bar.
+struct Row<'a> {
+    battery: &'a Battery,
+    icon: Arc<Galley>,
+    name: Arc<Galley>,
+    percent: Arc<Galley>,
+    below: Option<Arc<Galley>>,
+}
+
+/// What the widget looks like. The settings show it too, to see what one gets. `lit`: it
+/// can be moved now.
+pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) -> egui::Response {
+    let k = scale(cfg.size);
+    let ink = Ink::new(ui.visuals(), cfg.opacity);
+    let layout = |text: &str, size: f32, family: FontFamily| ui.painter().layout_no_wrap(text.into(), FontId::new(size * k, family), Color32::PLACEHOLDER);
+    let normal = |text: &str, size| layout(text, size, FontFamily::Proportional);
+
+    let mut said: Vec<String> = Vec::new();
+    let rows: Vec<Row> = cfg
+        .batteries(s)
+        .filter(|_| cfg.batteries)
+        .map(|b| {
+            let name = home::short(&b.name);
+            said.push(format!("{name} {}%{}", b.percent, if b.charging { ", charging" } else { "" }));
+            // It isn't running out while it charges.
+            let below = if b.charging { Some("Charging".into()) } else { b.left.map(battery::left_text) };
+            let mut job = egui::text::LayoutJob::simple_singleline(name.into(), FontId::new(14.0 * k, FontFamily::Proportional), Color32::PLACEHOLDER);
+            job.wrap = egui::text::TextWrapping::truncate_at_width((MAX_WIDTH - 2.0 * PAD.x - INDENT - 70.0) * k);
+            Row {
+                battery: b,
+                icon: normal(b.kind.map_or(icon::BATTERY_HIGH, home::kind_icon), 19.0),
+                name: ui.painter().layout_job(job),
+                percent: layout(&if b.charging { format!("{} {}%", icon::LIGHTNING, b.percent) } else { format!("{}%", b.percent) }, 14.0, theme::bold()),
+                below: below.filter(|_| cfg.time_left).map(|t| normal(&t, 11.5)),
+            }
+        })
+        .collect();
+
+    let dpi = s.dpi.map(|d| format!("{d} DPI"));
+    let facts = [(cfg.profile, icon::CARDS, &s.profile), (cfg.equalizer, icon::EQUALIZER, &s.equalizer), (cfg.dpi, icon::GAUGE, &dpi)];
+    let mut facts: Vec<(Arc<Galley>, Arc<Galley>)> = facts
+        .into_iter()
+        .filter_map(|(on, icon, text)| Some((icon, text.as_ref().filter(|_| on)?)))
+        .map(|(icon, text)| {
+            said.push(text.clone());
+            (normal(icon, 14.0), normal(text, 13.0))
+        })
+        .collect();
+    if rows.is_empty() && facts.is_empty() {
+        said.push("Nothing to show right now".into());
+        facts.push((normal(icon::MOON, 14.0), normal("Nothing to show right now", 13.0)));
+    }
+
+    // How wide, then how high.
+    let (pad, indent, bar) = (PAD * k, INDENT * k, BAR * k);
+    let (between, near, line_gap) = (14.0 * k, 6.0 * k, 5.0 * k);
+    let fact_width = |f: &(Arc<Galley>, Arc<Galley>)| f.0.size().x + near + f.1.size().x;
+    let one_line = facts.iter().map(fact_width).sum::<f32>() + between * facts.len().saturating_sub(1) as f32;
+    let widest_fact = facts.iter().map(fact_width).fold(0.0, f32::max);
+    let least = if rows.is_empty() { 0.0 } else { WIDTH * k - 2.0 * pad.x };
+    let inner = rows.iter().map(|r| indent + r.name.size().x.max(r.below.as_ref().map_or(0.0, |b| b.size().x)) + 16.0 * k + r.percent.size().x).fold(least, f32::max);
+    let inner = inner.max(one_line.min(MAX_WIDTH * k - 2.0 * pad.x)).max(widest_fact);
+    let row_height = |r: &Row| r.name.size().y + 4.0 * k + bar + r.below.as_ref().map_or(0.0, |b| 3.0 * k + b.size().y);
+    let mut lines: Vec<Vec<_>> = Vec::new();
+    let mut x = f32::INFINITY;
+    for f in facts {
+        let w = fact_width(&f);
+        if x + w > inner + 0.5 {
+            lines.push(Vec::new());
+            x = 0.0;
+        }
+        x += w + between;
+        lines.last_mut().expect("just added").push(f);
+    }
+    let fact_height = lines.iter().flatten().map(|f| f.1.size().y.max(f.0.size().y)).fold(0.0, f32::max);
+    let row_gap = 11.0 * k;
+    let rule = if rows.is_empty() || lines.is_empty() { 0.0 } else { 19.0 * k };
+    let height = rows.iter().map(row_height).sum::<f32>() + row_gap * rows.len().saturating_sub(1) as f32 + rule + fact_height * lines.len() as f32 + line_gap * lines.len().saturating_sub(1) as f32;
+
+    let (rect, r) = ui.allocate_exact_size((vec2(inner, height) + 2.0 * pad).ceil(), Sense::hover());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Widget: {}", said.join(", "))));
+    let v = ui.visuals();
+    let fill = v.panel_fill.gamma_multiply(f32::from(cfg.opacity) / 100.0);
+    let line = if lit { Stroke::new(1.5, theme::ACCENT) } else { Stroke::new(1.0, v.text_color().gamma_multiply(0.14)) };
+    let p = ui.painter();
+    p.rect(rect, 12.0 * k, fill, line, egui::StrokeKind::Inside);
+
+    let (left, right) = (rect.left() + pad.x, rect.right() - pad.x);
+    let mut y = rect.top() + pad.y;
+    for r in &rows {
+        let low = r.battery.percent <= home::LOW && !r.battery.charging;
+        let colour = home::battery_colour(ui, r.battery.percent);
+        let x = left + indent;
+        let middle = y + (r.name.size().y + 4.0 * k + bar) / 2.0;
+        ink.draw(p, pos2(left, middle - r.icon.size().y / 2.0), &r.icon, ink.icon);
+        ink.draw(p, pos2(x, y), &r.name, ink.text);
+        let strong = if r.battery.charging { theme::GOOD } else if low { colour } else { ink.text };
+        ink.draw(p, pos2(right - r.percent.size().x, y), &r.percent, strong);
+        y += r.name.size().y + 4.0 * k;
+        let track = Rect::from_min_max(pos2(x, y), pos2(right, y + bar));
+        p.rect_filled(track, bar / 2.0, ink.track);
+        // Never less than a dot.
+        let full = (track.width() * f32::from(r.battery.percent.min(100)) / 100.0).max(bar);
+        p.rect_filled(Rect::from_min_size(track.min, vec2(full, bar)), bar / 2.0, if r.battery.charging { theme::GOOD } else { colour });
+        y += bar;
+        if let Some(b) = &r.below {
+            ink.draw(p, pos2(x, y + 3.0 * k), b, ink.weak);
+            y += 3.0 * k + b.size().y;
+        }
+        y += row_gap;
+    }
+    if rule > 0.0 {
+        y += rule / 2.0 - row_gap;
+        p.hline(left..=right, y, Stroke::new(1.0, ink.track));
+        y += rule / 2.0;
+    }
+    for facts in &lines {
+        let mut x = left;
+        for (icon, text) in facts {
+            ink.draw(p, pos2(x, y + (fact_height - icon.size().y) / 2.0), icon, ink.icon);
+            x += icon.size().x + near;
+            ink.draw(p, pos2(x, y + (fact_height - text.size().y) / 2.0), text, ink.text);
+            x += text.size().x + between;
+        }
+        y += fact_height + line_gap;
+    }
+    r
 }

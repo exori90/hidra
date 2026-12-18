@@ -3,7 +3,9 @@
 use eframe::egui::{self, RichText};
 use hidra_core::binds::{parse_action, Action};
 
-use crate::{actions, record, SettingsApp};
+use egui_phosphor::regular as icon;
+
+use crate::{actions, record, theme, SettingsApp};
 
 #[derive(Default)]
 pub struct State {
@@ -46,7 +48,16 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     }
     let (profiles, presets) = app.switches();
     let all: Vec<(String, String)> = profiles.into_iter().chain(presets).map(|(_, a)| (actions::describe(&a), a)).collect();
+    theme::card(ui, |ui| keys(app, ui, &all));
+    theme::check(ui, &mut app.cfg.show_changes, "Show for a moment what was switched");
+    ui.label(RichText::new("What you switch to stays until you open a program that has another profile, or switch back.").small().weak());
+}
+
+fn keys(app: &mut SettingsApp, ui: &mut egui::Ui, all: &[(String, String)]) {
     let mut remove = None;
+    if app.cfg.hotkeys.is_empty() {
+        ui.label(RichText::new("No hotkeys yet.").weak());
+    }
     egui::Grid::new("hotkeys").num_columns(3).spacing([14.0, 10.0]).show(ui, |ui| {
         for (keys, action) in &mut app.cfg.hotkeys {
             let st = &mut app.hotkeys;
@@ -58,12 +69,12 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
                 st.problem = None;
             }
             let combo = egui::ComboBox::from_id_salt(keys).width(240.0).selected_text(actions::describe(action)).show_ui(ui, |ui| {
-                for (text, a) in &all {
+                for (text, a) in all {
                     ui.selectable_value(action, a.clone(), text);
                 }
             });
             combo.response.labelled_by(b.id);
-            if ui.button("Remove").clicked() {
+            if theme::icon_button(ui, icon::TRASH, "Remove", true).clicked() {
                 remove = Some(keys.clone());
             }
             ui.end_row();
@@ -82,9 +93,6 @@ pub fn show(app: &mut SettingsApp, ui: &mut egui::Ui) {
     if let Some(p) = &st.problem {
         ui.colored_label(ui.visuals().error_fg_color, p);
     }
-    ui.add_space(14.0);
-    ui.checkbox(&mut app.cfg.show_changes, "Show for a moment what was switched");
-    ui.label(RichText::new("What you switch to stays until you open a program that has another profile, or switch back.").small().weak());
 }
 
 #[cfg(test)]

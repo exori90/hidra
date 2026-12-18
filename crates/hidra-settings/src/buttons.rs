@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use hidra_config::{Config, MacroConfig, ProfileConfig};
 use hidra_core::ModelInfo;
-use eframe::egui::{self, text::{LayoutJob, TextWrapping}, Align, Color32, FontId, Id, Modal, RichText, TextFormat, TextStyle};
+use eframe::egui::{self, text::{LayoutJob, TextWrapping}, Align, Color32, FontId, RichText, TextFormat, TextStyle};
 
 use crate::actions::{self, describe, kind, Kind, KINDS};
 use crate::{bind_key, platform, record, share, theme, SettingsApp};
@@ -99,10 +99,10 @@ pub fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
                 app.buttons.select_profile(i);
             }
         }
-        if ui.button("+ Add a program").on_hover_text("Give a game or program its own buttons, lights and more").clicked() {
+        if ui.add(theme::quiet(ui, "+ Add a program")).on_hover_text("Give a game or program its own buttons, lights and more").clicked() {
             app.buttons.adding = Some((None, platform::open_programs()));
         }
-        if ui.button("+ Add a profile").on_hover_text("One without a program, for when you switch to it yourself").clicked() {
+        if ui.add(theme::quiet(ui, "+ Add a profile")).on_hover_text("One without a program, for when you switch to it yourself").clicked() {
             let i = add_profile(&mut app.cfg.profiles, "Profile 1", Vec::new());
             app.buttons.select_profile(i);
         }
@@ -131,7 +131,7 @@ pub fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
         let mut remove = None;
         for (n, a) in apps.iter().enumerate() {
             ui.label(RichText::new(a).small());
-            if apps.len() > 1 && ui.small_button("Remove").on_hover_text(format!("Take {a} out of this profile")).clicked() {
+            if apps.len() > 1 && theme::icon_button(ui, egui_phosphor::regular::X, &format!("Take {a} out of this profile"), true).clicked() {
                 remove = Some(n);
             }
         }
@@ -139,10 +139,11 @@ pub fn profiles(app: &mut SettingsApp, ui: &mut egui::Ui, title: &str) {
             apps.remove(n);
         }
         let more = if apps.is_empty() { "+ Use it for a program" } else { "+ Another program" };
-        if ui.small_button(more).clicked() {
+        if ui.add(theme::quiet(ui, more)).clicked() {
             st.adding = Some((Some(i), platform::open_programs()));
         }
-        delete = ui.small_button("Delete profile").clicked();
+        let red = RichText::new("Delete profile").color(ui.visuals().error_fg_color);
+        delete = ui.add(egui::Button::new(red).frame_when_inactive(false)).clicked();
     });
     if delete {
         let old = app.cfg.profiles.remove(i);
@@ -197,7 +198,7 @@ pub fn add_program_dialog(app: &mut SettingsApp, ui: &mut egui::Ui) {
     let Some((target, programs)) = app.buttons.adding.take() else { return };
     let mut picked = None;
     let mut cancel = false;
-    let modal = Modal::new(Id::unique("add-program")).show(ui.ctx(), |ui| {
+    let modal = theme::dialog(ui, "add-program", |ui| {
         ui.set_width(360.0);
         ui.heading("Choose a program");
         ui.label(RichText::new("These are open right now.").weak());
