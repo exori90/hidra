@@ -1859,6 +1859,7 @@ dependencies = [
  "hidra-config",
  "hidra-core",
  "hidra-update",
+ "raw-window-handle",
  "rfd",
  "serde",
  "toml",

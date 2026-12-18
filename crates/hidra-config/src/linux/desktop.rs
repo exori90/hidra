@@ -6,9 +6,11 @@
 
 use hidra_core::processes::processes;
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt, EventMask, Window};
+use x11rb::protocol::xproto::{Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt, EventMask, PropMode, Window};
+use x11rb::properties::WmHints;
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
+use x11rb::wrapper::ConnectionExt as _;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -50,6 +52,18 @@ impl Desktop {
         let window = self.numbers(self.root, "_NET_ACTIVE_WINDOW").ok()?.first().copied().filter(|w| *w != 0)?;
         self.program(window)
     }
+}
+
+/// Ask the window manager to leave the keyboard where it is, when this window of ours comes
+/// up and when someone clicks on it. Call it before the window shows.
+pub fn never_focus(window: Window) -> Result<()> {
+    let d = Desktop::open()?;
+    // A time of 0 says that nobody asked for this window just now.
+    d.x.change_property32(PropMode::REPLACE, window, d.atom("_NET_WM_USER_TIME")?, AtomEnum::CARDINAL, &[0])?.check()?;
+    let mut hints = WmHints::get(&d.x, window)?.reply()?.unwrap_or_default();
+    hints.input = Some(false);
+    hints.set(&d.x, window)?.check()?;
+    Ok(())
 }
 
 /// Names of the programs with a window, sorted.

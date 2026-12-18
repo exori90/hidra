@@ -82,6 +82,20 @@ fn panel(at: Option<[f32; 2]>) -> eframe::Result {
     )
 }
 
+/// The window library has no way to say this on X11. The window isn't shown yet.
+#[cfg(target_os = "linux")]
+fn never_focus(cc: &eframe::CreationContext) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let id = match cc.window_handle().map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Xlib(h)) => h.window as u32,
+        Ok(RawWindowHandle::Xcb(h)) => h.window.get(),
+        _ => return,
+    };
+    if let Err(e) = hidra_config::linux::desktop::never_focus(id) {
+        eprintln!("the widget may take the keyboard: {e}");
+    }
+}
+
 fn widget() -> eframe::Result {
     // Wayland lets no window choose its place or stay on top. X11 does, and desktops with
     // Wayland have it too.
@@ -119,6 +133,8 @@ fn widget() -> eframe::Result {
             theme::apply(&cc.egui_ctx);
             #[cfg(unix)]
             let _ = WINDOW.set(cc.egui_ctx.clone());
+            #[cfg(target_os = "linux")]
+            never_focus(cc);
             Ok(Box::new(hidra_settings::widget::Widget::new(hidra_config::config_path())))
         }),
     )
