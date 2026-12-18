@@ -69,11 +69,13 @@ pub fn now() -> Live {
     LIVE.lock().unwrap().clone()
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn set(change: impl FnOnce(&mut Live)) {
     change(&mut LIVE.lock().unwrap());
 }
 
 /// Turns loudness into a level that uses the whole range, for quiet and loud music alike.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Default)]
 struct Meter {
     level: f32,
@@ -81,6 +83,7 @@ struct Meter {
     peak: f32,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl Meter {
     /// One block of sound, `seconds` long, with this root mean square.
     fn feed(&mut self, rms: f32, seconds: f32) -> f32 {
@@ -97,6 +100,7 @@ impl Meter {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn rms(samples: impl Iterator<Item = f32>) -> f32 {
     let (sum, n) = samples.fold((0.0f32, 0u32), |(s, n), v| (s + v * v, n + 1));
     if n == 0 {
@@ -243,6 +247,7 @@ fn columns(pixels: &[u8], columns: usize, rows: usize) -> Vec<[u8; 3]> {
         .collect()
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 /// Further from grey by half.
 fn vivid(c: [u8; 3]) -> [u8; 3] {
     let grey = (u16::from(c[0]) + u16::from(c[1]) + u16::from(c[2])) as f32 / 3.0;
