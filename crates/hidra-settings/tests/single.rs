@@ -158,3 +158,32 @@ fn the_widget_shows_and_goes() {
     assert!(window::close_widget() && exits(&mut w, Duration::from_secs(2)));
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+#[test]
+#[ignore = "opens windows; run tools/Test-Window.ps1"]
+fn one_quick_panel_at_a_time() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let panel = || Command::new(env!("CARGO_BIN_EXE_hidra-settings")).args(["--panel", "400", "400"]).spawn().unwrap();
+    // A new click closes the panel that is there, even one that never got the keyboard.
+    let mut a = panel();
+    wait_for("the panel opens", 15, || window::find_title(window::PANEL_TITLE));
+    let mut b = panel();
+    assert!(exits(&mut a, Duration::from_secs(6)), "the older panel goes");
+    assert!(!exits(&mut b, Duration::from_secs(1)), "the newer one stays");
+    // Clicks in quick succession: one stays.
+    let (mut c, mut d) = (panel(), panel());
+    let end = Instant::now() + Duration::from_secs(15);
+    let mut left = loop {
+        let gone = [b.try_wait().unwrap().is_some(), c.try_wait().unwrap().is_some(), d.try_wait().unwrap().is_some()];
+        if gone.iter().filter(|g| **g).count() == 2 {
+            break [b, c, d].into_iter().zip(gone).find(|(_, g)| !g).unwrap().0;
+        }
+        assert!(Instant::now() < end, "left open: {gone:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(!exits(&mut left, Duration::from_secs(1)));
+    let h = wait_for("it is there", 5, || window::find_title(window::PANEL_TITLE));
+    // SAFETY: a plain message; a stale handle is refused.
+    unsafe { PostMessageW(h, WM_CLOSE, 0, 0) };
+    assert!(exits(&mut left, Duration::from_secs(5)));
+}

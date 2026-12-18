@@ -11,11 +11,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_
 
 pub const TITLE: &str = "Hidra settings";
 pub const WIDGET_TITLE: &str = "Hidra widget";
+/// The quick panel's title, as `hidra_settings::panel::TITLE` sets it.
+pub const PANEL_TITLE: &str = "Hidra panel";
 /// What winit calls its windows. Keeps a folder window of the same name out.
 const CLASS: &str = "Window Class";
 // Debug builds have their own, so that the tests run next to the installed app.
 const MUTEX: &str = if cfg!(debug_assertions) { "Local\\hidra-settings-single-instance-debug" } else { "Local\\hidra-settings-single-instance" };
 const WIDGET_MUTEX: &str = if cfg!(debug_assertions) { "Local\\hidra-widget-single-instance-debug" } else { "Local\\hidra-widget-single-instance" };
+const PANEL_MUTEX: &str = if cfg!(debug_assertions) { "Local\\hidra-panel-single-instance-debug" } else { "Local\\hidra-panel-single-instance" };
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -29,6 +32,17 @@ pub fn claim() -> bool {
 /// Become the one widget. False if there is one already.
 pub fn claim_widget() -> bool {
     claim_name(WIDGET_MUTEX)
+}
+
+/// Become the one quick panel. The newest click wins: a panel that is already
+/// there, maybe one that never got the keyboard and so never closes by itself,
+/// is closed first. False if another new panel got there first.
+pub fn claim_panel() -> bool {
+    if claim_name(PANEL_MUTEX) {
+        return true;
+    }
+    close_title(PANEL_MUTEX, PANEL_TITLE);
+    claim_name(PANEL_MUTEX)
 }
 
 /// Be the only process with this mutex. The handle is leaked on purpose, so the

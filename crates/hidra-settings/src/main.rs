@@ -24,9 +24,13 @@ fn main() -> eframe::Result {
             Err(e) => error = Some(e),
         }
     }
-    // A click on the tray icon: the quick panel, as often as it is clicked.
+    // A click on the tray icon: the quick panel, one at a time.
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--panel") {
+        #[cfg(windows)]
+        if !hidra_config::window::claim_panel() {
+            return Ok(());
+        }
         let at = args.get(i + 1..i + 3).and_then(|xy| Some([xy[0].parse().ok()?, xy[1].parse().ok()?]));
         return panel(at);
     }
