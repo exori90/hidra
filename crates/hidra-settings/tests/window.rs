@@ -485,7 +485,7 @@ fn the_widget_has_a_page() {
     click(&mut w, "Widget");
     assert!(w.query_by_label("Always").is_none());
     click(&mut w, "Show the widget");
-    w.get_by_label_contains("Dark Core RGB Pro 62%, charging");
+    w.get_by_label_contains("Dark Core RGB Pro 62%, Charging");
     tick(&mut w, "Arctis Pro Wireless");
     assert!(w.query_by_label_contains("25%").is_none(), "it is gone from the example");
     click_seen(&mut w, "The DPI of the mouse");
@@ -584,7 +584,7 @@ fn pictures() {
         let mut g = run(Harness::builder().with_theme(theme).wgpu(), fixture(&path, &["Scimitar RGB Elite (Bragi)"]).with_status(seen()));
         click(&mut g, "Widget");
         click(&mut g, "Show the widget");
-        for tick in ["How long they will last", "The equalizer of the headset", "The DPI of the mouse"] {
+        for tick in ["The equalizer of the headset", "The DPI of the mouse"] {
             click(&mut g, tick);
         }
         shot(&mut g, "widget");
@@ -605,6 +605,10 @@ fn pictures() {
             g.key_press(Key::Enter);
             g.run_steps(3);
             shot(&mut g, &format!("widget-{}", size.to_lowercase()));
+        }
+        for (tick, name) in [("The names of the devices", "names"), ("How long they will last", "only-names"), ("The names of the devices", "bars")] {
+            click_seen(&mut g, tick);
+            shot(&mut g, &format!("widget-{name}"));
         }
         // The smallest the window can be.
         g.set_size([900.0, 560.0].into());

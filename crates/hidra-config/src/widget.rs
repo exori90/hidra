@@ -24,8 +24,11 @@ pub struct WidgetConfig {
     pub batteries: bool,
     /// Devices whose battery is left out, also when looking at whether one is low.
     pub hidden: Vec<String>,
-    /// How long the batteries will last.
-    pub time_left: bool,
+    /// How long the batteries will last. Not `time_left`, which was off unless someone
+    /// wanted it and is in the files of 0.18 and 0.19.
+    pub estimate: bool,
+    /// What the devices are called, next to their icons.
+    pub names: bool,
     pub profile: bool,
     pub equalizer: bool,
     pub dpi: bool,
@@ -55,7 +58,8 @@ impl Default for WidgetConfig {
             on: false,
             batteries: true,
             hidden: Vec::new(),
-            time_left: false,
+            estimate: true,
+            names: false,
             profile: true,
             equalizer: false,
             dpi: false,
@@ -83,6 +87,11 @@ impl WidgetConfig {
     /// The batteries it shows and looks at.
     pub fn batteries<'a>(&'a self, s: &'a Status) -> impl Iterator<Item = &'a Battery> {
         s.batteries.iter().filter(|b| !self.hidden.contains(&b.name))
+    }
+
+    /// Whether the name of this one is there. Two with the same icon need it.
+    pub fn names(&self, b: &Battery, s: &Status) -> bool {
+        self.names || self.batteries(s).filter(|o| o.kind == b.kind).count() > 1
     }
 
     /// Whether it is on the screen. `now` is in seconds since 1970.
@@ -162,6 +171,21 @@ mod tests {
         assert!(!WidgetConfig::default().shows(&s, NOW), "off until someone wants it");
         assert!(WidgetConfig { on: true, ..WidgetConfig::default() }.shows(&s, NOW));
         assert!(!when().shows(&s, NOW) && !when().can_show());
+    }
+
+    #[test]
+    fn names_where_icons_are_not_enough() {
+        let mut s = mouse(50);
+        let c = WidgetConfig::default();
+        assert!(!c.names(&s.batteries[0], &s));
+        assert!(WidgetConfig { names: true, ..c.clone() }.names(&s.batteries[0], &s));
+        s.batteries.push(Battery { name: "Other mouse".into(), ..s.batteries[0].clone() });
+        assert!(c.names(&s.batteries[0], &s));
+        let hidden = WidgetConfig { hidden: vec!["Other mouse".into()], ..c };
+        assert!(!hidden.names(&s.batteries[0], &s));
+        // From a version where it was off by itself.
+        let old: WidgetConfig = toml::from_str("on = true\ntime_left = false").unwrap();
+        assert!(old.on && old.estimate);
     }
 
     #[test]

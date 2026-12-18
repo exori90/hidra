@@ -283,11 +283,21 @@ impl Ink {
     }
 }
 
-/// A battery, laid out: its name, what is on the right, and the line below the bar.
+fn capital(mut text: String) -> String {
+    if let Some(first) = text.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    text
+}
+
+/// A battery, laid out: how long it lasts, what is on the right, and its name below the
+/// bar. Without the first, its name takes that place, or the bar does.
 struct Row<'a> {
     battery: &'a Battery,
     icon: Arc<Galley>,
-    name: Arc<Galley>,
+    main: Option<Arc<Galley>>,
+    /// The first is something we don't know.
+    unknown: bool,
     percent: Arc<Galley>,
     below: Option<Arc<Galley>>,
 }
@@ -306,17 +316,29 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
         .filter(|_| cfg.batteries)
         .map(|b| {
             let name = home::short(&b.name);
-            said.push(format!("{name} {}%{}", b.percent, if b.charging { ", charging" } else { "" }));
             // It isn't running out while it charges.
-            let below = if b.charging { Some("Charging".into()) } else { b.left.map(battery::left_text) };
-            let mut job = egui::text::LayoutJob::simple_singleline(name.into(), FontId::new(14.0 * k, FontFamily::Proportional), Color32::PLACEHOLDER);
-            job.wrap = egui::text::TextWrapping::truncate_at_width((MAX_WIDTH - 2.0 * PAD.x - INDENT - 70.0) * k);
+            let time = match b.left {
+                _ if b.charging => "Charging".into(),
+                Some(left) => capital(battery::left_text(left)),
+                None => "No estimate yet".into(),
+            };
+            let time = cfg.estimate.then_some(time);
+            said.push(format!("{name} {}%{}", b.percent, time.as_ref().map(|t| format!(", {t}")).unwrap_or_default()));
+            let called = cfg.names(b, s).then(|| name.to_string());
+            let unknown = time.is_some() && b.left.is_none() && !b.charging;
+            let (main, below) = if time.is_some() { (time, called) } else { (called, None) };
+            let cut = |text: String, size: f32| {
+                let mut job = egui::text::LayoutJob::simple_singleline(text, FontId::new(size * k, FontFamily::Proportional), Color32::PLACEHOLDER);
+                job.wrap = egui::text::TextWrapping::truncate_at_width((MAX_WIDTH - 2.0 * PAD.x - INDENT - 70.0) * k);
+                ui.painter().layout_job(job)
+            };
             Row {
                 battery: b,
                 icon: normal(b.kind.map_or(icon::BATTERY_HIGH, home::kind_icon), 19.0),
-                name: ui.painter().layout_job(job),
+                main: main.map(|t| cut(t, 14.0)),
+                unknown,
                 percent: layout(&if b.charging { format!("{} {}%", icon::LIGHTNING, b.percent) } else { format!("{}%", b.percent) }, 14.0, theme::bold()),
-                below: below.filter(|_| cfg.time_left).map(|t| normal(&t, 11.5)),
+                below: below.map(|t| cut(t, 11.5)),
             }
         })
         .collect();
@@ -343,9 +365,9 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
     let one_line = facts.iter().map(fact_width).sum::<f32>() + between * facts.len().saturating_sub(1) as f32;
     let widest_fact = facts.iter().map(fact_width).fold(0.0, f32::max);
     let least = if rows.is_empty() { 0.0 } else { WIDTH * k - 2.0 * pad.x };
-    let inner = rows.iter().map(|r| indent + r.name.size().x.max(r.below.as_ref().map_or(0.0, |b| b.size().x)) + 16.0 * k + r.percent.size().x).fold(least, f32::max);
+    let inner = rows.iter().map(|r| indent + r.main.as_ref().map_or(0.0, |m| m.size().x).max(r.below.as_ref().map_or(0.0, |b| b.size().x)) + 16.0 * k + r.percent.size().x).fold(least, f32::max);
     let inner = inner.max(one_line.min(MAX_WIDTH * k - 2.0 * pad.x)).max(widest_fact);
-    let row_height = |r: &Row| r.name.size().y + 4.0 * k + bar + r.below.as_ref().map_or(0.0, |b| 3.0 * k + b.size().y);
+    let row_height = |r: &Row| r.main.as_ref().map_or(r.percent.size().y, |m| m.size().y + 4.0 * k + bar) + r.below.as_ref().map_or(0.0, |b| 3.0 * k + b.size().y);
     let mut lines: Vec<Vec<_>> = Vec::new();
     let mut x = f32::INFINITY;
     for f in facts {
@@ -376,18 +398,24 @@ pub fn contents(ui: &mut egui::Ui, cfg: &WidgetConfig, s: &Status, lit: bool) ->
         let low = r.battery.percent <= home::LOW && !r.battery.charging;
         let colour = home::battery_colour(ui, r.battery.percent);
         let x = left + indent;
-        let middle = y + (r.name.size().y + 4.0 * k + bar) / 2.0;
-        ink.draw(p, pos2(left, middle - r.icon.size().y / 2.0), &r.icon, ink.icon);
-        ink.draw(p, pos2(x, y), &r.name, ink.text);
+        let first = r.main.as_ref().map_or(r.percent.size().y, |m| m.size().y + 4.0 * k + bar);
+        ink.draw(p, pos2(left, y + (first - r.icon.size().y) / 2.0), &r.icon, ink.icon);
         let strong = if r.battery.charging { theme::GOOD } else if low { colour } else { ink.text };
-        ink.draw(p, pos2(right - r.percent.size().x, y), &r.percent, strong);
-        y += r.name.size().y + 4.0 * k;
-        let track = Rect::from_min_max(pos2(x, y), pos2(right, y + bar));
+        let percent = right - r.percent.size().x;
+        ink.draw(p, pos2(percent, y), &r.percent, strong);
+        let track = match &r.main {
+            Some(m) => {
+                ink.draw(p, pos2(x, y), m, if r.unknown { ink.weak } else { ink.text });
+                Rect::from_min_max(pos2(x, y + first - bar), pos2(right, y + first))
+            }
+            // All in one line.
+            None => Rect::from_min_max(pos2(x, y + (first - bar) / 2.0), pos2(percent - 10.0 * k, y + (first + bar) / 2.0)),
+        };
         p.rect_filled(track, bar / 2.0, ink.track);
         // Never less than a dot.
         let full = (track.width() * f32::from(r.battery.percent.min(100)) / 100.0).max(bar);
         p.rect_filled(Rect::from_min_size(track.min, vec2(full, bar)), bar / 2.0, if r.battery.charging { theme::GOOD } else { colour });
-        y += bar;
+        y += first;
         if let Some(b) = &r.below {
             ink.draw(p, pos2(x, y + 3.0 * k), b, ink.weak);
             y += 3.0 * k + b.size().y;

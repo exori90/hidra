@@ -104,7 +104,8 @@ fn what(app: &mut SettingsApp, ui: &mut egui::Ui) {
                     }
                 }
             }
-            theme::check(ui, &mut w.time_left, "How long they will last");
+            theme::check(ui, &mut w.estimate, "How long they will last").on_hover_text("Going by how fast each battery went down before. A new device needs some hours of use first.");
+            theme::check(ui, &mut w.names, "The names of the devices").on_hover_text("Two devices with the same icon always have them");
         });
     }
     theme::check(ui, &mut w.profile, "The profile in use");
