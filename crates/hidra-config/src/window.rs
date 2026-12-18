@@ -13,8 +13,9 @@ pub const TITLE: &str = "Hidra settings";
 pub const WIDGET_TITLE: &str = "Hidra widget";
 /// What winit calls its windows. Keeps a folder window of the same name out.
 const CLASS: &str = "Window Class";
-const MUTEX: &str = "Local\\hidra-settings-single-instance";
-const WIDGET_MUTEX: &str = "Local\\hidra-widget-single-instance";
+// Debug builds have their own, so that the tests run next to the installed app.
+const MUTEX: &str = if cfg!(debug_assertions) { "Local\\hidra-settings-single-instance-debug" } else { "Local\\hidra-settings-single-instance" };
+const WIDGET_MUTEX: &str = if cfg!(debug_assertions) { "Local\\hidra-widget-single-instance-debug" } else { "Local\\hidra-widget-single-instance" };
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
