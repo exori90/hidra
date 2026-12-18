@@ -285,6 +285,8 @@ as before, so its installer updates version 0.2 and takes over the settings.
   and DPI, always or by rules. Tried on an invisible Windows desktop and on a Linux one
   without a screen, not over a real game yet. The quick panel never opened on Windows before
   this, because its arguments arrived as one.
+- **Clearer settings and widget (0.19.0):** the widget drawn anew with device icons and text
+  that can be read over anything, a menu in groups, larger tick boxes, cards that fit.
 - **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.
