@@ -14,6 +14,8 @@ const MOST: usize = 5000;
 const COARSE: u8 = 10;
 /// A battery that rested may show the level above for this many seconds.
 const REBOUND: u64 = 600;
+/// How many of the latest times a step was seen from start to end count.
+const LATEST: usize = 4;
 
 /// A time the device was on, with one level throughout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,9 +163,53 @@ impl History {
             return None;
         }
         let spent: u64 = log.iter().rev().take_while(|s| !s.charging && s.percent == last.percent).map(|s| s.to - s.from).sum();
+        if self.step >= COARSE {
+            if last.percent == 0 {
+                return Some((0, 0));
+            }
+            return Some(self.by_step(&log, last.percent, spent, (u64::from(self.step) * time / drop).max(1)));
+        }
         let lasts = |percent: u8| u64::from(percent) * time / drop;
         let left = lasts(last.percent).saturating_sub(spent).max(lasts(last.percent.saturating_sub(self.step)));
         Some((left, (left * drop).div_ceil(time).min(100) as u8))
+    }
+
+    /// Seconds and percent left for a device with big steps. They can differ a lot in how
+    /// long they last, so each goes by its own time. `average`: for those not timed yet.
+    fn by_step(&self, log: &[Stretch], level: u8, spent: u64, average: u64) -> (u64, u8) {
+        let lasts = |percent| self.lasted(log, percent).unwrap_or(average);
+        let here = lasts(level);
+        let rest = here.saturating_sub(spent);
+        // With steps of 33 % the last one ends at 1.
+        let below = (1..).map_while(|n: u8| level.checked_sub(n.checked_mul(self.step)?)).take_while(|p| *p > self.step / 2);
+        let percent = u64::from(level.saturating_sub(self.step)) + (u64::from(self.step) * rest).div_ceil(here);
+        (rest + below.map(lasts).sum::<u64>(), percent.min(100) as u8)
+    }
+
+    /// Seconds the step that begins at `percent` took lately, if it was seen from start to end.
+    fn lasted(&self, log: &[Stretch], percent: u8) -> Option<u64> {
+        let next = |a: u8, b: u8| a > b && a - b <= self.step.saturating_add(1);
+        let mut times = Vec::new();
+        let mut before: Option<Stretch> = None;
+        for run in log.chunk_by(|a, b| !a.charging && !b.charging && b.percent <= a.percent) {
+            let levels: Vec<&[Stretch]> = run.chunk_by(|a, b| a.percent == b.percent).collect();
+            for (i, level) in levels.iter().enumerate() {
+                let p = level[0].percent;
+                let began = match i {
+                    // Charged, or another battery. One step up may only be a rest.
+                    0 => p == 100 && before.is_some_and(|b| b.charging || !next(p, b.percent) && b.percent < p),
+                    _ => next(levels[i - 1][0].percent, p),
+                };
+                let ended = levels.get(i + 1).is_some_and(|l| next(p, l[0].percent));
+                if began && ended && p.abs_diff(percent) <= self.step / 4 {
+                    times.push(level.iter().map(|s| s.to - s.from).sum::<u64>());
+                }
+            }
+            before = run.last().copied();
+        }
+        let latest = &times[times.len().saturating_sub(LATEST)..];
+        // A moment says nothing.
+        (!latest.is_empty()).then(|| latest.iter().sum::<u64>() / latest.len() as u64).filter(|t| *t >= REBOUND)
     }
 }
 
@@ -265,6 +311,7 @@ mod tests {
         assert_eq!(h.estimate(), Some(1));
         on(&mut h, &mut at, 1, false, |_| 0);
         assert_eq!(h.estimate(), None, "it says itself that it is empty");
+        assert_eq!(h.left(), Some(0));
         // Another battery.
         on(&mut h, &mut at, 1, false, |_| 100);
         assert_eq!(h.estimate(), Some(100));
@@ -276,6 +323,94 @@ mod tests {
         let mut h = History::new("Mouse", 1);
         on(&mut h, &mut at, 300, false, |m| 90 - (m / 10) as u8);
         assert!(h.left().is_some() && h.estimate().is_none());
+    }
+
+    #[test]
+    fn each_step_has_its_own_time() {
+        let (mut h, mut at) = (History::new("Headset", 25), 100_000);
+        let battery = |h: &mut History, at: &mut u64, minutes: [u64; 4]| {
+            for (m, p) in minutes.into_iter().zip([100, 75, 50, 25]) {
+                on(h, at, m, false, |_| p);
+            }
+            on(h, at, 1, false, |_| 0);
+        };
+        battery(&mut h, &mut at, [100, 120, 180, 240]);
+        // Nobody saw when the first one began, so 100 % goes by the average of the latest.
+        on(&mut h, &mut at, 91, false, |_| 100);
+        assert_eq!(h.estimate(), Some(88));
+        assert_eq!(h.left().unwrap() / MIN, 90 + 120 + 180 + 240);
+        on(&mut h, &mut at, 9, false, |_| 100);
+        on(&mut h, &mut at, 61, false, |_| 75);
+        assert_eq!(h.estimate(), Some(63));
+        assert_eq!(h.left().unwrap() / MIN, 60 + 180 + 240);
+        on(&mut h, &mut at, 59, false, |_| 75);
+        on(&mut h, &mut at, 180, false, |_| 50);
+        on(&mut h, &mut at, 121, false, |_| 25);
+        assert_eq!((h.estimate(), h.left().unwrap() / MIN), (Some(13), 120));
+        on(&mut h, &mut at, 119, false, |_| 25);
+        on(&mut h, &mut at, 1, false, |_| 0);
+        // Now 100 % has a time of its own.
+        on(&mut h, &mut at, 51, false, |_| 100);
+        assert_eq!(h.estimate(), Some(88));
+        // Only the latest count.
+        for _ in 0..LATEST {
+            on(&mut h, &mut at, 1, false, |_| 0);
+            battery(&mut h, &mut at, [200, 240, 360, 480]);
+        }
+        on(&mut h, &mut at, 101, false, |_| 100);
+        assert_eq!(h.estimate(), Some(88));
+    }
+
+    #[test]
+    fn only_steps_seen_from_start_to_end_count() {
+        let (mut h, mut at) = (History::new("Headset", 25), 100_000);
+        // A battery that was half empty when it came in, and a step that was skipped.
+        for (m, p) in [(90, 25), (40, 75), (100, 50), (100, 0), (40, 100), (100, 50), (200, 25), (1, 0)] {
+            on(&mut h, &mut at, m, false, |_| p);
+        }
+        let lasted = |h: &History, p| h.lasted(&h.settled(), p).map(|t| t / MIN);
+        assert_eq!([100, 75, 50, 25].map(|p| lasted(&h, p)), [None, None, None, Some(200)]);
+        // Up by one step after a long rest is the same battery.
+        for (m, p) in [(50, 100), (50, 75), (20, 100), (50, 75)] {
+            on(&mut h, &mut at, m, false, |_| p);
+        }
+        assert_eq!(lasted(&h, 100), Some(50));
+        // Charged to the top counts.
+        on(&mut h, &mut at, 60, true, |_| 100);
+        on(&mut h, &mut at, 150, false, |_| 100);
+        on(&mut h, &mut at, 1, false, |_| 75);
+        assert_eq!(lasted(&h, 100), Some(100));
+    }
+
+    #[test]
+    fn steps_of_a_third() {
+        let (mut h, mut at) = (History::new("Mouse", 33), 100_000);
+        for (m, p) in [(10, 100), (100, 66), (200, 33), (1, 0), (100, 100), (100, 66), (1, 33)] {
+            on(&mut h, &mut at, m, false, |_| p);
+        }
+        assert_eq!((h.estimate(), h.left().unwrap() / MIN), (Some(33), 200));
+        on(&mut h, &mut at, 200, false, |_| 33);
+        on(&mut h, &mut at, 1, false, |_| 0);
+        on(&mut h, &mut at, 1, false, |_| 100);
+        assert_eq!((h.estimate(), h.left().unwrap() / MIN), (Some(100), 400));
+    }
+
+    /// Replays the history of this computer: what was shown at each change of level.
+    #[test]
+    #[ignore = "needs a battery history"]
+    fn replay() {
+        for h in load(&path()) {
+            let mut part = History::new(&h.name, h.step);
+            for s in &h.log {
+                let mut at = s.from;
+                while at < s.to {
+                    part.add(at, s.percent, s.charging, 150);
+                    at += MIN;
+                }
+                part.add(s.to, s.percent, s.charging, 150);
+                println!("{} {} for {} min: {:?}, {:?} min left", h.name, s.percent, (s.to - s.from) / MIN, part.estimate(), part.left().map(|l| l / MIN));
+            }
+        }
     }
 
     #[test]

@@ -199,7 +199,9 @@ others.
   comes from how long earlier levels lasted, and only counts time the device was on. A
   headset with four levels needs to go down two of them first. From then on
   `History::estimate` also says where it is between two of them, which shows with a `~`.
-  It stays within the step the device reports. A level that goes up for a few minutes after
+  It stays within the step the device reports. Each step goes by its own time, the average
+  of the last four times it was seen from start to end, as the upper ones can be much shorter;
+  one not timed yet goes by the average of all. A level that goes up for a few minutes after
   a rest and comes back is the same battery. Only for steps of 10 % or more.
 - **Shared profiles** (`hidra-settings/src/share.rs`): one profile and its macros as TOML, in
   a `.hidra` file. The window shows all that a file does before adding it, leaves out what
