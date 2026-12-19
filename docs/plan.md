@@ -289,6 +289,8 @@ as before, so its installer updates version 0.2 and takes over the settings.
   that can be read over anything, a menu in groups, larger tick boxes, cards that fit.
 - **Time left in the widget (0.20.0):** icons and the estimated time in place of the names.
 - **Estimated level (0.21.0):** for devices that only know big steps, from the battery history.
+- **A time for each step (0.22.0):** compared with two days of a real Arctis Pro Wireless, whose
+  steps lasted from 1.3 to 4 hours. One average for all was up to 16 points off.
 - **Next:** open.
 - **Licence (2026-12-16):** Gustav chose MIT or Apache 2.0. The texts, also those of the
   libraries, are in the repo and the installer.
