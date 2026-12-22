@@ -102,14 +102,15 @@ impl History {
     }
 
     /// The log without the moments in which a coarse level went up after a rest and came
-    /// straight back. Nobody charged it, so the level goes on.
+    /// straight back. Nobody charged it, so the level goes on. One that has only just gone
+    /// up is taken for such a moment too, until it has lasted longer.
     fn settled(&self) -> Vec<Stretch> {
         let mut log = self.log.clone();
         if self.step >= COARSE {
-            for i in 1..log.len().saturating_sub(1) {
-                let (a, b, c) = (log[i - 1], log[i], log[i + 1]);
-                let moment = b.to - b.from < REBOUND && !a.charging && !b.charging && !c.charging;
-                if moment && a.percent == c.percent && b.percent == a.percent.saturating_add(self.step) {
+            for i in 1..log.len() {
+                let (a, b, c) = (log[i - 1], log[i], log.get(i + 1).copied());
+                let moment = b.to - b.from < REBOUND && !a.charging && !b.charging && c.is_none_or(|c| !c.charging);
+                if moment && c.is_none_or(|c| c.percent == a.percent) && b.percent == a.percent.saturating_add(self.step) {
                     log[i].percent = a.percent;
                 }
             }
@@ -124,9 +125,9 @@ impl History {
     }
 
     /// Where a device that only knows big steps is between two of them. Never outside the
-    /// step it says.
+    /// step it says, or the one before while it may only have rested.
     pub fn estimate(&self) -> Option<u8> {
-        let level = self.log.last()?.percent;
+        let level = self.settled().last()?.percent;
         if self.step < COARSE || level == 0 {
             return None;
         }
@@ -419,12 +420,34 @@ mod tests {
         on(&mut h, &mut at, 20, false, |_| 75);
         on(&mut h, &mut at, 100, false, |_| 50);
         at += 12 * 3600;
-        on(&mut h, &mut at, 2, false, |_| 75);
+        on(&mut h, &mut at, 1, false, |_| 75);
+        assert!(h.estimate().is_none_or(|e| e <= 50));
+        on(&mut h, &mut at, 1, false, |_| 75);
         on(&mut h, &mut at, 98, false, |_| 50);
         on(&mut h, &mut at, 101, false, |_| 25);
         // 200 minutes for the step, of which 100 are gone.
         let e = h.estimate().unwrap();
         assert!((12..=13).contains(&e), "{e}");
+    }
+
+    #[test]
+    fn a_new_battery_shows_after_a_while() {
+        let (mut h, mut at) = (History::new("Headset", 25), 100_000);
+        for (m, p) in [(100, 75), (200, 50), (300, 25)] {
+            on(&mut h, &mut at, m, false, |_| p);
+        }
+        at += 600;
+        // It doesn't say 50 % for these minutes, nor warn again when it goes back.
+        on(&mut h, &mut at, 5, false, |_| 50);
+        assert_eq!(h.estimate(), Some(1));
+        on(&mut h, &mut at, 6, false, |_| 50);
+        assert_eq!(h.estimate(), Some(49));
+        // More than one step up is another battery straight away.
+        let (mut h, mut at) = (History::new("Headset", 25), 100_000);
+        for (m, p) in [(100, 75), (200, 50), (300, 25), (1, 75)] {
+            on(&mut h, &mut at, m, false, |_| p);
+        }
+        assert_eq!(h.estimate(), Some(75));
     }
 
     #[test]
